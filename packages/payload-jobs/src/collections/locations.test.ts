@@ -61,6 +61,9 @@ describe('locations collection @S-120', () => {
       'applications',
       'orders',
       'credit-ledger',
+      'email-templates',
+      'email-log',
+      'email-suppressions',
     ])
     expect(Locations.slug).toBe('locations')
     expect(Locations.versions).toBe(false)

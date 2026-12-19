@@ -19,6 +19,9 @@ export type PayloadJobsCollectionKey =
   | 'addOns'
   | 'coupons'
   | 'creditLedger'
+  | 'emailLog'
+  | 'emailSuppressions'
+  | 'emailTemplates'
   | 'jobCategories'
   | 'jobs'
   | 'jobTypes'
@@ -47,6 +50,9 @@ export const DEFAULT_PAYLOAD_JOBS_SLUGS: PayloadJobsCollectionSlugs = {
   addOns: 'add-ons',
   coupons: 'coupons',
   creditLedger: 'credit-ledger',
+  emailLog: 'email-log',
+  emailSuppressions: 'email-suppressions',
+  emailTemplates: 'email-templates',
   jobCategories: 'job-categories',
   jobs: 'jobs',
   jobTypes: 'job-types',

@@ -6,6 +6,7 @@
 import OrganisationProfile from '@mission-control/launchpad/components/OrganisationProfile'
 import SiteNav from '@mission-control/launchpad/components/SiteNav'
 import { menuFor } from '@mission-control/launchpad/pages'
+import { organisationStructuredData } from '@mission-control/launchpad/seo/structured-data'
 import { resolveLocale } from '@mission-control/launchpad/tenant/locale'
 
 import NotFoundPage from '../../components/NotFoundPage.astro'
@@ -29,14 +30,22 @@ const image =
     : undefined
 const primary = menuFor(route.menus, 'primary')
 const footer = menuFor(route.menus, 'footer')
+const siteUrl = Astro.site ? Astro.site.origin : undefined
+const jsonLd =
+  route.kind === 'found'
+    ? organisationStructuredData({ profile: route.profile, siteUrl, tenant: siteTenant })
+    : null
 ---
 
 {
   route.kind === 'found' ? (
     <SiteLayout
+      description={route.profile.seoDescription ?? route.profile.about}
       image={image}
+      jsonLd={jsonLd ?? undefined}
+      noindex={route.profile.seoNoIndex}
       path={pathname}
-      title={`${route.profile.name} | ${siteTenant.name}`}
+      title={route.profile.seoTitle ?? `${route.profile.name} | ${siteTenant.name}`}
     >
       <Fragment slot="nav">
         <SiteNav currentPath={pathname} label="Main" links={primary} />
