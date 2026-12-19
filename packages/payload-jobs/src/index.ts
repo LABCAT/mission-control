@@ -21,7 +21,7 @@ import {
 import { withViewAs } from './view-as'
 import { DASHBOARD_COMPONENT_PATH, type SiteManagerAdminOptions } from './admin'
 import { approveJobEndpoint, releaseJobsOnSettle } from './approval'
-import { accountCheckoutEndpoints, type PurchaseRightsCheck } from './checkout'
+import { accountCheckoutEndpoints, jobCheckoutEndpoint, type PurchaseRightsCheck } from './checkout'
 import { jobActionEndpoints } from './job-actions'
 import type { LocationsOptions } from './collections/locations'
 import { locationsCollection, locationsTenantSlugIndex } from './collections/locations'
@@ -876,6 +876,23 @@ const jobBoardPlugin =
         ...(features.applications
           ? [applyEndpoint({ ...options.apply, slugs, tenantScoped: tenancy === 'multi', tenantsSlug, usersSlug })]
           : []),
+        // Single-tenant checkout for a relisted job (PJ-33): the jobs endpoint relist returns.
+        ...(tenancy === 'multi'
+          ? []
+          : [
+              jobCheckoutEndpoint({
+                couponsEnabled: features.coupons,
+                creditsEnabled: features.credits,
+                isOrganisationOwner: options.orders?.isOrganisationOwner ?? isOrganisationOwnerByRole,
+                purchaseRights: options.orders?.purchaseRights,
+                rateLimiter: options.accountAuth === false ? undefined : options.accountAuth?.rateLimiter,
+                registry,
+                settingsSlug,
+                slugs,
+                tenantScoped: false,
+                tenantsSlug,
+              }),
+            ]),
       ],
     }
     // Invoice-sync adapters hear about new orders and status changes (PJ-115, PJ-57).

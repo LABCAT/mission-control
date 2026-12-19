@@ -4,7 +4,6 @@ import { hasAnyTenantRole, hasTenantRole, isSeekerOnly, isSuperAdmin, type Missi
 import { tenantIDOf } from './catalog'
 import { JOB_STAFF_ROLES } from './collections/jobs'
 import { withContextKeys } from './approval'
-import { getUserOrganisationID } from './access'
 import { JOB_LOG_ACTION_CONTEXT, JOB_LOG_NOTE_CONTEXT } from './job-log'
 import { JOB_END_EARLY_CONTEXT, type JobStatus } from './job-status'
 import { DEFAULT_PAYLOAD_JOBS_SLUGS, type PayloadJobsCollectionSlugs } from './slugs'
@@ -129,10 +128,7 @@ const RELIST_FIELDS = [
 
 /** Duplicate an expired listing as a draft and return the tenant's standard checkout endpoint. */
 export const relistJob = async (args: JobActionArgs): Promise<{ checkoutInput: { jobId: ID; planId: ID }; checkoutUrl: string; job: Doc }> => {
-  const { actor, job } = await jobOf(args)
-  if (getUserOrganisationID(actor) !== null && String(getUserOrganisationID(actor)) !== String(tenantIDOf(job.organisation))) {
-    throw new JobActionError('not_found', 'Job not found', 404)
-  }
+  const { job } = await jobOf(args)
   if (job.status !== 'expired') throw new JobActionError('invalid_status', 'Only an expired job can be relisted', 409)
 
   const slugs = args.slugs ?? DEFAULT_PAYLOAD_JOBS_SLUGS
@@ -185,7 +181,7 @@ export const relistJob = async (args: JobActionArgs): Promise<{ checkoutInput: {
   )
   const checkoutUrl = (args.tenantScoped ?? true)
     ? `/api/${args.tenantsSlug ?? 'tenants'}/${encodeURIComponent(String(tenant!.slug))}/account/checkout`
-    : `/api/${slugs.jobs}/:id/checkout`
+    : `/api/${slugs.jobs}/${String(duplicate.id)}/checkout`
   return { checkoutInput: { jobId: duplicate.id, planId: planID }, checkoutUrl, job: duplicate }
 }
 

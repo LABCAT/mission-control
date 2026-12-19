@@ -172,6 +172,7 @@ describe('checkout integration', () => {
   let enhanced: Doc
   let category: Doc
   let otherCategory: Doc
+  let categoryB: Doc
   let siteKeyA = ''
   const mailed: { subject: string; to: string }[] = []
 
@@ -314,6 +315,7 @@ describe('checkout integration', () => {
 
     category = (await payload.create({ collection: 'job-categories', data: { name: 'Tourism', slug: 'tourism', tenant: tenantA.id }, ...system })) as Doc
     otherCategory = (await payload.create({ collection: 'job-categories', data: { name: 'Finance', slug: 'finance', tenant: tenantA.id }, ...system })) as Doc
+    categoryB = (await payload.create({ collection: 'job-categories', data: { name: 'Retail', slug: 'retail', tenant: tenantB.id }, ...system })) as Doc
 
     const plan = async (tenant: number, data: Record<string, unknown>) =>
       (await payload.create({ collection: 'plans', data: { durationDays: 45, jobCredits: 1, tenant, ...data }, ...system })) as Doc
@@ -402,8 +404,24 @@ describe('checkout integration', () => {
       const managerArgs = await actionArgs(harness.tenantAdminA as User, listing)
       expect((await endJobEarly(managerArgs)).job.status).toBe('expired')
 
-      const otherTenantJob = await job(orgs.shop)
+      const otherTenantJob = await job(orgs.shop, { categories: [categoryB.id], tenant: harness.tenantB.id })
       await expect(cancelJob(await actionArgs(harness.tenantAdminA as User, otherTenantJob))).rejects.toMatchObject({ code: 'not_found' })
+    })
+
+    it('lets a tenant-admin who belongs to an organisation relist another organisation’s job @S-043 @S-044', async () => {
+      const adminWithOrganisation = await makeUser(
+        'admin-with-organisation',
+        [{ role: 'tenant-admin', tenant: harness.tenantA.id }],
+        { organisation: orgs.bank.id, organisationRole: 'owner' },
+      )
+      const listing = await job(orgs.brew, { plan: plans.regular.id, status: 'published' })
+      const req = await reqFor(adminWithOrganisation)
+      req.context[JOB_SYSTEM_CONTEXT] = true
+      await payload.update({ collection: 'jobs', data: { status: 'expired' } as never, id: listing.id, overrideAccess: true, req })
+      delete req.context[JOB_SYSTEM_CONTEXT]
+
+      const result = await relistJob(await actionArgs(adminWithOrganisation, await read('jobs', listing.id)))
+      expect(result.job).toMatchObject({ status: 'draft', organisation: orgs.brew.id, plan: plans.regular.id, title: listing.title })
     })
 
     it('exposes the three CMS action endpoints @S-043 @S-044', async () => {
@@ -1060,7 +1078,6 @@ describe('checkout integration', () => {
 
       // Tenant B (no settings, generic defaults) is untouched by A's moderation.
       await setTrusted(orgs.shop, true)
-      const categoryB = (await payload.create({ collection: 'job-categories', data: { name: 'Retail', slug: 'retail', tenant: harness.tenantB.id }, ...system })) as Doc
       const other = await job(orgs.shop, { categories: [categoryB.id], tenant: harness.tenantB.id })
       const bought = await checkout(users.ownerB, { jobId: other.id, planId: plans.b.id }, harness.tenantB.id)
       expect(bought.job.status).toBe('published')
