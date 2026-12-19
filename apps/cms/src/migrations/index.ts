@@ -35,6 +35,13 @@ import * as migration_20261124_084533_pack_credit_timing from './20261124_084533
 import * as migration_20261124_091222_application_retention from './20261124_091222_application_retention';
 import * as migration_20261124_093958_publish_moderation from './20261124_093958_publish_moderation';
 import * as migration_20261124_235856_email_core from './20261124_235856_email_core';
+import * as migration_20261125_190333_geo_structured_data from './20261125_190333_geo_structured_data';
+import * as migration_20261125_192747_apply_form from './20261125_192747_apply_form';
+import * as migration_20261125_195741_import_sync from './20261125_195741_import_sync';
+import * as migration_20261126_052940_job_order_emails from './20261126_052940_job_order_emails';
+import * as migration_20261126_054332_email_sign_in from './20261126_054332_email_sign_in';
+import * as migration_20261126_062949_job_alerts from './20261126_062949_job_alerts';
+import * as migration_20261126_072245_email_deliverability from './20261126_072245_email_deliverability';
 
 export const migrations = [
   {
@@ -220,6 +227,41 @@ export const migrations = [
   {
     up: migration_20261124_235856_email_core.up,
     down: migration_20261124_235856_email_core.down,
-    name: '20261124_235856_email_core'
+    name: '20261124_235856_email_core',
+  },
+  {
+    up: migration_20261125_190333_geo_structured_data.up,
+    down: migration_20261125_190333_geo_structured_data.down,
+    name: '20261125_190333_geo_structured_data',
+  },
+  {
+    up: migration_20261125_192747_apply_form.up,
+    down: migration_20261125_192747_apply_form.down,
+    name: '20261125_192747_apply_form',
+  },
+  {
+    up: migration_20261125_195741_import_sync.up,
+    down: migration_20261125_195741_import_sync.down,
+    name: '20261125_195741_import_sync',
+  },
+  {
+    up: migration_20261126_052940_job_order_emails.up,
+    down: migration_20261126_052940_job_order_emails.down,
+    name: '20261126_052940_job_order_emails',
+  },
+  {
+    up: migration_20261126_054332_email_sign_in.up,
+    down: migration_20261126_054332_email_sign_in.down,
+    name: '20261126_054332_email_sign_in',
+  },
+  {
+    up: migration_20261126_062949_job_alerts.up,
+    down: migration_20261126_062949_job_alerts.down,
+    name: '20261126_062949_job_alerts',
+  },
+  {
+    up: migration_20261126_072245_email_deliverability.up,
+    down: migration_20261126_072245_email_deliverability.down,
+    name: '20261126_072245_email_deliverability'
   },
 ];

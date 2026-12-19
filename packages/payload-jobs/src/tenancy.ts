@@ -8,6 +8,7 @@ import {
   MAX_FORM_RETENTION_DAYS,
 } from './forms'
 import { tenantLocationFields } from './location-settings'
+import { tenantSessionFields } from './account-sessions'
 import { tenantPublicationField } from './publication-settings'
 import { tenantEmailFields } from './email-engine/settings'
 import { tenantRetentionField } from './retention'
@@ -185,6 +186,8 @@ export const jobBoardTenantFields: Field[] = [
   // When a job goes live and whether it needs review (PJ-32). The rule itself is in
   // `publication.ts`; these are the per-tenant switches it reads.
   tenantPublicationField(showForSiteTenant),
+  // How long a site sign-in lasts, with and without "Keep me signed in" (PJ-109).
+  ...tenantSessionFields(showForSiteTenant),
   // When a pack's credits become usable: on payment (old site's rule) or on invoice (PJ-120).
   tenantPackCreditsField(showForSiteTenant),
   // What happens to a job after checkout (PJ-32 applies it with `decidePublication`).
@@ -240,6 +243,19 @@ export const jobBoardTenantFields: Field[] = [
       condition: showForSiteTenant,
       description:
         'Show “N views” on a job page. The count comes from the view beacon after the page loads.',
+    },
+  },
+  // AI crawlers in robots.txt (PJ-104, decided 19 Nov). Default allow, which is vwok's legacy
+  // behaviour; Bot Fight Mode stays off either way, so a site that turns this off still answers
+  // a normal browser and a normal agent.
+  {
+    name: 'allowAiCrawlers',
+    type: 'checkbox',
+    defaultValue: true,
+    admin: {
+      condition: showForSiteTenant,
+      description:
+        'Let AI crawlers (GPTBot, ClaudeBot, PerplexityBot and the rest) read the public site in robots.txt.',
     },
   },
   // Applying (PJ-25, decided 20 Nov). Generic default: guests may apply. vwok turns it on.

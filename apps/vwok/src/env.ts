@@ -10,6 +10,8 @@ export type SiteEnv = {
   /** PJ-104 takes this over as a per-tenant setting; until then it is a deployment switch. */
   AI_CRAWLERS_ALLOWED?: string
   CMS_URL?: string
+  /** Public Turnstile site key for the apply (PJ-45) and job alert (PJ-47) forms. The secret stays in the CMS. */
+  PUBLIC_TURNSTILE_SITE_KEY?: string
   SITE_KEY?: string
 }
 
@@ -31,3 +33,7 @@ export const aiCrawlersAllowed = (env: SiteEnv): boolean => {
   const value = env.AI_CRAWLERS_ALLOWED?.trim().toLowerCase()
   return value !== 'false' && value !== '0'
 }
+
+/** The Turnstile site key to render, or undefined when the deployment has none (the widget is then left out). */
+export const turnstileSiteKey = (env: SiteEnv): string | undefined =>
+  env.PUBLIC_TURNSTILE_SITE_KEY?.trim() || undefined
