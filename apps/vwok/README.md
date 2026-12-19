@@ -10,6 +10,7 @@ pnpm --filter @mission-control/vwok dev        # http://localhost:4321
 pnpm --filter @mission-control/vwok build
 pnpm --filter @mission-control/vwok typecheck  # astro check
 pnpm --filter @mission-control/vwok lighthouse # build, then Lighthouse CI against astro preview
+pnpm --filter @mission-control/vwok smoke:og   # build, then check /og/… share images on the Worker
 ```
 
 ## Layout

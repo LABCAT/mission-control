@@ -3953,6 +3953,7 @@ stories:
       - packages/launchpad/src/og/card.test.ts
       - packages/launchpad/src/og/render.test.ts
       - apps/vwok/src/og-handler.test.ts
+      - apps/vwok/src/og-smoke.test.ts
 
   - id: S-251
     area: Share images
