@@ -23,20 +23,25 @@ import {
   type MissionControlUser,
   type TenantRole,
 } from '../access'
+import { APPROVE_JOB_BUTTON_COMPONENT_PATH } from '../admin'
 import { idsOf, resultingTenantID, submitsTenant, tenantIDOf } from '../catalog'
+import { jobLogField, jobStatusLog } from '../job-log'
 import {
   datesForTransition,
   EMPLOYER_EDITABLE_STATUSES,
   isJobStatus,
   JOB_STATUS_LABELS,
   JOB_STATUSES,
+  JOB_SYSTEM_CONTEXT,
   jobTransitionProblem,
   PUBLIC_JOB_FILTER,
   type JobActor,
   type JobStatus,
 } from '../job-status'
 import { jobPlacementsField } from '../placements'
+import { seoFields, SEO_TAB_LABEL } from '../seo-fields'
 import { assertPlanAllowsJob, PricingError, type QuoteJob } from '../pricing'
+import { loadTenantDoc } from '../tenant-doc'
 import { getSiteKeyHeader, resolveSiteKey } from '../site-keys'
 import { TAXONOMY_SLUG_PATTERN, uniqueSlugPerTenant } from '../taxonomies'
 import {
@@ -392,7 +397,10 @@ export const jobStatusRules =
     const from: JobStatus | null =
       operation === 'create' ? null : isJobStatus(originalDoc?.status) ? originalDoc.status : 'draft'
     const to = (data && 'status' in data ? data.status : (originalDoc?.status ?? 'draft')) as JobStatus
-    const actor = jobActorFor(userOf(req), resultingTenantID(data, originalDoc), tenantScoped)
+    const actor: JobActor =
+      req.context?.[JOB_SYSTEM_CONTEXT] === true
+        ? 'system'
+        : jobActorFor(userOf(req), resultingTenantID(data, originalDoc), tenantScoped)
 
     const problem = jobTransitionProblem(from, to, actor)
     if (problem) {
@@ -415,8 +423,11 @@ export const jobStatusRules =
       durationDays = plan?.durationDays ?? null
     }
 
+    // The listing ends at the end of a day in the tenant's own timezone (PJ-32).
+    const tenant = to === 'published' ? await loadTenantDoc(req, resultingTenantID(data, originalDoc)) : null
     const dates = datesForTransition({
       durationDays,
+      timeZone: (tenant?.timezone as null | string | undefined) ?? null,
       expiresAt: (valueAfterSave(data, originalDoc, 'expiresAt') as null | string | undefined) ?? null,
       from,
       now: new Date(),
@@ -566,11 +577,18 @@ export const jobOrganisationRules =
     return organisation?.name ? { ...data, companyName: organisation.name } : data
   }
 
-/** `views` only changes through the view counter (`JOB_VIEWS_CONTEXT`); a new job starts at 0. */
+/**
+ * `views` and `viewDays` only change through the view counter (`JOB_VIEWS_CONTEXT`); a new job
+ * starts at 0 with no day rows.
+ */
 export const protectJobViews: CollectionBeforeChangeHook = ({ context, data, operation, originalDoc }) => {
   if (context?.[JOB_VIEWS_CONTEXT] === true) return data
+
   const current = operation === 'update' ? (originalDoc?.views ?? 0) : 0
-  return data?.views === current ? data : { ...data, views: current }
+  const days = operation === 'update' ? (originalDoc?.viewDays ?? []) : []
+  const next = data?.views === current ? data : { ...data, views: current }
+
+  return data?.viewDays === days ? next : { ...next, viewDays: days }
 }
 
 export type JobsCollectionOptions = {
@@ -586,6 +604,8 @@ export type JobsCollectionOptions = {
   /** Resolved collection slugs, so relationships and queries never use a literal. */
   slugs?: PayloadJobsCollectionSlugs
   tenantScoped?: boolean
+  /** The auth collection the status log's `by` relation points at. Defaults to `users`. */
+  usersSlug?: string
   /**
    * Add the `order` relationship (PJ-23). The plugin always does, since it registers orders; a
    * config that uses this collection without the orders collection leaves it off.
@@ -599,6 +619,7 @@ export const jobsCollection = ({
   richTextDescription = true,
   slugs = DEFAULT_PAYLOAD_JOBS_SLUGS,
   tenantScoped = true,
+  usersSlug = 'users',
   withOrder = false,
 }: JobsCollectionOptions = {}): CollectionConfig => {
   const staffOnly = jobStaffFieldAccess(tenantScoped)
@@ -744,6 +765,9 @@ export const jobsCollection = ({
         // The PDF sits with the other attachments, away from the details a site manager edits
         // most often. Without a documents collection there is no tab.
         ...(jobDescriptionPdf ? [{ label: 'Files', fields: [jobDescriptionPdf] }] : []),
+        // The one SEO tab (PJ-104), the same group pages and organisations carry. The share image
+        // is generated per job (PJ-105), so this tab has no upload.
+        { label: SEO_TAB_LABEL, fields: [seoFields()] },
       ],
     },
     {
@@ -782,6 +806,23 @@ export const jobsCollection = ({
       min: 0,
       admin: { position: 'sidebar', readOnly: true },
     },
+    { ...jobLogField(usersSlug), access: { create: () => false, read: privateRead, update: () => false } } as Field,
+    // Per-day visits, newest first (PJ-37). Only today's row is shown publicly; the report and
+    // /account stats read the rest. The view beacon keeps the list at a week.
+    {
+      name: 'viewDays',
+      type: 'array',
+      access: { read: privateRead },
+      admin: {
+        description: 'Views per day, newest first. Written by the view beacon.',
+        position: 'sidebar',
+        readOnly: true,
+      },
+      fields: [
+        { name: 'day', type: 'text', required: true },
+        { name: 'count', type: 'number', min: 0, required: true },
+      ],
+    },
     {
       name: 'legacyId',
       type: 'number',
@@ -803,6 +844,9 @@ export const jobsCollection = ({
       access,
     ),
     admin: {
+      // The site manager's Approve button (PJ-32). It shows itself only for a pending job and
+      // a site manager of its tenant; the endpoint checks again.
+      components: { edit: { beforeDocumentControls: [{ path: APPROVE_JOB_BUTTON_COMPONENT_PATH }] } },
       defaultColumns: ['title', 'organisation', 'status', 'publishedAt', 'expiresAt'],
       group: 'Job board',
       useAsTitle: 'title',
@@ -817,6 +861,9 @@ export const jobsCollection = ({
         jobPlanAllowsJobWith(slugs),
         jobOrderMatchesOrganisation(slugs),
         protectJobViews,
+        jobStatusLog(({ data, originalDoc, req }) =>
+          jobActorFor(userOf(req), resultingTenantID(data, originalDoc), tenantScoped),
+        ),
       ],
       beforeValidate: [
         autoJobSlug(tenantScoped, slugs.jobs),

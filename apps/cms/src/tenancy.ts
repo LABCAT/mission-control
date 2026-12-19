@@ -10,6 +10,7 @@ import {
 
 import { xeroTenantCollections } from '@mission-control/payload-jobs-xero'
 
+import { FORMS_SLUG, FORMS_SUBMISSIONS_SLUG } from './forms'
 import { siteKeyAccessOverrideFor } from './site-keys'
 
 type AccessResultOverride = NonNullable<
@@ -80,6 +81,12 @@ export const multiTenantOptionsFor = (
       // mission-control: the credit ledger is private to the organisation and site managers, never
       // readable with a site key; seekers are denied (PJ-24).
       [slugs.creditLedger]: { accessResultOverride: privateToTenant },
+      // mission-control: email templates and the email log (PJ-50) are staff-only, never readable
+      // with a site key; seekers are denied.
+      [slugs.emailTemplates]: { accessResultOverride: privateToTenant },
+      [slugs.emailLog]: { accessResultOverride: privateToTenant },
+      // mission-control: the suppression list (PJ-107) is staff-only too.
+      [slugs.emailSuppressions]: { accessResultOverride: privateToTenant },
       // mission-control: Xero settings and invoice records are billing data: tenant admins and
       // super admins only (their own access), never a site key; seekers are denied (PJ-57).
       ...Object.fromEntries(xeroSlugs.map((slug) => [slug, { accessResultOverride: privateToTenant }])),
@@ -87,6 +94,17 @@ export const multiTenantOptionsFor = (
       // key's tenant and, for the draft-enabled pages, published only.
       [slugs.menus]: { accessResultOverride: tenantContentOverride },
       [slugs.pages]: { accessResultOverride: tenantContentOverride },
+      // mission-control: form definitions are content a site key may read, so the Form block
+      // can render a form it points at (PJ-102). Submissions are personal data and are never
+      // readable with a site key. The form-builder collections are not in the generated types
+      // until a migration lands, hence the cast.
+      ...({
+        [FORMS_SLUG]: { accessResultOverride: tenantContentOverride },
+        [FORMS_SUBMISSIONS_SLUG]: { accessResultOverride: privateToTenant },
+      } as MultiTenantPluginConfig['collections']),
+      // mission-control: site settings (PJ-67) are one document per site, so `isGlobal` makes the
+      // tenant field unique and hides "create new". A site key reads the key's own site only.
+      [slugs.siteSettings]: { accessResultOverride: tenantContentOverride, isGlobal: true },
     },
     tenantsArrayField: {
       rowFields: [

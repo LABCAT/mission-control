@@ -62,18 +62,29 @@ export type SupportedTimezones =
   | 'Pacific/Fiji';
 /**
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "LexicalNodes_AAA45A19".
+ * via the `definition` "LexicalNodes_FD1CD0FA".
  */
-export type LexicalNodes_AAA45A19 =
+export type LexicalNodes_FD1CD0FA =
   | SerializedTextNode
   | SerializedTabNode
   | SerializedLineBreakNode
-  | SerializedParagraphNode<LexicalNodes_AAA45A19>
+  | SerializedParagraphNode<LexicalNodes_FD1CD0FA>
+  | SerializedAutoLinkNode<LexicalNodes_FD1CD0FA, LexicalLinkFields>
+  | SerializedLinkNode<LexicalNodes_FD1CD0FA, LexicalLinkFields>;
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "LexicalNodes_C085EA83".
+ */
+export type LexicalNodes_C085EA83 =
+  | SerializedTextNode
+  | SerializedTabNode
+  | SerializedLineBreakNode
+  | SerializedParagraphNode<LexicalNodes_C085EA83>
   | SerializedHorizontalRuleNode
   | SerializedUploadNode<'media'>
   | SerializedUploadNode<'documents'>
   | SerializedUploadNode<'application-files'>
-  | SerializedQuoteNode<LexicalNodes_AAA45A19>
+  | SerializedQuoteNode<LexicalNodes_C085EA83>
   | SerializedRelationshipNode<
       | 'users'
       | 'folders'
@@ -84,6 +95,7 @@ export type LexicalNodes_AAA45A19 =
       | 'organisations'
       | 'pages'
       | 'menus'
+      | 'site-settings'
       | 'job-categories'
       | 'job-types'
       | 'salary-bands'
@@ -94,6 +106,9 @@ export type LexicalNodes_AAA45A19 =
       | 'applications'
       | 'orders'
       | 'credit-ledger'
+      | 'email-templates'
+      | 'email-log'
+      | 'email-suppressions'
       | 'audit-log'
       | 'alert-subscriptions'
       | 'xero-settings'
@@ -104,11 +119,26 @@ export type LexicalNodes_AAA45A19 =
       | 'payload-preferences'
       | 'payload-migrations'
     >
-  | SerializedAutoLinkNode<LexicalNodes_AAA45A19, LexicalLinkFields>
-  | SerializedLinkNode<LexicalNodes_AAA45A19, LexicalLinkFields>
-  | SerializedListNode<LexicalNodes_AAA45A19>
-  | SerializedListItemNode<LexicalNodes_AAA45A19>
-  | SerializedHeadingNode<LexicalNodes_AAA45A19>;
+  | SerializedAutoLinkNode<LexicalNodes_C085EA83, LexicalLinkFields>
+  | SerializedLinkNode<LexicalNodes_C085EA83, LexicalLinkFields>
+  | SerializedListNode<LexicalNodes_C085EA83>
+  | SerializedListItemNode<LexicalNodes_C085EA83>
+  | SerializedHeadingNode<LexicalNodes_C085EA83>;
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "LexicalNodes_C0EC2B4B".
+ */
+export type LexicalNodes_C0EC2B4B =
+  | SerializedTextNode
+  | SerializedTabNode
+  | SerializedLineBreakNode
+  | SerializedParagraphNode<LexicalNodes_C0EC2B4B>
+  | SerializedInlineBlockNode<Variable>
+  | SerializedListNode<LexicalNodes_C0EC2B4B>
+  | SerializedListItemNode<LexicalNodes_C0EC2B4B>
+  | SerializedAutoLinkNode<LexicalNodes_C0EC2B4B, LexicalLinkFields>
+  | SerializedLinkNode<LexicalNodes_C0EC2B4B, LexicalLinkFields>
+  | SerializedHeadingNode<LexicalNodes_C0EC2B4B, 'h1' | 'h2' | 'h3'>;
 /**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "LexicalNodes_3DE324E4".
@@ -134,6 +164,9 @@ export interface Config {
     cta: CtaBlock;
     faq: FaqBlock;
     banner: BannerBlock;
+    form: FormBlock;
+    map: MapBlock;
+    'organisation-directory': OrganisationDirectoryBlock;
   };
   collections: {
     users: User;
@@ -147,6 +180,7 @@ export interface Config {
     organisations: Organisation;
     pages: Page;
     menus: Menu;
+    'site-settings': SiteSetting;
     'job-categories': JobCategory;
     'job-types': JobType;
     'salary-bands': SalaryBand;
@@ -158,10 +192,15 @@ export interface Config {
     applications: Application;
     orders: Order;
     'credit-ledger': CreditLedger;
+    'email-templates': EmailTemplate;
+    'email-log': EmailLog;
+    'email-suppressions': EmailSuppression;
     'audit-log': AuditLog;
     'alert-subscriptions': AlertSubscription;
     'xero-settings': XeroSetting;
     'xero-invoices': XeroInvoice;
+    forms: Form;
+    'form-submissions': FormSubmission;
     'payload-kv': PayloadKv;
     'payload-jobs': PayloadJob;
     'payload-locked-documents': PayloadLockedDocument;
@@ -182,6 +221,7 @@ export interface Config {
     organisations: OrganisationsSelect<false> | OrganisationsSelect<true>;
     pages: PagesSelect<false> | PagesSelect<true>;
     menus: MenusSelect<false> | MenusSelect<true>;
+    'site-settings': SiteSettingsSelect<false> | SiteSettingsSelect<true>;
     'job-categories': JobCategoriesSelect<false> | JobCategoriesSelect<true>;
     'job-types': JobTypesSelect<false> | JobTypesSelect<true>;
     'salary-bands': SalaryBandsSelect<false> | SalaryBandsSelect<true>;
@@ -193,10 +233,15 @@ export interface Config {
     applications: ApplicationsSelect<false> | ApplicationsSelect<true>;
     orders: OrdersSelect<false> | OrdersSelect<true>;
     'credit-ledger': CreditLedgerSelect<false> | CreditLedgerSelect<true>;
+    'email-templates': EmailTemplatesSelect<false> | EmailTemplatesSelect<true>;
+    'email-log': EmailLogSelect<false> | EmailLogSelect<true>;
+    'email-suppressions': EmailSuppressionsSelect<false> | EmailSuppressionsSelect<true>;
     'audit-log': AuditLogSelect<false> | AuditLogSelect<true>;
     'alert-subscriptions': AlertSubscriptionsSelect<false> | AlertSubscriptionsSelect<true>;
     'xero-settings': XeroSettingsSelect<false> | XeroSettingsSelect<true>;
     'xero-invoices': XeroInvoicesSelect<false> | XeroInvoicesSelect<true>;
+    forms: FormsSelect<false> | FormsSelect<true>;
+    'form-submissions': FormSubmissionsSelect<false> | FormSubmissionsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-jobs': PayloadJobsSelect<false> | PayloadJobsSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
@@ -229,6 +274,9 @@ export interface Config {
     tasks: {
       heartbeat: TaskHeartbeat;
       'expire-job-placements': TaskExpireJobPlacements;
+      'delete-expired-applications': TaskDeleteExpiredApplications;
+      'email-log-retention': TaskEmailLogRetention;
+      'purge-unconfirmed-alerts': TaskPurgeUnconfirmedAlerts;
       'xero-invoice-sync': TaskXeroInvoiceSync;
       inline: {
         input: unknown;
@@ -500,19 +548,119 @@ export interface Tenant {
     exemptXeroTaxType?: string | null;
   };
   /**
+   * When a job goes live and whether it needs a site manager’s approval. Every rule is per site.
+   */
+  jobPublication?: {
+    /**
+     * Which jobs wait for a site manager before going live.
+     */
+    moderation?: ('always' | 'new-employers' | 'never') | null;
+    /**
+     * For a trusted organisation’s jobs.
+     */
+    trustedGoLive?: ('after-approval' | 'after-payment' | 'on-submit') | null;
+    /**
+     * For an organisation that is not trusted yet.
+     */
+    newEmployerGoLive?: ('after-approval' | 'after-payment' | 'on-submit') | null;
+    /**
+     * Off by default (no automatic trust). When on, a tenant admin approving a job also marks its organisation as trusted, so its later jobs go live before payment.
+     */
+    trustOnApproval?: boolean | null;
+  };
+  /**
+   * Days a site sign-in lasts when "Keep me signed in" is not ticked.
+   */
+  sessionDefaultDays?: number | null;
+  /**
+   * Days a sign-in lasts when "Keep me signed in" is ticked. It renews each time the visitor comes back.
+   */
+  sessionKeepSignedInDays?: number | null;
+  /**
+   * When a job pack’s credits become usable: once the order is paid (the old site’s rule), or as soon as it is invoiced.
+   */
+  packCreditsUsableAt?: ('on_payment' | 'on_invoice') | null;
+  /**
    * Whether new jobs need an admin’s approval before they go live.
    */
   jobModeration?: ('legacy' | 'review' | 'auto') | null;
   /**
+   * How long personal data is kept after a job closes. Applications and their CV files are deleted by the daily job once this period has passed.
+   */
+  retention?: {
+    /**
+     * Months to keep applications and their CV files after the job closes. Default 12, as the old site did.
+     */
+    applicationsMonths?: number | null;
+  };
+  /**
+   * What a visitor sees on a job that has closed.
+   */
+  expiredJobMode?: ('notice' | 'gone') | null;
+  /**
+   * Months after an expiry before the page turns into 410 Gone. 0 keeps the notice page for ever.
+   */
+  expiredJobGoneAfterMonths?: number | null;
+  /**
+   * Show “N views” on a job page. The count comes from the view beacon after the page loads.
+   */
+  publicJobViews?: boolean | null;
+  /**
+   * Let AI crawlers (GPTBot, ClaudeBot, PerplexityBot and the rest) read the public site in robots.txt.
+   */
+  allowAiCrawlers?: boolean | null;
+  /**
    * When on, only signed-in accounts can apply to a job. Off: guests can apply with an email address.
    */
   accountRequiredToApply?: boolean | null;
+  /**
+   * When on, an organisation page only goes public once an admin approves it. Off: the owner switching the page on is enough.
+   */
+  organisationPagesNeedApproval?: boolean | null;
   emailFromName?: string | null;
   emailFromAddress?: string | null;
   /**
    * Receives contact and moderation notifications.
    */
   adminEmail?: string | null;
+  /**
+   * How this site’s emails look.
+   */
+  emailBranding?: {
+    /**
+     * Address of the logo image (https). Shown at the top of every email.
+     */
+    logoUrl?: string | null;
+    /**
+     * Header band and link colour, e.g. #1f4e79. Empty uses the standard blue.
+     */
+    brandColour?: string | null;
+    /**
+     * Colour behind the email card, e.g. #f4f4f5.
+     */
+    backgroundColour?: string | null;
+    /**
+     * Shown at the bottom of every email: address, unsubscribe note and so on.
+     */
+    footer?: LexicalRichText<LexicalNodes_FD1CD0FA> | null;
+  };
+  /**
+   * The email log keeps no message text. Recipient addresses are masked, then rows deleted, by the nightly job.
+   */
+  emailLogRetention?: {
+    /**
+     * Days the recipient address stays readable, then j***@example.com. Default 90.
+     */
+    visibleDays?: number | null;
+    /**
+     * Months before a log row is deleted. Default 12.
+     */
+    deleteMonths?: number | null;
+  };
+  /**
+   * How many days a form submission is kept before it is deleted. 0 sends the email and stores nothing.
+   */
+  formRetentionDays?: number | null;
   /**
    * Which add-ons this site uses, for example ["alerts", "reports"]. Leave empty for all installed add-ons; [] switches them all off.
    */
@@ -525,6 +673,18 @@ export interface Tenant {
     | number
     | boolean
     | null;
+  /**
+   * Let visitors set up job alerts with just an email address. Turn off to require a signed-in account.
+   */
+  alertsAllowWithoutAccount?: boolean | null;
+  /**
+   * New alerts wait until the subscriber follows the link in a confirmation email. Turn off to start them at once.
+   */
+  alertsDoubleOptIn?: boolean | null;
+  /**
+   * How many job alerts one email address can have on this site.
+   */
+  alertsMaxPerEmail?: number | null;
   createdBy?: {
     relationTo: 'users';
     value: number | User;
@@ -547,6 +707,7 @@ export interface User {
   lastName?: string | null;
   legacyPasswordHash?: string | null;
   legacyId?: number | null;
+  removedFromTenants?: string | null;
   /**
    * The organisation this employer belongs to.
    */
@@ -641,9 +802,17 @@ export interface Organisation {
    */
   approved?: boolean | null;
   /**
-   * Set by a tenant admin. The public page and directory entry go live.
+   * Set by a site manager. A trusted organisation’s jobs follow the site’s “trusted” go-live rule (usually live at once, invoice paid later); others wait for approval. Approving a job can set this (site setting).
+   */
+  trusted?: boolean | null;
+  /**
+   * Private by default. Switch on to put the public page and directory entry live (needs approval where the tenant requires it).
    */
   pageEnabled?: boolean | null;
+  /**
+   * Flagged as a possible duplicate of another organisation. Its page cannot be public, and its jobs stay off any official page, until a site manager merges or clears it.
+   */
+  possibleDuplicate?: boolean | null;
   /**
    * Known customers pay by invoice instead of at checkout.
    */
@@ -656,6 +825,27 @@ export interface Organisation {
    * Xero contact for this organisation, used by invoice orders.
    */
   xeroContactCode?: string | null;
+  /**
+   * Overrides for the page metadata. Empty fields fall back to the title.
+   */
+  seo?: {
+    /**
+     * Browser tab and search result title.
+     */
+    title?: string | null;
+    /**
+     * Meta description, ideally 50 to 160 characters.
+     */
+    description?: string | null;
+    /**
+     * Open Graph image. Falls back to the site-wide default.
+     */
+    image?: (number | null) | Media;
+    /**
+     * Ask search engines not to index this page.
+     */
+    noIndex?: boolean | null;
+  };
   /**
    * WordPress user id of the legacy employer, for the import.
    */
@@ -776,7 +966,7 @@ export interface FeatureBoxesBlock {
  */
 export interface RichTextBlock {
   heading?: string | null;
-  content: LexicalRichText<LexicalNodes_AAA45A19>;
+  content: LexicalRichText<LexicalNodes_C085EA83>;
   id?: string | null;
   blockName?: string | null;
   blockType: 'rich-text';
@@ -831,7 +1021,7 @@ export interface FaqBlock {
   heading?: string | null;
   items: {
     question: string;
-    answer: LexicalRichText<LexicalNodes_AAA45A19>;
+    answer: LexicalRichText<LexicalNodes_C085EA83>;
     id?: string | null;
   }[];
   id?: string | null;
@@ -864,6 +1054,229 @@ export interface BannerBlock {
   id?: string | null;
   blockName?: string | null;
   blockType: 'banner';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "FormBlock".
+ */
+export interface FormBlock {
+  heading?: string | null;
+  intro?: string | null;
+  /**
+   * The form whose fields are shown, from the Forms collection.
+   */
+  form: number | Form;
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'form';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "forms".
+ */
+export interface Form {
+  id: number;
+  tenant?: (number | null) | Tenant;
+  title: string;
+  fields?: (Checkbox | Country | Email | Message | Number | Select | State | Text | Textarea)[] | null;
+  submitButtonLabel?: string | null;
+  confirmationType?: ('message' | 'redirect') | null;
+  confirmationMessage?: LexicalRichText<LexicalNodes_C085EA83>;
+  redirect?: {
+    url: string;
+  };
+  emails?:
+    | {
+        emailTo?: string | null;
+        cc?: string | null;
+        bcc?: string | null;
+        replyTo?: string | null;
+        emailFrom?: string | null;
+        subject: string;
+        message?: LexicalRichText<LexicalNodes_C085EA83> | null;
+        id?: string | null;
+      }[]
+    | null;
+  createdBy?: {
+    relationTo: 'users';
+    value: number | User;
+  } | null;
+  updatedBy?: {
+    relationTo: 'users';
+    value: number | User;
+  } | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "Checkbox".
+ */
+export interface Checkbox {
+  name: string;
+  label?: string | null;
+  width?: number | null;
+  required?: boolean | null;
+  defaultValue?: boolean | null;
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'checkbox';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "Country".
+ */
+export interface Country {
+  name: string;
+  label?: string | null;
+  width?: number | null;
+  required?: boolean | null;
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'country';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "Email".
+ */
+export interface Email {
+  name: string;
+  label?: string | null;
+  width?: number | null;
+  required?: boolean | null;
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'email';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "Message".
+ */
+export interface Message {
+  message?: LexicalRichText<LexicalNodes_C085EA83> | null;
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'message';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "Number".
+ */
+export interface Number {
+  name: string;
+  label?: string | null;
+  width?: number | null;
+  defaultValue?: number | null;
+  required?: boolean | null;
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'number';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "Select".
+ */
+export interface Select {
+  name: string;
+  label?: string | null;
+  width?: number | null;
+  defaultValue?: string | null;
+  placeholder?: string | null;
+  options?:
+    | {
+        label: string;
+        value: string;
+        id?: string | null;
+      }[]
+    | null;
+  required?: boolean | null;
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'select';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "State".
+ */
+export interface State {
+  name: string;
+  label?: string | null;
+  width?: number | null;
+  required?: boolean | null;
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'state';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "Text".
+ */
+export interface Text {
+  name: string;
+  label?: string | null;
+  width?: number | null;
+  defaultValue?: string | null;
+  required?: boolean | null;
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'text';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "Textarea".
+ */
+export interface Textarea {
+  name: string;
+  label?: string | null;
+  width?: number | null;
+  defaultValue?: string | null;
+  required?: boolean | null;
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'textarea';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "MapBlock".
+ */
+export interface MapBlock {
+  heading?: string | null;
+  /**
+   * The map’s accessible name, e.g. “Our office on the map”.
+   */
+  title?: string | null;
+  provider?: ('openstreetmap' | 'google') | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  /**
+   * Coordinates take precedence; without them the map searches this address.
+   */
+  address?: string | null;
+  /**
+   * How close the map starts, from 1 (world) to 20 (street).
+   */
+  zoom?: number | null;
+  height?: ('small' | 'medium' | 'large') | null;
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'map';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "OrganisationDirectoryBlock".
+ */
+export interface OrganisationDirectoryBlock {
+  heading?: string | null;
+  intro?: string | null;
+  showTypeFilter?: boolean | null;
+  showSizeFilter?: boolean | null;
+  /**
+   * Shown when no organisation matches.
+   */
+  emptyLabel?: string | null;
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'organisation-directory';
 }
 /**
  * Keys public sites use to read their own tenant. The raw key is shown once.
@@ -963,7 +1376,20 @@ export interface Page {
   /**
    * The page body, built from blocks in the order shown.
    */
-  layout?: (HeroBlock | FeatureBoxesBlock | RichTextBlock | CardGridBlock | CtaBlock | FaqBlock | BannerBlock)[] | null;
+  layout?:
+    | (
+        | HeroBlock
+        | FeatureBoxesBlock
+        | RichTextBlock
+        | CardGridBlock
+        | CtaBlock
+        | FaqBlock
+        | BannerBlock
+        | FormBlock
+        | MapBlock
+        | OrganisationDirectoryBlock
+      )[]
+    | null;
   /**
    * Overrides for the page metadata. Empty fields fall back to the title.
    */
@@ -1045,6 +1471,54 @@ export interface Menu {
     | null;
   /**
    * WordPress menu term ID, so the importer can match an existing menu.
+   */
+  legacyId?: number | null;
+  createdBy?: {
+    relationTo: 'users';
+    value: number | User;
+  } | null;
+  updatedBy?: {
+    relationTo: 'users';
+    value: number | User;
+  } | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * Site name, logo, footer, language and the header banner. One document per site.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-settings".
+ */
+export interface SiteSetting {
+  id: number;
+  tenant?: (number | null) | Tenant;
+  /**
+   * The site name, used in the browser title and email footers.
+   */
+  siteName?: string | null;
+  /**
+   * Shown in the site header and used for share images.
+   */
+  logo?: (number | null) | Media;
+  /**
+   * One line under the site name, for example in the footer.
+   */
+  tagline?: string | null;
+  /**
+   * Shown at the bottom of every page.
+   */
+  footerText?: string | null;
+  /**
+   * The `lang` attribute of every page, for example en or en-VU.
+   */
+  lang?: string | null;
+  /**
+   * Rendered above the content on every page of the site.
+   */
+  headerBanner?: BannerBlock[] | null;
+  /**
+   * WordPress option row id, so the importer can match existing settings.
    */
   legacyId?: number | null;
   createdBy?: {
@@ -1326,11 +1800,11 @@ export interface Job {
    * Made from the title when left empty. Unique in the tenant.
    */
   slug?: string | null;
-  status: 'draft' | 'pending' | 'published' | 'expired' | 'cancelled';
+  status: 'draft' | 'waiting_for_purchase' | 'pending' | 'published' | 'expired' | 'cancelled';
   publishedAt?: string | null;
   expiresAt?: string | null;
   organisation: number | Organisation;
-  description?: LexicalRichText<LexicalNodes_AAA45A19> | null;
+  description?: LexicalRichText<LexicalNodes_C085EA83> | null;
   jobType?: (number | null) | JobType;
   categories?: (number | JobCategory)[] | null;
   salaryBand?: (number | null) | SalaryBand;
@@ -1359,6 +1833,23 @@ export interface Job {
    */
   jobDescriptionPdf?: (number | null) | Document;
   /**
+   * Overrides for the page metadata. Empty fields fall back to the title.
+   */
+  seo?: {
+    /**
+     * Browser tab and search result title.
+     */
+    title?: string | null;
+    /**
+     * Meta description, ideally 50 to 160 characters.
+     */
+    description?: string | null;
+    /**
+     * Ask search engines not to index this page.
+     */
+    noIndex?: boolean | null;
+  };
+  /**
    * Set at checkout.
    */
   plan?: (number | null) | Plan;
@@ -1383,6 +1874,31 @@ export interface Job {
       }[]
     | null;
   views?: number | null;
+  /**
+   * Every status change, oldest first. Nobody can edit it.
+   */
+  log?:
+    | {
+        at: string;
+        event: 'created' | 'status';
+        actor: 'employer' | 'staff' | 'system';
+        by?: (number | null) | User;
+        from?: ('draft' | 'waiting_for_purchase' | 'pending' | 'published' | 'expired' | 'cancelled') | null;
+        to: 'draft' | 'waiting_for_purchase' | 'pending' | 'published' | 'expired' | 'cancelled';
+        note?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  /**
+   * Views per day, newest first. Written by the view beacon.
+   */
+  viewDays?:
+    | {
+        day: string;
+        count: number;
+        id?: string | null;
+      }[]
+    | null;
   /**
    * WordPress post id, for the import.
    */
@@ -1715,6 +2231,135 @@ export interface CreditLedger {
   createdAt: string;
 }
 /**
+ * The text of each email this site sends.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "email-templates".
+ */
+export interface EmailTemplate {
+  id: number;
+  tenant?: (number | null) | Tenant;
+  /**
+   * The email this text is for. The variables you can insert depend on it.
+   */
+  event:
+    | 'job-submitted'
+    | 'job-submitted-admin'
+    | 'job-edited-pending'
+    | 'job-approved'
+    | 'job-expired'
+    | 'order-created'
+    | 'order-created-admin'
+    | 'order-paid'
+    | 'order-cancelled'
+    | 'organisation-page-requested'
+    | 'organisation-page-approved'
+    | 'application-received'
+    | 'application-copy'
+    | 'application-admin-copy'
+    | 'alert-confirm'
+    | 'alert-manage-link';
+  /**
+   * Untick to stop sending this email on this site. Skipped sends are logged.
+   */
+  enabled?: boolean | null;
+  /**
+   * Plain text. Use “Insert variable” to add the person’s name, the job title and so on. Empty uses the standard subject.
+   */
+  subject?: string | null;
+  /**
+   * Empty uses the standard text. Variables show as chips; the site’s logo, colours and footer are added around it.
+   */
+  body?: LexicalRichText<LexicalNodes_C0EC2B4B> | null;
+  createdBy?: {
+    relationTo: 'users';
+    value: number | User;
+  } | null;
+  updatedBy?: {
+    relationTo: 'users';
+    value: number | User;
+  } | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * Every email the site sent or skipped. Message text is never stored.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "email-log".
+ */
+export interface EmailLog {
+  id: number;
+  tenant?: (number | null) | Tenant;
+  event: string;
+  /**
+   * Empty when the standard text was used.
+   */
+  template?: (number | null) | EmailTemplate;
+  linkedCollection?: string | null;
+  linkedID?: string | null;
+  recipient?: string | null;
+  /**
+   * Set by the nightly job once the visible period has passed.
+   */
+  recipientMasked?: boolean | null;
+  status: 'sent' | 'failed' | 'skipped' | 'deferred' | 'delivered' | 'bounced' | 'rejected' | 'complained';
+  /**
+   * The transport’s id for the message (no angle brackets). Matches delivery events.
+   */
+  messageId?: string | null;
+  /**
+   * Set when the message bounced.
+   */
+  bounceType?: ('hard' | 'soft') | null;
+  /**
+   * When the last delivery event arrived.
+   */
+  statusAt?: string | null;
+  /**
+   * Why it was skipped or failed.
+   */
+  reason?: string | null;
+  /**
+   * Sent to the test inbox instead of the recipient (non-production).
+   */
+  redirected?: boolean | null;
+  sentAt: string;
+  createdBy?: {
+    relationTo: 'users';
+    value: number | User;
+  } | null;
+  updatedBy?: {
+    relationTo: 'users';
+    value: number | User;
+  } | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * Addresses we no longer email because they bounced or complained. Delete a row to email the address again.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "email-suppressions".
+ */
+export interface EmailSuppression {
+  id: number;
+  tenant?: (number | null) | Tenant;
+  address: string;
+  reason: 'bounce' | 'complaint';
+  suppressedAt: string;
+  createdBy?: {
+    relationTo: 'users';
+    value: number | User;
+  } | null;
+  updatedBy?: {
+    relationTo: 'users';
+    value: number | User;
+  } | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * Privileged actions: who did what, to whom, and when. Append only.
  *
  * This interface was referenced by `Config`'s JSON-Schema
@@ -1761,11 +2406,21 @@ export interface AlertSubscription {
    */
   email: string;
   /**
+   * How often the digest goes out. Daily is the old site’s behaviour.
+   */
+  frequency: 'daily' | 'weekly';
+  /**
+   * Untick, or the subscriber pauses it, to stop this alert’s emails.
+   */
+  active?: boolean | null;
+  /**
+   * The search this alert saves, as a stable key. Set by the system.
+   */
+  filterKey?: string | null;
+  /**
    * Set when the subscriber follows the double opt-in link. Only confirmed subscribers get alerts.
    */
   confirmed?: boolean | null;
-  confirmToken?: string | null;
-  manageToken?: string | null;
   /**
    * Words a job must mention, separated by spaces. Empty means any job.
    */
@@ -1927,6 +2582,32 @@ export interface XeroInvoice {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "form-submissions".
+ */
+export interface FormSubmission {
+  id: number;
+  tenant?: (number | null) | Tenant;
+  form: number | Form;
+  submissionData?:
+    | {
+        field: string;
+        value: string;
+        id?: string | null;
+      }[]
+    | null;
+  createdBy?: {
+    relationTo: 'users';
+    value: number | User;
+  } | null;
+  updatedBy?: {
+    relationTo: 'users';
+    value: number | User;
+  } | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
 export interface PayloadKv {
@@ -2003,7 +2684,14 @@ export interface PayloadJob {
     | {
         executedAt: string;
         completedAt: string;
-        taskSlug: 'inline' | 'heartbeat' | 'expire-job-placements' | 'xero-invoice-sync';
+        taskSlug:
+          | 'inline'
+          | 'heartbeat'
+          | 'expire-job-placements'
+          | 'delete-expired-applications'
+          | 'email-log-retention'
+          | 'purge-unconfirmed-alerts'
+          | 'xero-invoice-sync';
         taskID: string;
         input:
           | {
@@ -2034,13 +2722,33 @@ export interface PayloadJob {
           | boolean
           | null;
         parent?: {
-          taskSlug?: ('inline' | 'heartbeat' | 'expire-job-placements' | 'xero-invoice-sync') | null;
+          taskSlug?:
+            | (
+                | 'inline'
+                | 'heartbeat'
+                | 'expire-job-placements'
+                | 'delete-expired-applications'
+                | 'email-log-retention'
+                | 'purge-unconfirmed-alerts'
+                | 'xero-invoice-sync'
+              )
+            | null;
           taskID?: string | null;
         };
         id?: string | null;
       }[]
     | null;
-  taskSlug?: ('inline' | 'heartbeat' | 'expire-job-placements' | 'xero-invoice-sync') | null;
+  taskSlug?:
+    | (
+        | 'inline'
+        | 'heartbeat'
+        | 'expire-job-placements'
+        | 'delete-expired-applications'
+        | 'email-log-retention'
+        | 'purge-unconfirmed-alerts'
+        | 'xero-invoice-sync'
+      )
+    | null;
   queue?: string | null;
   waitUntil?: string | null;
   processingUntil?: string | null;
@@ -2104,6 +2812,10 @@ export interface PayloadLockedDocument {
         value: number | Menu;
       } | null)
     | ({
+        relationTo: 'site-settings';
+        value: number | SiteSetting;
+      } | null)
+    | ({
         relationTo: 'job-categories';
         value: number | JobCategory;
       } | null)
@@ -2148,6 +2860,18 @@ export interface PayloadLockedDocument {
         value: number | CreditLedger;
       } | null)
     | ({
+        relationTo: 'email-templates';
+        value: number | EmailTemplate;
+      } | null)
+    | ({
+        relationTo: 'email-log';
+        value: number | EmailLog;
+      } | null)
+    | ({
+        relationTo: 'email-suppressions';
+        value: number | EmailSuppression;
+      } | null)
+    | ({
         relationTo: 'audit-log';
         value: number | AuditLog;
       } | null)
@@ -2162,6 +2886,14 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'xero-invoices';
         value: number | XeroInvoice;
+      } | null)
+    | ({
+        relationTo: 'forms';
+        value: number | Form;
+      } | null)
+    | ({
+        relationTo: 'form-submissions';
+        value: number | FormSubmission;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -2237,6 +2969,7 @@ export interface UsersSelect<T extends boolean = true> {
   lastName?: T;
   legacyPasswordHash?: T;
   legacyId?: T;
+  removedFromTenants?: T;
   organisation?: T;
   organisationRole?: T;
   tenants?:
@@ -2497,12 +3230,51 @@ export interface TenantsSelect<T extends boolean = true> {
         defaultRateKey?: T;
         exemptXeroTaxType?: T;
       };
+  jobPublication?:
+    | T
+    | {
+        moderation?: T;
+        trustedGoLive?: T;
+        newEmployerGoLive?: T;
+        trustOnApproval?: T;
+      };
+  sessionDefaultDays?: T;
+  sessionKeepSignedInDays?: T;
+  packCreditsUsableAt?: T;
   jobModeration?: T;
+  retention?:
+    | T
+    | {
+        applicationsMonths?: T;
+      };
+  expiredJobMode?: T;
+  expiredJobGoneAfterMonths?: T;
+  publicJobViews?: T;
+  allowAiCrawlers?: T;
   accountRequiredToApply?: T;
+  organisationPagesNeedApproval?: T;
   emailFromName?: T;
   emailFromAddress?: T;
   adminEmail?: T;
+  emailBranding?:
+    | T
+    | {
+        logoUrl?: T;
+        brandColour?: T;
+        backgroundColour?: T;
+        footer?: T;
+      };
+  emailLogRetention?:
+    | T
+    | {
+        visibleDays?: T;
+        deleteMonths?: T;
+      };
+  formRetentionDays?: T;
   addOns?: T;
+  alertsAllowWithoutAccount?: T;
+  alertsDoubleOptIn?: T;
+  alertsMaxPerEmail?: T;
   createdBy?: T;
   updatedBy?: T;
   updatedAt?: T;
@@ -2601,10 +3373,20 @@ export interface OrganisationsSelect<T extends boolean = true> {
       };
   listingRequested?: T;
   approved?: T;
+  trusted?: T;
   pageEnabled?: T;
+  possibleDuplicate?: T;
   canPayByInvoice?: T;
   billingEmail?: T;
   xeroContactCode?: T;
+  seo?:
+    | T
+    | {
+        title?: T;
+        description?: T;
+        image?: T;
+        noIndex?: T;
+      };
   legacyId?: T;
   createdBy?: T;
   updatedBy?: T;
@@ -2655,6 +3437,24 @@ export interface MenusSelect<T extends boolean = true> {
         newTab?: T;
         id?: T;
       };
+  legacyId?: T;
+  createdBy?: T;
+  updatedBy?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-settings_select".
+ */
+export interface SiteSettingsSelect<T extends boolean = true> {
+  tenant?: T;
+  siteName?: T;
+  logo?: T;
+  tagline?: T;
+  footerText?: T;
+  lang?: T;
+  headerBanner?: T | {};
   legacyId?: T;
   createdBy?: T;
   updatedBy?: T;
@@ -2795,6 +3595,13 @@ export interface JobsSelect<T extends boolean = true> {
   applyOnline?: T;
   applicationsRecipient?: T;
   jobDescriptionPdf?: T;
+  seo?:
+    | T
+    | {
+        title?: T;
+        description?: T;
+        noIndex?: T;
+      };
   plan?: T;
   order?: T;
   createdBy?: T;
@@ -2808,6 +3615,25 @@ export interface JobsSelect<T extends boolean = true> {
         id?: T;
       };
   views?: T;
+  log?:
+    | T
+    | {
+        at?: T;
+        event?: T;
+        actor?: T;
+        by?: T;
+        from?: T;
+        to?: T;
+        note?: T;
+        id?: T;
+      };
+  viewDays?:
+    | T
+    | {
+        day?: T;
+        count?: T;
+        id?: T;
+      };
   legacyId?: T;
   updatedBy?: T;
   updatedAt?: T;
@@ -2985,6 +3811,59 @@ export interface CreditLedgerSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "email-templates_select".
+ */
+export interface EmailTemplatesSelect<T extends boolean = true> {
+  tenant?: T;
+  event?: T;
+  enabled?: T;
+  subject?: T;
+  body?: T;
+  createdBy?: T;
+  updatedBy?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "email-log_select".
+ */
+export interface EmailLogSelect<T extends boolean = true> {
+  tenant?: T;
+  event?: T;
+  template?: T;
+  linkedCollection?: T;
+  linkedID?: T;
+  recipient?: T;
+  recipientMasked?: T;
+  status?: T;
+  messageId?: T;
+  bounceType?: T;
+  statusAt?: T;
+  reason?: T;
+  redirected?: T;
+  sentAt?: T;
+  createdBy?: T;
+  updatedBy?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "email-suppressions_select".
+ */
+export interface EmailSuppressionsSelect<T extends boolean = true> {
+  tenant?: T;
+  address?: T;
+  reason?: T;
+  suppressedAt?: T;
+  createdBy?: T;
+  updatedBy?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "audit-log_select".
  */
 export interface AuditLogSelect<T extends boolean = true> {
@@ -3006,9 +3885,10 @@ export interface AuditLogSelect<T extends boolean = true> {
 export interface AlertSubscriptionsSelect<T extends boolean = true> {
   tenant?: T;
   email?: T;
+  frequency?: T;
+  active?: T;
+  filterKey?: T;
   confirmed?: T;
-  confirmToken?: T;
-  manageToken?: T;
   keywords?: T;
   categories?: T;
   types?: T;
@@ -3085,6 +3965,161 @@ export interface XeroInvoicesSelect<T extends boolean = true> {
     | {
         token?: T;
         until?: T;
+      };
+  createdBy?: T;
+  updatedBy?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "forms_select".
+ */
+export interface FormsSelect<T extends boolean = true> {
+  tenant?: T;
+  title?: T;
+  fields?:
+    | T
+    | {
+        checkbox?:
+          | T
+          | {
+              name?: T;
+              label?: T;
+              width?: T;
+              required?: T;
+              defaultValue?: T;
+              id?: T;
+              blockName?: T;
+            };
+        country?:
+          | T
+          | {
+              name?: T;
+              label?: T;
+              width?: T;
+              required?: T;
+              id?: T;
+              blockName?: T;
+            };
+        email?:
+          | T
+          | {
+              name?: T;
+              label?: T;
+              width?: T;
+              required?: T;
+              id?: T;
+              blockName?: T;
+            };
+        message?:
+          | T
+          | {
+              message?: T;
+              id?: T;
+              blockName?: T;
+            };
+        number?:
+          | T
+          | {
+              name?: T;
+              label?: T;
+              width?: T;
+              defaultValue?: T;
+              required?: T;
+              id?: T;
+              blockName?: T;
+            };
+        select?:
+          | T
+          | {
+              name?: T;
+              label?: T;
+              width?: T;
+              defaultValue?: T;
+              placeholder?: T;
+              options?:
+                | T
+                | {
+                    label?: T;
+                    value?: T;
+                    id?: T;
+                  };
+              required?: T;
+              id?: T;
+              blockName?: T;
+            };
+        state?:
+          | T
+          | {
+              name?: T;
+              label?: T;
+              width?: T;
+              required?: T;
+              id?: T;
+              blockName?: T;
+            };
+        text?:
+          | T
+          | {
+              name?: T;
+              label?: T;
+              width?: T;
+              defaultValue?: T;
+              required?: T;
+              id?: T;
+              blockName?: T;
+            };
+        textarea?:
+          | T
+          | {
+              name?: T;
+              label?: T;
+              width?: T;
+              defaultValue?: T;
+              required?: T;
+              id?: T;
+              blockName?: T;
+            };
+      };
+  submitButtonLabel?: T;
+  confirmationType?: T;
+  confirmationMessage?: T;
+  redirect?:
+    | T
+    | {
+        url?: T;
+      };
+  emails?:
+    | T
+    | {
+        emailTo?: T;
+        cc?: T;
+        bcc?: T;
+        replyTo?: T;
+        emailFrom?: T;
+        subject?: T;
+        message?: T;
+        id?: T;
+      };
+  createdBy?: T;
+  updatedBy?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "form-submissions_select".
+ */
+export interface FormSubmissionsSelect<T extends boolean = true> {
+  tenant?: T;
+  form?: T;
+  submissionData?:
+    | T
+    | {
+        field?: T;
+        value?: T;
+        id?: T;
       };
   createdBy?: T;
   updatedBy?: T;
@@ -3286,6 +4321,7 @@ export interface CollectionQueryWidget {
       | 'organisations'
       | 'pages'
       | 'menus'
+      | 'site-settings'
       | 'job-categories'
       | 'job-types'
       | 'salary-bands'
@@ -3297,10 +4333,15 @@ export interface CollectionQueryWidget {
       | 'applications'
       | 'orders'
       | 'credit-ledger'
+      | 'email-templates'
+      | 'email-log'
+      | 'email-suppressions'
       | 'audit-log'
       | 'alert-subscriptions'
       | 'xero-settings'
-      | 'xero-invoices';
+      | 'xero-invoices'
+      | 'forms'
+      | 'form-submissions';
     where?:
       | {
           [k: string]: unknown;
@@ -3335,6 +4376,7 @@ export interface ActivityWidget {
           | 'organisations'
           | 'pages'
           | 'menus'
+          | 'site-settings'
           | 'job-categories'
           | 'job-types'
           | 'salary-bands'
@@ -3346,10 +4388,15 @@ export interface ActivityWidget {
           | 'applications'
           | 'orders'
           | 'credit-ledger'
+          | 'email-templates'
+          | 'email-log'
+          | 'email-suppressions'
           | 'audit-log'
           | 'alert-subscriptions'
           | 'xero-settings'
           | 'xero-invoices'
+          | 'forms'
+          | 'form-submissions'
         )[]
       | null;
   };
@@ -3386,6 +4433,39 @@ export interface TaskExpireJobPlacements {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskDelete-expired-applications".
+ */
+export interface TaskDeleteExpiredApplications {
+  input?: unknown;
+  output: {
+    applicationsDeleted?: number | null;
+    filesDeleted?: number | null;
+  };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskEmail-log-retention".
+ */
+export interface TaskEmailLogRetention {
+  input?: unknown;
+  output: {
+    deleted?: number | null;
+    masked?: number | null;
+  };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskPurge-unconfirmed-alerts".
+ */
+export interface TaskPurgeUnconfirmedAlerts {
+  input?: unknown;
+  output: {
+    alertsDeleted?: number | null;
+    mailSlotsDeleted?: number | null;
+  };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "TaskXero-invoice-sync".
  */
 export interface TaskXeroInvoiceSync {
@@ -3396,6 +4476,36 @@ export interface TaskXeroInvoiceSync {
     action?: string | null;
     error?: string | null;
   };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "Variable".
+ */
+export interface Variable {
+  id: string;
+  blockType: 'variable';
+  key:
+    | 'firstName'
+    | 'jobTitle'
+    | 'organisationName'
+    | 'jobUrl'
+    | 'orderNumber'
+    | 'orderTotal'
+    | 'orderStatus'
+    | 'paymentMethod'
+    | 'pageUrl'
+    | 'applicantName'
+    | 'applicantEmail'
+    | 'applicantPhone'
+    | 'message'
+    | 'cvLink'
+    | 'coverLetterLink'
+    | 'linksExpireAt'
+    | 'siteName'
+    | 'alertSummary'
+    | 'frequency'
+    | 'confirmUrl'
+    | 'manageUrl';
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -3456,6 +4566,39 @@ export interface SerializedParagraphNode<TChildren> extends SerializedLexicalEle
   textStyle: string;
 }
 
+export interface LexicalLinkFields {
+  [k: string]: unknown;
+  doc?: {
+    relationTo: string;
+    value: Config['db']['defaultIDType'] | { [k: string]: unknown; id: Config['db']['defaultIDType'] };
+  } | null;
+  linkType: 'custom' | 'internal';
+  newTab: boolean;
+  url?: string;
+}
+export interface SerializedLinkNode<TChildren, TFields = LexicalLinkFields> extends SerializedLexicalElementBase<TChildren> {
+  type: 'link';
+  fields: TFields;
+  id?: string;
+}
+export interface SerializedAutoLinkNode<TChildren, TFields = LexicalLinkFields> extends SerializedLexicalElementBase<TChildren> {
+  type: 'autolink';
+  fields: TFields;
+}
+
+/** Shape of a Lexical `richText` field. */
+export interface LexicalRichText<TNode> {
+  root: {
+    children: TNode[];
+    direction: LexicalElementDirection;
+    format: LexicalElementFormat;
+    indent: number;
+    type: 'root';
+    /** @deprecated Ignored when loading. Typed as required only to match Lexical's types: rich text sent through the API, CLI or MCP may not contain it. */
+    version: number;
+  };
+}
+
 export interface SerializedHorizontalRuleNode {
   type: 'horizontalrule';
   /** @deprecated Ignored when loading. Typed as required only to match Lexical's types: rich text sent through the API, CLI or MCP may not contain it. */
@@ -3492,26 +4635,6 @@ export type SerializedRelationshipNode<TSlugs extends keyof Config['collections'
   };
 }[TSlugs];
 
-export interface LexicalLinkFields {
-  [k: string]: unknown;
-  doc?: {
-    relationTo: string;
-    value: Config['db']['defaultIDType'] | { [k: string]: unknown; id: Config['db']['defaultIDType'] };
-  } | null;
-  linkType: 'custom' | 'internal';
-  newTab: boolean;
-  url?: string;
-}
-export interface SerializedLinkNode<TChildren, TFields = LexicalLinkFields> extends SerializedLexicalElementBase<TChildren> {
-  type: 'link';
-  fields: TFields;
-  id?: string;
-}
-export interface SerializedAutoLinkNode<TChildren, TFields = LexicalLinkFields> extends SerializedLexicalElementBase<TChildren> {
-  type: 'autolink';
-  fields: TFields;
-}
-
 export interface SerializedListNode<TChildren> extends SerializedLexicalElementBase<TChildren> {
   type: 'list';
   checked?: boolean;
@@ -3534,18 +4657,19 @@ export interface SerializedHeadingNode<
   tag: TTag;
 }
 
-/** Shape of a Lexical `richText` field. */
-export interface LexicalRichText<TNode> {
-  root: {
-    children: TNode[];
-    direction: LexicalElementDirection;
-    format: LexicalElementFormat;
-    indent: number;
-    type: 'root';
-    /** @deprecated Ignored when loading. Typed as required only to match Lexical's types: rich text sent through the API, CLI or MCP may not contain it. */
-    version: number;
-  };
-}
+export type SerializedBlockNode<TFields extends { blockType: string }> = TFields extends unknown ? {
+  type: 'block';
+  format: LexicalElementFormat;
+  /** @deprecated Ignored when loading. Typed as required only to match Lexical's types: rich text sent through the API, CLI or MCP may not contain it. */
+  version: number;
+  fields: { id: string; blockName?: string | null } & Omit<TFields, 'id' | 'blockName'>;
+} : never;
+export type SerializedInlineBlockNode<TFields extends { blockType: string }> = TFields extends unknown ? {
+  type: 'inlineBlock';
+  /** @deprecated Ignored when loading. Typed as required only to match Lexical's types: rich text sent through the API, CLI or MCP may not contain it. */
+  version: number;
+  fields: { id: string } & Omit<TFields, 'id'>;
+} : never;
 
 
 declare module 'payload' {

@@ -19,6 +19,9 @@ export type PayloadJobsCollectionKey =
   | 'addOns'
   | 'coupons'
   | 'creditLedger'
+  | 'emailLog'
+  | 'emailSuppressions'
+  | 'emailTemplates'
   | 'jobCategories'
   | 'jobs'
   | 'jobTypes'
@@ -29,6 +32,7 @@ export type PayloadJobsCollectionKey =
   | 'pages'
   | 'plans'
   | 'salaryBands'
+  | 'siteSettings'
 
 export type PayloadJobsCollectionsOptions = Partial<
   Record<PayloadJobsCollectionKey, PayloadJobsCollectionOptions>
@@ -46,6 +50,9 @@ export const DEFAULT_PAYLOAD_JOBS_SLUGS: PayloadJobsCollectionSlugs = {
   addOns: 'add-ons',
   coupons: 'coupons',
   creditLedger: 'credit-ledger',
+  emailLog: 'email-log',
+  emailSuppressions: 'email-suppressions',
+  emailTemplates: 'email-templates',
   jobCategories: 'job-categories',
   jobs: 'jobs',
   jobTypes: 'job-types',
@@ -56,6 +63,7 @@ export const DEFAULT_PAYLOAD_JOBS_SLUGS: PayloadJobsCollectionSlugs = {
   pages: 'pages',
   plans: 'plans',
   salaryBands: 'salary-bands',
+  siteSettings: 'site-settings',
 }
 
 /** Resolve each collection's slug from `collections: { locations: { slug } }`, filling defaults. */

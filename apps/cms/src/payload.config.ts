@@ -11,10 +11,17 @@ import { Tags } from './collections/Tags'
 
 // mission-control: job board plugins. Keep this block small so orbit merges stay clean.
 import { payloadJobs, type RateLimiter } from '@mission-control/payload-jobs'
-import { ALERT_SUBSCRIPTIONS_SLUG, payloadJobsAlerts } from '@mission-control/payload-jobs-alerts'
+import {
+  alertMailRateLimiter,
+  ALERT_EMAIL_TEMPLATE_EVENTS,
+  ALERT_SUBSCRIPTIONS_SLUG,
+  payloadJobsAlerts,
+} from '@mission-control/payload-jobs-alerts'
 import { payloadJobsReports } from '@mission-control/payload-jobs-reports'
 import { payloadJobsXero } from '@mission-control/payload-jobs-xero'
 import { multiTenantPlugin } from '@payloadcms/plugin-multi-tenant'
+// mission-control: the Payload form builder backs the generic Form block (PJ-102).
+import { formBuilderPlugin } from '@payloadcms/plugin-form-builder'
 import { Tenants } from './collections/Tenants'
 import { SiteKeys } from './collections/SiteKeys'
 import { SystemStatus } from './globals/SystemStatus'
@@ -22,6 +29,8 @@ import { SystemStatus } from './globals/SystemStatus'
 import { cloudflareEmail } from '@mission-control/payload-email-cloudflare'
 import { emailRedirect } from './email-redirect'
 import { heartbeatTask } from './jobs/heartbeat'
+// mission-control: forms collections and the Turnstile check for public submissions (PJ-102).
+import { FORMS_SUBMISSIONS_SLUG, FORMS_SLUG, formBuilderOptions } from './forms'
 import { Documents } from './collections/Documents'
 import { createMediaTransformers } from './media'
 import { r2Storage } from '@payloadcms/storage-r2'
@@ -36,7 +45,9 @@ import {
   ctaBlock,
   faqBlock,
   featureBoxesBlock,
+  formBlock,
   heroBlock,
+  mapBlock,
   richTextBlock,
 } from '@mission-control/rocketship-payload/blocks'
 
@@ -54,6 +65,7 @@ const workerEnv =
         // mission-control: tenant content versions for cache invalidation (PJ-41)
         CONTENT_CACHE?: KVNamespace
         HYPERDRIVE?: { connectionString: string }
+        JOB_VIEW_RATE_LIMIT?: RateLimiter // mission-control: job page view beacon (PJ-37)
         // mission-control: email safety (PJ-94). Redirect is ON unless ENVIRONMENT is 'production'.
         ENVIRONMENT?: string
         EMAIL_REDIRECT_TO?: string
@@ -64,6 +76,8 @@ const workerEnv =
         XERO_REDIRECT_URI?: string
         XERO_STATE_SECRET?: string
         XERO_TOKEN_ENCRYPTION_KEY?: string
+        // mission-control: Turnstile secret for public form submissions (PJ-102).
+        TURNSTILE_SECRET_KEY?: string
       })
     : undefined
 
@@ -86,6 +100,9 @@ export default buildConfig({
     ctaBlock,
     faqBlock,
     bannerBlock({ mediaSlug: 'media' }),
+    // mission-control: the contact page's two blocks (PJ-102).
+    formBlock({ formsSlug: FORMS_SLUG }),
+    mapBlock,
   ],
   collections: [Users, Media, Folders, Tags, Tenants, SiteKeys, Documents], // mission-control: tenants, site keys, documents
   editor: lexicalEditor(),
@@ -135,11 +152,35 @@ export default buildConfig({
     // mission-control: account auth endpoints (PJ-81) rate limit with the ACCOUNT_RATE_LIMIT
     // binding in Workers, and fall back to an in-memory limiter in dev.
     payloadJobs({
-      accountAuth: { rateLimiter: () => workerEnv?.ACCOUNT_RATE_LIMIT },
+      accountAuth: {
+        rateLimiter: () => workerEnv?.ACCOUNT_RATE_LIMIT,
+        // mission-control: email sign-in (PJ-109) checks Turnstile on "send me a code".
+        // The code email is inline until the email core (PJ-50) is wired in through `sendEmail`.
+        turnstile: { secret: () => workerEnv?.TURNSTILE_SECRET_KEY ?? process.env.TURNSTILE_SECRET_KEY },
+      },
       // mission-control: a content write bumps the tenant's KV content version, which every
       // site's edge cache key includes (PJ-41). A getter: workerd forbids reading a binding at
       // module scope. Without the binding (the Node CLI, a preview) the hooks are no-ops.
       contentVersions: { store: () => workerEnv?.CONTENT_CACHE },
+      // mission-control: the alert add-on's email events (PJ-47), editable per tenant (PJ-50).
+      email: { events: ALERT_EMAIL_TEMPLATE_EVENTS },
+      // mission-control: job page views (PJ-37) limit per visitor in Workers, per isolate in dev.
+      jobViews: { rateLimiter: () => workerEnv?.JOB_VIEW_RATE_LIMIT },
+      // mission-control: the apply endpoint (PJ-45) verifies Turnstile with the same Worker secret
+      // and limits per IP and per email with the account limiter. Its three emails go through
+      // PJ-50's sendTemplate (the application-* events), so the per-tenant switches, the
+      // non-production redirect and the email log apply.
+      apply: {
+        rateLimiter: () => workerEnv?.ACCOUNT_RATE_LIMIT,
+        turnstile: { secret: () => workerEnv?.TURNSTILE_SECRET_KEY ?? process.env.TURNSTILE_SECRET_KEY },
+      },
+      // mission-control: public form submissions (PJ-102). Turnstile is verified server-side;
+      // the secret is a Worker secret, never a tenant field.
+      forms: {
+        formsSlug: FORMS_SLUG,
+        submissionsSlug: FORMS_SUBMISSIONS_SLUG,
+        turnstile: { secret: () => workerEnv?.TURNSTILE_SECRET_KEY ?? process.env.TURNSTILE_SECRET_KEY },
+      },
       // mission-control: personal data removal deletes the person's alert subscriptions, so it
       // needs the add-on's resolved slug (PJ-89).
       alertSubscriptionsSlug: ALERT_SUBSCRIPTIONS_SLUG,
@@ -149,7 +190,17 @@ export default buildConfig({
       tenancy: 'multi',
     }),
     // mission-control: add-ons (PJ-115), after payloadJobs(). Tenants switch them with `addOns`.
-    payloadJobsAlerts({ slug: ALERT_SUBSCRIPTIONS_SLUG }),
+    // mission-control: alert subscribe/confirm/manage/unsubscribe endpoints (PJ-47). Turnstile
+    // and the account rate limit are the same ones the forms and account endpoints use. Alert
+    // emails go out through PJ-50's `sendTemplate`; their two events are declared in
+    // `payloadJobs({ email: { events } })` above so site managers can edit them.
+    payloadJobsAlerts({
+      // Per address: 3 alert emails an hour, counted in the KV store every Worker shares.
+      emailRateLimiter: (req) => alertMailRateLimiter(req.payload),
+      rateLimiter: () => workerEnv?.ACCOUNT_RATE_LIMIT,
+      slug: ALERT_SUBSCRIPTIONS_SLUG,
+      turnstile: { secret: () => workerEnv?.TURNSTILE_SECRET_KEY ?? process.env.TURNSTILE_SECRET_KEY },
+    }),
     payloadJobsReports(),
     // mission-control: Xero add-on (PJ-57): settings, OAuth, order invoices and their retry task.
     // Secrets are read per request in Workers; the Node CLI falls back to the XERO_* env vars.
@@ -164,6 +215,9 @@ export default buildConfig({
         },
       },
     }),
+    // mission-control: the form builder's collections (PJ-102). Before the multi-tenant plugin,
+    // so `forms` and `form-submissions` are there for it to scope.
+    formBuilderPlugin(formBuilderOptions()),
     multiTenantPlugin(multiTenantOptionsFor(payloadJobsCollectionSlugs)),
   ],
   localization: {

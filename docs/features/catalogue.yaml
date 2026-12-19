@@ -19,7 +19,7 @@
 meta:
   title: Mission Control features catalogue
   version: 1
-  updated: 2026-11-20
+  updated: 2026-11-24
   sources:
     - docs/migration/STATUS.md
     - docs/migration/PROPOSAL-ROLES.md
@@ -110,8 +110,9 @@ stories:
     expected: "The response is 404 with links to home, jobs and the organisation directory; no stack trace is shown."
     settings: []
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - apps/vwok/src/components/NotFoundPage.test.ts
 
   - id: S-007
     area: Public site
@@ -126,6 +127,91 @@ stories:
     mvp: true
     status: planned
     tests: []
+
+  # ---------------------------------------------------------------------------
+  # Contact form and map (PJ-102)
+  # ---------------------------------------------------------------------------
+  - id: S-320
+    area: Public site
+    role: site manager
+    story: "A site manager drops a Form block on a page, points it at one of the site's forms, and visitors see that form."
+    steps:
+      - "Create a form with text, email and textarea fields in the Forms collection."
+      - "Add a Form block to a page and choose the form."
+      - "Open the page."
+    expected: "The block draws the form's fields in the editor's order with labels, required markers and the submit label, as plain HTML with no client JavaScript; a field with no name, an unknown field type or a form that is not populated is never guessed at, and the honeypot is hidden from people."
+    settings:
+      - forms
+    mvp: true
+    status: built
+    tests:
+      - packages/rocketship-payload/src/form.test.ts
+      - packages/rocketship-payload/src/astro/renderers.test.ts
+
+  - id: S-321
+    area: Public site
+    role: site manager
+    story: "A site manager shows the office on a page with a map that needs no API key."
+    steps:
+      - "Add a Map block with coordinates, or an address for Google."
+      - "Open the page and scroll to the map."
+    expected: "The block embeds OpenStreetMap or Google Maps in a lazy iframe with an accessible title; a point wins over an address, an out-of-range coordinate or zoom falls back rather than reaching the provider, and a block with nothing to show draws no map."
+    settings:
+      - map
+    mvp: true
+    status: built
+    tests:
+      - packages/rocketship-payload/src/map.test.ts
+      - packages/rocketship-payload/src/astro/renderers.test.ts
+
+  - id: S-322
+    area: Platform
+    role: super admin
+    story: "A site manager decides how long form submissions are kept, and 0 means email only."
+    steps:
+      - "Set the form retention to 90 days, submit a form, then age a submission past the boundary and run the purge."
+      - "Set the retention to 0 and submit again."
+    expected: "A submission dated one day past the tenant's retention is deleted and one a day inside it is kept; the setting is read per tenant on every run; a second run changes nothing; and at 0 the email is sent and no row is stored."
+    settings:
+      - formRetentionDays
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/forms.test.ts
+      - packages/payload-jobs/src/forms.integration.test.ts
+
+  - id: S-323
+    area: Public site
+    role: site manager
+    story: "A site's contact page is seeded with a contact form and a map, and re-running the seed changes nothing."
+    steps:
+      - "Run the contact page seed for a tenant."
+      - "Run it again, then remove the map block and run it once more."
+    expected: "The seed creates the tenant's contact form and gives the contact system page the Form block then the Map block; a re-run creates no duplicate and adds no block; a missing block is added back without touching the blocks the editor arranged."
+    settings:
+      - pages.system
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/contact-page.integration.test.ts
+      - apps/cms/src/seed/vwok-contact.test.ts
+
+  - id: S-324
+    area: Security
+    role: seeker
+    story: "A form submission is checked for bots, validated against the form, stored for the site and emailed once."
+    steps:
+      - "Post a form submission with and without a Turnstile token, with a filled honeypot and with a missing required answer."
+      - "Post another site's form and another site's key."
+    expected: "Only the site named by the site key can submit, and only to its own form; Turnstile and the honeypot are checked before anything is written; a missing required or malformed answer is refused with a message; answers that are not fields of the form are dropped; the notification goes out once, from the tenant's address, to the tenant's admin when the form names no recipient."
+    settings:
+      - security.turnstile
+      - contact.recipient
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/forms.integration.test.ts
+      - packages/payload-jobs/src/forms.test.ts
 
   - id: S-008
     area: Public site
@@ -325,30 +411,33 @@ stories:
   - id: S-022
     area: Search and listings
     role: seeker
-    story: "A visitor browses the organisation directory, with organisations that have live jobs first."
+    story: "A visitor browses the organisation directory: every public organisation on one page, with its current job count."
     steps:
       - "Open /organisations."
       - "Filter by type or size."
-    expected: "Only public organisations appear, live-job organisations come first, then alphabetical, with no job count."
+    expected: "Only public organisations appear, alphabetical, all on one page with no pagination, whether or not they have live jobs; each card shows its logo (initials when it has none) and its count of live jobs (see S-223)."
     settings:
-      - organisations.pagesPublicByDefault
-      - organisations.directoryOrder
+      - organisationPagesNeedApproval
+      - site.blocks.organisationDirectory
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/launchpad/src/organisations/organisations.test.ts
+      - packages/launchpad/src/components/PageView.test.ts
 
   - id: S-023
     area: Search and listings
     role: seeker
     story: "A visitor opens an organisation page and sees its profile and current jobs."
     steps:
-      - "Open /organisation/{slug}."
-    expected: "The page shows logo, cover, type, size, about, location, website, socials and that organisation's live jobs."
+      - "Open /organisations/{slug}."
+    expected: "The page shows logo (initials when there is none), type, size, about, location, website and that organisation's own live jobs. Cover image and social links are not drawn yet. A private, unapproved or possible-duplicate organisation is a 404 (see S-224)."
     settings:
-      - organisations.pageApproval
+      - organisationPagesNeedApproval
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/launchpad/src/organisations/organisations.test.ts
 
   - id: S-024
     area: Search and listings
@@ -482,8 +571,11 @@ stories:
       - jobs.applyOnline
       - jobs.applicationsRecipient
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/apply.test.ts
+      - packages/launchpad/src/jobs/apply.test.ts
+      - packages/launchpad/src/components/components.test.ts
 
   - id: S-033
     area: Job posting
@@ -581,8 +673,10 @@ stories:
     settings:
       - billing.invoiceOnly
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/checkout.integration.test.ts
+      - packages/payload-jobs/src/email-engine/notifications.test.ts
 
   - id: S-040
     area: Job posting
@@ -715,14 +809,18 @@ stories:
     steps:
       - "Open the apply form on a live job."
       - "Attach a PDF CV, write a message and submit."
-    expected: "The form validates, passes Turnstile, accepts PDF/DOC/DOCX up to the limit, and confirms the application."
+    expected: "The form validates, passes Turnstile, accepts PDF/DOC/DOCX up to the limit, and confirms the application. Turnstile needs JavaScript: with it on, a visitor without JavaScript sees 'JavaScript is needed to send your application' and a submit with no token is refused with that message; with Turnstile off the form submits without JavaScript."
     settings:
       - jobs.applyOnline
       - jobs.applyCVRequired
       - security.turnstile
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/apply.test.ts
+      - packages/launchpad/src/jobs/apply.test.ts
+      - packages/launchpad/src/components/components.test.ts
+      - apps/vwok/src/apply-route.test.ts
 
   - id: S-050
     area: Applications
@@ -734,8 +832,12 @@ stories:
     settings:
       - jobs.accountRequired
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/apply.test.ts
+      - packages/launchpad/src/jobs/apply.test.ts
+      - packages/launchpad/src/components/components.test.ts
+      - apps/vwok/src/apply-route.test.ts
 
   - id: S-051
     area: Applications
@@ -1282,8 +1384,9 @@ stories:
       - sessions.defaultDays
       - sessions.keepSignedInDays
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/sign-in.test.ts
 
   - id: S-081
     area: Accounts
@@ -1295,8 +1398,10 @@ stories:
     settings:
       - accounts.returnUrl
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/launchpad/src/sign-in/index.test.ts
+      - apps/vwok/src/sign-in-handlers.test.ts
 
   - id: S-082
     area: Accounts
@@ -1308,8 +1413,12 @@ stories:
     settings:
       - accounts.signedInHint
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/launchpad/src/sign-in/index.test.ts
+      - packages/launchpad/src/components/components.test.ts
+      - apps/vwok/src/sign-in-handlers.test.ts
+      - apps/vwok/src/view-as-handlers.test.ts
 
   - id: S-083
     area: Accounts
@@ -1330,11 +1439,11 @@ stories:
   - id: S-084
     area: Job alerts
     role: super admin
-    story: "An alert subscription is stored per tenant, unique per email, with secret confirm and unsubscribe tokens."
+    story: "An alert subscription is stored per tenant, unique per email and search, and carries no stored secret."
     steps:
-      - "Create a subscription twice for one email in one tenant and once in another tenant."
+      - "Create the same saved search twice for one email in one tenant, a different search for that email, and the same search in another tenant."
       - "Read the subscription over the API."
-    expected: "The duplicate is rejected, the other tenant is allowed, and tokens are never returned by the API."
+    expected: "The duplicate is rejected, the different search and the other tenant are allowed, and the links in emails are signed rather than stored."
     settings:
       - alerts.enabled
     mvp: true
@@ -1349,12 +1458,15 @@ stories:
     steps:
       - "Save a search with keywords, locations and types."
       - "Open the confirmation link."
-    expected: "The alert stays unconfirmed until the link is opened, and double opt-in follows the tenant setting."
+    expected: "The alert stays unconfirmed until the confirm button on the emailed link is pressed (merely opening the link, as a mail scanner does, changes nothing), and double opt-in follows the tenant setting."
     settings:
       - alerts.doubleOptIn
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs-alerts/src/service.integration.test.ts
+      - packages/payload-jobs-alerts/src/endpoints.integration.test.ts
+      - apps/vwok/src/alerts.test.ts
 
   - id: S-086
     area: Job alerts
@@ -1367,8 +1479,11 @@ stories:
     settings:
       - alerts.multiple
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs-alerts/src/service.integration.test.ts
+      - packages/payload-jobs-alerts/src/endpoints.integration.test.ts
+      - packages/launchpad/src/components/alerts-components.test.ts
 
   - id: S-087
     area: Job alerts
@@ -1376,12 +1491,15 @@ stories:
     story: "A subscriber unsubscribes from one alert with one click."
     steps:
       - "Open the unsubscribe link in an alert email."
-    expected: "Only that alert stops, the token is signed, and the page confirms without exposing other subscriber data."
+    expected: "Only that alert stops, the token is signed, and the page confirms without exposing other subscriber data. A mail client's own one-click POST works, and merely opening the link changes nothing."
     settings:
       - alerts.oneClickUnsubscribe
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs-alerts/src/service.integration.test.ts
+      - packages/payload-jobs-alerts/src/tokens.test.ts
+      - apps/vwok/src/alerts.test.ts
 
   - id: S-088
     area: Job alerts
@@ -1409,6 +1527,99 @@ stories:
     mvp: true
     status: planned
     tests: []
+
+  - id: S-370
+    area: Job alerts
+    role: seeker
+    story: "Every link in an alert email is sealed for one purpose and one site."
+    steps:
+      - "Use a confirm link to unsubscribe, a link from one site on another, a link after it expired, and an edited link."
+    expected: "Each is refused with the same invalid-link answer. Confirm and manage links expire; an unsubscribe link never does, so the List-Unsubscribe header keeps working. A link does not show the subscriber's address."
+    settings: []
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs-alerts/src/tokens.test.ts
+      - packages/payload-jobs-alerts/src/service.integration.test.ts
+
+  - id: S-371
+    area: Job alerts
+    role: seeker
+    story: "An alert is the exact listing filter, stored once per address, and an address can hold several."
+    steps:
+      - "Subscribe twice to the same keywords, category and location typed differently, then to a different search."
+    expected: "The same search is one alert however it was typed; a different search is a second alert; another site's categories are refused as unknown."
+    settings:
+      - alerts.maxPerEmail
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs-alerts/src/filters.test.ts
+      - packages/payload-jobs-alerts/src/subscriptions.test.ts
+      - packages/payload-jobs-alerts/src/service.integration.test.ts
+
+  - id: S-372
+    area: Job alerts
+    role: seeker
+    story: "The alert form is protected from bots and from being used to mail-bomb an address."
+    steps:
+      - "Post the form with a filled honeypot, a bad or missing Turnstile token, a disposable address, and many times for one address from different IPs."
+    expected: "A bot is answered like a person and nothing is stored or sent; a failed check or a disposable address is refused before anything is written; a visitor and an address each have their own rate limit, answered with 429 and retry-after."
+    settings:
+      - security.turnstile
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs-alerts/src/endpoints.integration.test.ts
+      - packages/payload-jobs-alerts/src/filters.test.ts
+
+  - id: S-373
+    area: Job alerts
+    role: seeker
+    story: "'Get these jobs by email' is on the listing pages, and every alert page works without JavaScript."
+    steps:
+      - "Open a filtered listing with JavaScript off, press Create alert, open the emailed links."
+    expected: "The form carries the page's filters, shows the consent line, and posts as a plain form; confirm, manage and unsubscribe are server-rendered pages that are never cached or indexed."
+    settings: []
+    mvp: true
+    status: built
+    tests:
+      - packages/launchpad/src/components/alerts-components.test.ts
+      - packages/launchpad/src/alerts/alerts.test.ts
+      - apps/vwok/src/alerts.test.ts
+      - .github/scripts/site-key-smoke.test.ts
+
+  - id: S-374
+    area: Job alerts
+    role: site manager
+    story: "A site manager decides whether alerts need an account, whether they need confirming, and how many one address may hold."
+    steps:
+      - "Turn off 'allow alerts without account', turn off double opt-in, lower the maximum per email."
+    expected: "Without the first, only a signed-in member subscribes, using their own address; without the second, a new alert starts at once with no email; past the maximum of confirmed alerts a new search is not added but gets the same answer as any request, with a manage link emailed so the address can make room, and alerts nobody confirmed within the link's lifetime are deleted daily."
+    settings:
+      - alerts.allowWithoutAccount
+      - alerts.doubleOptIn
+      - alerts.maxPerEmail
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs-alerts/src/service.integration.test.ts
+      - packages/payload-jobs-alerts/src/endpoints.integration.test.ts
+      - apps/vwok/src/alerts.test.ts
+
+  - id: S-375
+    area: Job alerts
+    role: site manager
+    story: "The alert confirmation and manage-link emails are templates a site manager can edit, sent through the platform's email engine."
+    steps:
+      - "Open the email templates and find the two job alert emails."
+      - "Subscribe to an alert and read the confirmation email."
+    expected: "Both events are listed with their variables; the email uses the tenant's template and layout, goes to the subscriber, is logged without its text, and what a visitor typed into the search is escaped. A failed send is reported to the visitor; an email the tenant switched off is not an error."
+    settings: []
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs-alerts/src/email.test.ts
 
   - id: S-090
     area: Job alerts
@@ -1787,8 +1998,10 @@ stories:
     settings:
       - email.orders
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/email-engine/notifications.test.ts
+      - packages/payload-jobs/src/email-engine/notifications.integration.test.ts
 
   - id: S-111
     area: Emails
@@ -1947,14 +2160,52 @@ stories:
     role: employer
     story: "Buying a job pack at checkout adds its credits to the ledger and uses one for the job."
     steps:
-      - "Check out a job with the 5 Job Pack plan."
-      - "Check out the next job with Use credits."
-    expected: "The ledger records 5 credits bought and 1 used against the pack's order, and the next job is paid with a credit."
+      - "Check out a job with the 5 Job Pack plan, on a site that grants pack credits when the order is paid."
+      - "Mark the order paid, then check out the next job with Use credits."
+    expected: "Once the pack's order is payable, the ledger records 5 credits bought and 1 used against that order, and the next job is paid with a credit."
     settings:
+      - billing.creditsExpire
+      - packCreditsUsableAt
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/checkout.integration.test.ts
+      - packages/payload-jobs/src/pack-credit-modes.integration.test.ts
+
+  - id: S-210
+    area: Commerce
+    role: site manager
+    story: "A site grants pack credits only when the pack's order is paid (the old site's rule, the default): until then the job bought with the pack follows its own payment rule, and a pack order cancelled or failed before payment grants nothing."
+    steps:
+      - "Leave the tenant's packCreditsUsableAt setting unset, and check out a job with the 5 Job Pack plan."
+      - "Mark the order paid; mark it paid again."
+      - "Check out another pack order and cancel it before it is paid."
+    expected: "An invoiced pack order grants no credits and the job waits on its own rules; paying the order grants the pack's 5 credits once and uses one for that job; a repeat payment grants nothing more; a cancelled order grants nothing."
+    settings:
+      - packCreditsUsableAt
       - billing.creditsExpire
     mvp: true
     status: built
     tests:
+      - packages/payload-jobs/src/pack-credit-modes.integration.test.ts
+      - packages/payload-jobs/src/checkout.integration.test.ts
+      - packages/payload-jobs/src/credit-settings.test.ts
+
+  - id: S-211
+    area: Commerce
+    role: site manager
+    story: "A site can choose to make pack credits usable as soon as the pack's order is invoiced, and each tenant keeps its own rule."
+    steps:
+      - "Set a tenant's packCreditsUsableAt to on_invoice and check out a job with a pack."
+      - "Check out the same way on another tenant that left it unset."
+    expected: "The invoiced pack order grants its 5 credits and uses one for the job straight away; paying it later adds nothing; a tenant that left the setting unset still grants nothing until payment, and neither tenant's ledger sees the other's rows."
+    settings:
+      - packCreditsUsableAt
+      - billing.creditsExpire
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/pack-credit-modes.integration.test.ts
       - packages/payload-jobs/src/checkout.integration.test.ts
 
   - id: S-118
@@ -2037,7 +2288,7 @@ stories:
     story: "A search engine reads a sitemap of every live job, organisation and page."
     steps:
       - "Fetch /sitemap.xml."
-    expected: "The sitemap lists only live, indexable URLs, excludes empty filters and expired jobs, and is referenced from robots.txt."
+    expected: "The sitemap lists only live, indexable URLs, excludes empty filters, expired jobs, drafts and pages whose SEO tab sets noIndex, and is referenced from robots.txt."
     settings:
       - seo.sitemap
     mvp: true
@@ -2053,8 +2304,9 @@ stories:
     story: "A crawler reads a robots.txt that points at the sitemap and blocks private areas."
     steps:
       - "Fetch /robots.txt."
-    expected: "Robots allows public pages, blocks /admin and /account, and points at the sitemap."
+    expected: "Robots allows public pages, blocks /admin and /account, and points at the sitemap. Whether the named AI crawlers may read the site is the tenant's allowAiCrawlers setting, which defaults to allow; a deployment's AI_CRAWLERS_ALLOWED only covers a site with no CMS."
     settings:
+      - allowAiCrawlers
       - seo.robots
     mvp: true
     status: built
@@ -2085,8 +2337,172 @@ stories:
     settings:
       - seo.legacyRedirects
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - apps/vwok/src/legacy-crawl.test.ts
+      - apps/vwok/src/legacy-routes.test.ts
+
+  - id: S-350
+    area: SEO and URLs
+    role: seeker
+    story: "The legacy URL rules read a path the same way however it is spelled, and the same way on every host."
+    steps:
+      - "Resolve `/jobs/page/2/`, `/jobs/page/2` and a percent-encoded legacy segment."
+      - "Resolve the same path with and without a trailing slash."
+    expected: "Trailing slashes, empty segments and the query string are dropped before a rule sees the path, a valid escape is decoded once, a malformed escape is kept as typed so the lookup simply misses, and the table answers both spellings of a path the same way."
+    settings:
+      - seo.legacyRedirects
+    mvp: true
+    status: built
+    tests:
+      - packages/launchpad/src/redirects/legacy-map.test.ts
+      - packages/launchpad/src/redirects/table.test.ts
+      - apps/vwok/src/legacy-crawl.test.ts
+
+  - id: S-351
+    area: SEO and URLs
+    role: seeker
+    story: "A legacy job taxonomy URL lands on the clean filter page for that term."
+    steps:
+      - "Open `/job-category/{slug}/`, `/job-type/{slug}/` and `/job-type/voluntary/{slug}/`."
+      - "Open a salary band and a taxonomy feed."
+    expected: "A category, type or nested type 301s to `/jobs/{slug}` on one level, a salary band to `/jobs?salary={slug}`, and a feed to the same filter page, never to the feed. A path with no slug falls back to the listing."
+    settings:
+      - seo.legacyRedirects
+    mvp: true
+    status: built
+    tests:
+      - packages/launchpad/src/redirects/legacy-map.test.ts
+      - apps/vwok/src/legacy-crawl.test.ts
+
+  - id: S-352
+    area: SEO and URLs
+    role: seeker
+    story: "A legacy organisation nickname lands on that organisation's page, and an author archive on the organisation it belongs to."
+    steps:
+      - "Open `/organisation/{nickname}/` and its feed, including a nickname the new site slugged differently."
+      - "Open `/author/{nickname}/` and a bare `/organisation/`."
+    expected: "The profile and its feed 301 to `/organisations/{slug}`; an author archive goes to the same page; a bare directory path goes to `/organisations`; no organisation URL is answered by the directory rule when it names a profile."
+    settings:
+      - seo.legacyRedirects
+    mvp: true
+    status: built
+    tests:
+      - packages/launchpad/src/redirects/legacy-map.test.ts
+      - apps/vwok/src/legacy-crawl.test.ts
+
+  - id: S-353
+    area: SEO and URLs
+    role: seeker
+    story: "A retired legacy section answers 410 rather than redirecting to a page that has nothing to do with it."
+    steps:
+      - "Open the CV module at every level, the two retired promo pages and their attachments."
+      - "Open `/wp/xmlrpc.php`."
+    expected: "Each answers 410 with the site's own gone page, which keeps the navigation and a search box; none of them appears in the redirect table, so a crawler stops asking."
+    settings:
+      - seo.legacyRedirects
+    mvp: true
+    status: built
+    tests:
+      - packages/launchpad/src/redirects/legacy-map.test.ts
+      - apps/vwok/src/legacy-crawl.test.ts
+
+  - id: S-354
+    area: SEO and URLs
+    role: seeker
+    story: "A legacy page, account URL or WordPress feed lands on the page that replaced it."
+    steps:
+      - "Open `/about-us/`, `/contact-2/`, `/employer/`, `/home-2/`, `/blog/` and `/?feed=`."
+      - "Open `/login/?redirect_to=…&role=…`, `/register/`, `/sign-up/`, `/my-profile/` and `/submit/`."
+    expected: "A renamed page 301s to its new address and keeps its children with it; the account pages go to `/account` or `/account/login`; the feeds go to the site feed route; a page that kept its address (`/contact/`, `/organisations/`) is left to its own route rather than being redirected to itself."
+    settings:
+      - seo.legacyRedirects
+    mvp: true
+    status: built
+    tests:
+      - packages/launchpad/src/redirects/legacy-map.test.ts
+      - apps/vwok/src/legacy-crawl.test.ts
+
+  - id: S-355
+    area: SEO and URLs
+    role: seeker
+    story: "A legacy job archive page, job attachment or uploaded file lands on the job, the file or the listing."
+    steps:
+      - "Open `/jobs/page/2/`, `/jobs/{slug}/attachment/{id}/` and `/app/uploads/YYYY/MM/{file}.pdf`."
+      - "Open `/jobs/{slug}/feed/` and `/jobs/{slug}/{image}/`."
+    expected: "A later page 301s to `/jobs?page=N` and page 1 to `/jobs`; a job attachment and an uploaded file 301 to their file on R2 when the media import carried it, and 410 when it did not; a job feed or any other child of a job 301s to the job page; the job page and the listing themselves are left to their own routes."
+    settings:
+      - seo.legacyRedirects
+    mvp: true
+    status: built
+    tests:
+      - packages/launchpad/src/redirects/legacy-map.test.ts
+      - apps/vwok/src/legacy-crawl.test.ts
+
+  - id: S-356
+    area: SEO and URLs
+    role: seeker
+    story: "A legacy job search or date-archive URL lands on the new listing with the filters it asked for."
+    steps:
+      - "Open `/jobs/?s=chef&location=Port+Vila`, a `{job-type}=show` checkbox and `/job-date-archive/?time=week`."
+      - "Open `/jobs/?utm_source=…` and `/jobs/` with no query."
+    expected: "The keyword becomes `q` and the typed location a slugged `location`; each type checkbox becomes the listing's single `type`; the date window, `radius` and unknown parameters are dropped rather than carried; a modern filter or a tracking tag is not mistaken for a legacy search, and the listing itself is left to its own route."
+    settings:
+      - seo.legacyRedirects
+    mvp: true
+    status: built
+    tests:
+      - packages/launchpad/src/redirects/legacy-map.test.ts
+      - apps/vwok/src/legacy-crawl.test.ts
+
+  - id: S-357
+    area: SEO and URLs
+    role: seeker
+    story: "A WordPress `?p={id}` shortlink lands on the post it named."
+    steps:
+      - "Open `/?p={id}` for a post the importer carried over."
+      - "Open `/?p={id}` for an id it did not, and `/?p=abc`."
+    expected: "A known id 301s to the post's new path on any path, as WordPress did; an id nobody carried over and a non-numeric id answer 410; no shortlink target is itself a redirect."
+    settings:
+      - seo.legacyRedirects
+    mvp: true
+    status: built
+    tests:
+      - packages/launchpad/src/redirects/legacy-map.test.ts
+      - apps/vwok/src/legacy-routes.test.ts
+
+  - id: S-358
+    area: SEO and URLs
+    role: site manager
+    story: "A site can override one legacy path without changing the shared rules."
+    steps:
+      - "Give a site a table entry that sends `/about-us` somewhere else, and another that turns `/employer` into a 410."
+      - "Send a POST to a legacy path."
+    expected: "An exact path in the site's table wins over every rule, may be a redirect or a 410, and is not consulted for a path it does not name; a method other than GET or HEAD is never redirected, because it is a form target rather than a page a crawler asks for."
+    settings:
+      - seo.legacyRedirects
+    mvp: true
+    status: built
+    tests:
+      - packages/launchpad/src/redirects/legacy-map.test.ts
+      - packages/launchpad/src/redirects/answer.test.ts
+
+  - id: S-359
+    area: SEO and URLs
+    role: seeker
+    story: "A legacy URL answers with one permanent redirect, never a chain and never a temporary one."
+    steps:
+      - "Follow every redirect target back through the table."
+      - "Request a legacy path with GET and with HEAD."
+    expected: "Every answer is 301 with a Location header and a cacheable response; feeding a target back through the table yields no further redirect, because a target is a final URL, so a crawler pays for the hop once."
+    settings:
+      - seo.legacyRedirects
+    mvp: true
+    status: built
+    tests:
+      - packages/launchpad/src/redirects/legacy-map.test.ts
+      - packages/launchpad/src/redirects/answer.test.ts
+      - apps/vwok/src/legacy-crawl.test.ts
 
   - id: S-127
     area: SEO and URLs
@@ -2229,6 +2645,145 @@ stories:
     tests:
       - packages/payload-wp-import/src/importers/jobs.test.ts
       - packages/payload-wp-import/src/html-to-lexical.test.ts
+
+  - id: S-200
+    area: Import and cutover
+    role: super admin
+    story: "The plan seed is checked against the live plans before the commerce import, so a price that drifted is caught in the dry run."
+    steps:
+      - "Run wp-import plans --dry-run."
+    expected: "Each published legacy plan is matched to the seeded plan by its WordPress id and compared on price, relist price (equal to the price), duration and pack size; a difference or a missing plan is reported as a failure naming it; nothing is written, and an unpublished plan is skipped."
+    settings:
+      - import.plans
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-wp-import/src/importers/commerce.test.ts
+      - apps/cms/src/seed/vwok-plans.test.ts
+
+  - id: S-201
+    area: Import and cutover
+    role: super admin
+    story: "The importer brings over the coupons that are still valid, with their discount and how often they were used."
+    steps:
+      - "Run wp-import coupons --dry-run and read the coupons imported and expired."
+      - "Run it for real, then run it again."
+    expected: "LINKPS (flat, no end date, 501 uses) is kept; coupons past their end date are not imported unless the setting says so; flat amounts are minor units and percentages whole numbers; the use count is set once and a re-run never lowers what the live site has counted since."
+    settings:
+      - import.importExpiredCoupons
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-wp-import/src/importers/commerce.test.ts
+      - packages/payload-wp-import/src/importers/commerce.integration.test.ts
+
+  - id: S-202
+    area: Import and cutover
+    role: super admin
+    story: "The importer brings the last 24 months of orders into the organisation that owns them, linked to their jobs and Xero invoice."
+    steps:
+      - "Run wp-import orders --dry-run and read the orders by month, status and total."
+      - "Run it for real, then run it again."
+    expected: "Pending legacy orders import as invoiced (paid through Xero), activated and completed ones as paid with their paid date, failed ones as failed; money is whole minor units with no tax; the order belongs to the organisation of its job, else of the person who ordered; the Xero invoice id is kept as an external reference; an order with no readable total, no organisation or a tax charge is reported, never guessed; a second run creates nothing and does not touch what the order was sold for."
+    settings:
+      - import.orderMonths
+      - import.paymentProvider
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-wp-import/src/importers/commerce.test.ts
+      - packages/payload-wp-import/src/importers/commerce.integration.test.ts
+
+  - id: S-203
+    area: Import and cutover
+    role: super admin
+    story: "The importer carries each organisation's remaining job-pack credits over as opening balances."
+    steps:
+      - "Run wp-import credits --dry-run and read the credit totals per organisation."
+      - "Run it for real, then run it again."
+    expected: "Each pack with credits left becomes one opening row with its legacy reference, attached to the organisation, with no expiry; the rows sum to the legacy balances; used-up packs and users that were not imported are skipped and counted; a pack whose balance cannot be read fails and is named; a second run adds no row."
+    settings: []
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-wp-import/src/importers/commerce.test.ts
+      - packages/payload-wp-import/src/importers/commerce.integration.test.ts
+
+  - id: S-204
+    area: Import and cutover
+    role: super admin
+    story: "A dry run of the commerce import writes nothing and reports the totals the real run will produce."
+    steps:
+      - "Run wp-import all --tenant vwok --dry-run and read the plan, coupon, order and credit lines."
+    expected: "The report lists orders by month and status with their total, coupons imported and expired with each use count, and the opening credits per organisation and in total; the counts equal those of the real run."
+    settings: []
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-wp-import/src/importers/commerce.test.ts
+  - id: S-260
+    area: Import and cutover
+    role: super admin
+    story: "The importer brings the legacy content pages into a tenant as CMS pages, and fills the four system pages instead of adding a second set."
+    steps:
+      - "Run wp-import pages with --dry-run and read the imported, dropped and flagged pages."
+      - "Run it for real, then run it again."
+    expected: "About us, Contact, For Employers, Organisations, Volunteering, Land Law Reforms, Organisation Competition and the 2017 Terms page are imported; WordPress and JobRoller machinery (submit, dashboard, login, password reset, contact, home-2) is not; a body becomes a rich-text block with the allowlist applied; a page holding a form or shortcode keeps its text, the form is left out and named in the report; the home, about, contact and organisations pages are the seeded ones, keeping their role and URL; a second run creates nothing."
+    settings:
+      - import.pages
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-wp-import/src/importers/pages.test.ts
+
+  - id: S-261
+    area: Import and cutover
+    role: super admin
+    story: "The imported home page reproduces the legacy page from blocks: hero, search, three feature boxes, latest jobs and the page copy."
+    steps:
+      - "Run wp-import pages, then open the home page in the CMS."
+      - "Rearrange the blocks and save."
+    expected: "The home page is built from blocks rather than one rich-text body: a hero with the legacy headline and a browse link, three feature boxes, the job search and latest-jobs blocks where the host has them registered, and the legacy copy after them; every block can be reordered or removed by a site manager."
+    settings:
+      - import.pages
+      - home.blocks
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-wp-import/src/importers/pages.test.ts
+
+  - id: S-262
+    area: Import and cutover
+    role: super admin
+    story: "The importer rebuilds the three legacy menus with their links, remapping WordPress-only items to the new routes and listing the rest."
+    steps:
+      - "Run wp-import menus with --dry-run and read the remapped and dropped items."
+      - "Run it for real, then run it again."
+    expected: "The main, top and footer menus are created with their items in the legacy order; a page item links to the page the import created; an item pointing at a WordPress-only page becomes the new route (Submit Job, Login, Password Reset, dashboard) or is dropped and named in the report; an unsafe or empty URL is dropped; a second run creates nothing."
+    settings:
+      - import.menus
+      - site.menus
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-wp-import/src/importers/menus.test.ts
+
+  - id: S-263
+    area: Import and cutover
+    role: super admin
+    story: "The importer fills a site's settings with the legacy name, tagline, language, logo and header banner, and the media import attaches the images."
+    steps:
+      - "Run wp-import site-settings and wp-import media with --dry-run, then for real."
+      - "Open the site settings and the public site."
+    expected: "The site name, tagline and language come from the legacy options; the settings document is the one the tenant was seeded with, not a second one; the header banner is one Banner block carrying the desktop image, the mobile image, the alt text and the legacy link, and the logo is set; a banner switched off in JobRoller is not imported; a second run creates nothing and keeps an image a person has replaced."
+    settings:
+      - site.headerBanner
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/collections/site-settings.test.ts
+      - packages/payload-wp-import/src/importers/site-settings.test.ts
+      - packages/payload-wp-import/src/media/media.test.ts
 
   # ---------------------------------------------------------------------------
   # Security and spam
@@ -2457,6 +3012,210 @@ stories:
     tests:
       - packages/payload-jobs/src/plug-points/plug-points.test.ts
 
+  - id: S-270
+    area: Platform
+    role: super admin
+    story: "A tenant is deleted only when it holds no job-board data, and the refusal names what is left."
+    steps:
+      - "Give a tenant a job and a menu, then try to delete the tenant."
+      - "Empty the tenant's collections, then delete it again."
+    expected: "The first delete is refused with the counts that block it and removes nothing, not even the pages and menus its own hooks would clean; the second delete succeeds."
+    settings:
+      - tenancy.tenantDeletion
+    mvp: false
+    status: built
+    tests:
+      - packages/payload-jobs/src/tenant-offboarding.test.ts
+      - packages/payload-jobs/src/tenant-offboarding.integration.test.ts
+
+  - id: S-271
+    area: Platform
+    role: super admin
+    story: "Offboarding empties a leaving tenant's job-board data in dependency order, and its user accounts survive with only that membership removed."
+    steps:
+      - "Run the offboarding script with --dry-run, then for real, on a tenant with jobs, plans and an organisation."
+      - "Delete the tenant and read back a user who was a member of it."
+    expected: "The dry run reports what would go and deletes nothing; the real run removes jobs, then plans, then organisations; orders and the credit ledger are kept and named instead; after the tenant goes, the user account still exists with only the other tenant's membership."
+    settings:
+      - tenancy.tenantOffboarding
+    mvp: false
+    status: built
+    tests:
+      - packages/payload-jobs/src/tenant-offboarding.test.ts
+      - packages/payload-jobs/src/tenant-offboarding.integration.test.ts
+      - packages/payload-jobs/src/tenant-offboarding-cli.test.ts
+
+  - id: S-272
+    area: Platform
+    role: super admin
+    story: "A tenant's documents can be exported before a destructive offboarding run."
+    steps:
+      - "Run the offboarding script with --export and a file path."
+    expected: "Every tenant-scoped collection's documents for that tenant are written to the file before anything is deleted."
+    settings:
+      - tenancy.tenantOffboarding
+    mvp: false
+    status: built
+    tests:
+      - packages/payload-jobs/src/tenant-offboarding.test.ts
+
+  # ---------------------------------------------------------------------------
+  # Job detail page (PJ-37)
+  # ---------------------------------------------------------------------------
+  - id: S-280
+    area: Public site
+    role: seeker
+    story: "A visitor opens a live job from anywhere on the site and reads the whole posting on one page."
+    steps:
+      - "Open /jobs/{slug} for a live job."
+      - "Read the title, categories, organisation card, job type, location, salary, description and how to apply."
+    expected: "Every field the job has is shown, the PDF job description links from the page, the organisation card carries the organisation's name, and the apply section is a marked placeholder until the form (PJ-45) lands."
+    settings:
+      - jobs.jobPage
+    mvp: true
+    status: built
+    tests:
+      - packages/launchpad/src/jobs/detail.test.ts
+      - packages/launchpad/src/components/components.test.ts
+
+  - id: S-281
+    area: Public site
+    role: seeker
+    story: "The organisation card on a job page links to the organisation's page only when that page is public."
+    steps:
+      - "Open a job whose organisation is approved with its page on."
+      - "Open a job whose organisation is not public."
+    expected: "A public organisation's name links to /organisations/{slug}; a private organisation's name is shown without a link."
+    settings:
+      - organisations.pageEnabled
+    mvp: true
+    status: built
+    tests:
+      - packages/launchpad/src/jobs/detail.test.ts
+
+  - id: S-282
+    area: Public site
+    role: seeker
+    story: "An expired job's page still resolves, explains that it is closed, and offers live jobs instead."
+    steps:
+      - "Open a job that expired last month."
+    expected: "The page answers 200 with a clear 'No longer accepting applications' banner, no apply button, a list of similar live jobs, and it is not indexed."
+    settings:
+      - jobs.expiredJobMode
+      - jobs.expiredJobGoneAfterMonths
+    mvp: true
+    status: built
+    tests:
+      - packages/launchpad/src/jobs/detail.test.ts
+
+  - id: S-283
+    area: Public site
+    role: seeker
+    story: "An old job URL answers 410 Gone once the tenant's window has passed, or immediately on the hide mode."
+    steps:
+      - "Open a job that expired more than twelve months ago."
+      - "Switch the tenant to the hide mode and open a job that expired yesterday."
+    expected: "Both answer 410 Gone rather than a job page; the window is a per-tenant setting, and 0 months keeps the notice for ever."
+    settings:
+      - jobs.expiredJobMode
+      - jobs.expiredJobGoneAfterMonths
+    mvp: true
+    status: built
+    tests:
+      - packages/launchpad/src/jobs/detail.test.ts
+
+  - id: S-284
+    area: Public site
+    role: seeker
+    story: "A live job page carries JobPosting structured data a search engine can read."
+    steps:
+      - "Fetch the HTML of a live job page."
+      - "Read the application/ld+json block."
+    expected: "The JSON-LD is a schema.org JobPosting with the title, organisation, dates, employment type and location; an expired job page carries none."
+    settings:
+      - jobs.jobPage
+    mvp: true
+    status: built
+    tests:
+      - packages/launchpad/src/jobs/detail.test.ts
+
+  - id: S-285
+    area: Public site
+    role: super admin
+    story: "The job page's share and search tags point at the share-image route the platform generates."
+    steps:
+      - "Fetch a live job page and read its og:image and twitter:card tags."
+    expected: "The page emits an absolute og:image URL for the job when the site supplies one, keeps the canonical URL, and adds no index for an expired job. The image itself is PJ-105."
+    settings:
+      - jobs.jobPage
+    mvp: true
+    status: built
+    tests:
+      - packages/launchpad/src/components/components.test.ts
+
+  - id: S-286
+    area: Public site
+    role: super admin
+    story: "Each view of a live job is counted once, from a beacon, and bots are ignored."
+    steps:
+      - "Open a live job page as a visitor."
+      - "Open the same page with a crawler's user agent, and open an expired job's page."
+    expected: "The beacon answers {total,today} and increments the job once per visitor per minute; bot and other callers get the counts back and change nothing; an expired or unpublished job answers 404; a request without a valid site key answers 401."
+    settings:
+      - jobs.publicJobViews
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/views.integration.test.ts
+      - packages/payload-jobs/src/views.test.ts
+
+  - id: S-287
+    area: Public site
+    role: seeker
+    story: "The view count fills into the job page after it loads, without moving anything on the page."
+    steps:
+      - "Open a job page with the public view counter on."
+      - "Watch the count appear."
+    expected: "The count is written into space the page already reserved, in one request, from a beacon that sends only the page load; when the request fails the count stays hidden and no error is shown."
+    settings:
+      - jobs.publicJobViews
+    mvp: true
+    status: built
+    tests:
+      - packages/launchpad/src/jobs/view-beacon.test.ts
+      - packages/payload-jobs/src/views.test.ts
+
+  - id: S-288
+    area: Public site
+    role: super admin
+    story: "The job page's expired behaviour and public view counter are per-tenant settings with the documented defaults."
+    steps:
+      - "Leave a tenant's job-page settings empty and open an expired job."
+      - "Read the settings the page applies."
+    expected: "Empty means the notice page, 410 after twelve months and no public view count; an unknown mode falls back to the notice, and a nonsense month count falls back to twelve."
+    settings:
+      - jobs.expiredJobMode
+      - jobs.expiredJobGoneAfterMonths
+      - jobs.publicJobViews
+    mvp: true
+    status: built
+    tests:
+      - packages/launchpad/src/jobs/detail.test.ts
+
+  - id: S-289
+    area: Public site
+    role: seeker
+    story: "The job page ships no client JavaScript beyond the view beacon."
+    steps:
+      - "Build the demo site and count the scripts on a job page."
+    expected: "The page's only script is the view-count beacon, and it is served as one small module; the page HTML renders with JavaScript turned off."
+    settings:
+      - jobs.publicJobViews
+    mvp: true
+    status: built
+    tests:
+      - packages/launchpad/demo/build.test.ts
+
   # ---------------------------------------------------------------------------
   # Site pages (PJ-39): the home page, system pages and normal CMS pages, rendered from
   # blocks with the site's menus. Stories S-290 to S-299 belong to this task.
@@ -2579,6 +3338,885 @@ stories:
     tests:
       - packages/launchpad/src/components/PageView.test.ts
       - packages/launchpad/src/pages/menus.test.ts
+
+  # ---------------------------------------------------------------------------
+  # Organisation directory and page (PJ-38)
+  # ---------------------------------------------------------------------------
+  - id: S-220
+    area: Organisations
+    role: seeker
+    story: "An organisation's page is private until it is switched on, and needs an admin's approval only where the tenant requires it."
+    steps:
+      - "Create an organisation and open its page, then switch the page on, then approve it."
+      - "Turn the tenant's 'organisation pages need approval' setting off and repeat."
+    expected: "The organisation is hidden from the site until its page is on (and approved, when approval is required, which is the default and vwok's legacy flow); with the setting off, switching the page on is enough. One tenant's setting never changes another's, and a site key never sees another tenant's organisations."
+    settings:
+      - organisationPagesNeedApproval
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/collections/organisation-public.test.ts
+      - packages/payload-jobs/src/collections/organisation-public.integration.test.ts
+
+  - id: S-221
+    area: Organisations
+    role: site manager
+    story: "An organisation flagged as a possible duplicate cannot have a public page."
+    steps:
+      - "Flag an organisation as a possible duplicate and try to switch its page on."
+      - "Clear the flag, then switch the page on."
+    expected: "Switching on a flagged page is refused, a flagged organisation is hidden from the directory and from its own page even with approval off, and clearing the flag (or merging) brings it back. Its jobs stay off any official organisation page."
+    settings:
+      - organisations.duplicateHandling
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/collections/organisation-public.test.ts
+      - packages/payload-jobs/src/collections/organisation-public.integration.test.ts
+
+  - id: S-222
+    area: Organisations
+    role: super admin
+    story: "A site key can read organisations, and only the public fields of public ones."
+    steps:
+      - "Read /api/organisations with a site key."
+    expected: "Organisations are on the site-key allowlist under their resolved slug. The key gets the collection's own public rule rather than the generic published scope, billing fields and the legacy id are never returned, and other private collections stay out of the allowlist."
+    settings: []
+    mvp: true
+    status: built
+    tests:
+      - apps/cms/src/site-keys.test.ts
+      - packages/payload-jobs/src/collections/organisation-public.test.ts
+
+  - id: S-223
+    area: Organisations
+    role: seeker
+    story: "The organisation directory block filters by type and size and shows job counts, logos and links to public pages only."
+    steps:
+      - "Place the organisation directory block on the Organisations page."
+      - "Choose a type, then a size, and submit the filter form with JavaScript off."
+    expected: "The page lists the matching public organisations on one page (bounded by a guard), with each live-job count, a lazy-loaded logo with its size or initials when there is none, and a link to the organisation's page. Unknown filter values are ignored."
+    settings:
+      - site.blocks.organisationDirectory
+    mvp: true
+    status: built
+    tests:
+      - packages/launchpad/src/organisations/organisations.test.ts
+      - packages/launchpad/src/pages/blocks.test.ts
+      - packages/launchpad/src/components/PageView.test.ts
+
+  - id: S-224
+    area: Organisations
+    role: seeker
+    story: "The organisation page lists only that organisation's live jobs, and a private page is a 404 that ships no client JavaScript."
+    steps:
+      - "Open /organisations/{slug} for a public organisation."
+      - "Open the slug of a private, unapproved or duplicate-flagged organisation."
+    expected: "The public organisation shows its profile and its own live jobs only (a duplicate's jobs never appear on the official page until merged); the others return a 404 identical to an unknown slug. Pages and directory render with no hydrated island and lazy images."
+    settings:
+      - organisationPagesNeedApproval
+    mvp: true
+    status: built
+    tests:
+      - packages/launchpad/src/organisations/organisations.test.ts
+      - packages/launchpad/src/components/PageView.test.ts
+
+  # ---------------------------------------------------------------------------
+  # GEO: generated structured data, llms.txt and the AI-crawler switch (PJ-104)
+  # ---------------------------------------------------------------------------
+  - id: S-340
+    area: SEO and URLs
+    role: seeker
+    story: "Every public page names the site itself, with the search action a search engine shows under the site name."
+    steps:
+      - "Open a CMS page and read the JSON-LD in the head."
+    expected: "One WebSite node carries the tenant's name, its canonical URL and a SearchAction pointing at the job listing's ?q= search. A site with no canonical origin drops the URL and the search action rather than emitting a relative URL."
+    settings: []
+    mvp: true
+    status: built
+    tests:
+      - packages/launchpad/src/seo/structured-data.test.ts
+
+  - id: S-341
+    area: SEO and URLs
+    role: seeker
+    story: "The structured data describes the organisation, not just its name, so a search engine can build a result with a logo and a link."
+    steps:
+      - "Open an organisation page and a page whose content is about the site."
+    expected: "An Organization node carries the name, the description, the logo when the profile has one, and the organisation's own website or its page URL. Empty values are left out instead of emitted blank."
+    settings: []
+    mvp: true
+    status: built
+    tests:
+      - packages/launchpad/src/seo/structured-data.test.ts
+
+  - id: S-342
+    area: SEO and URLs
+    role: seeker
+    story: "A nested page shows a breadcrumb trail in the search result."
+    steps:
+      - "Open a page two levels below the home page and inspect its structured data."
+    expected: "A BreadcrumbList lists the trail from the home page with position, name and absolute URL. A page with a single crumb, or one with no origin to name, gets no trail, because Google rejects both."
+    settings: []
+    mvp: true
+    status: built
+    tests:
+      - packages/launchpad/src/seo/structured-data.test.ts
+
+  - id: S-343
+    area: SEO and URLs
+    role: seeker
+    story: "A page that lists things tells a search engine what the list is."
+    steps:
+      - "Open the jobs listing and an organisation page."
+    expected: "An ItemList carries each item's name and absolute URL, in the order the page shows them. An empty list, or one with no origin, emits nothing: advertising zero items is worse than saying nothing."
+    settings: []
+    mvp: true
+    status: built
+    tests:
+      - packages/launchpad/src/seo/structured-data.test.ts
+
+  - id: S-344
+    area: SEO and URLs
+    role: seeker
+    story: "A system page is described by the type it is: AboutPage, ContactPage or CollectionPage."
+    steps:
+      - "Open the About page, the Contact page and the Organisations page."
+    expected: "Each page's node carries its specific schema.org type, its name, description and canonical URL, with the site named as its subject. A plain page stays WebPage."
+    settings: []
+    mvp: true
+    status: built
+    tests:
+      - packages/launchpad/src/seo/structured-data.test.ts
+
+  - id: S-345
+    area: SEO and URLs
+    role: seeker
+    story: "The jobs listing is described as a collection of the jobs it shows, and a filtered or paged variant carries nothing."
+    steps:
+      - "Open /jobs, then the same page with a filter and on page two."
+    expected: "The unfiltered first page carries a CollectionPage whose main entity lists the jobs, plus the trail. A filtered or paged variant is noindex and emits no structured data, so the index sees one page for the section."
+    settings: []
+    mvp: true
+    status: built
+    tests:
+      - packages/launchpad/src/seo/structured-data.test.ts
+      - packages/launchpad/src/components/components.test.ts
+
+  - id: S-346
+    area: SEO and URLs
+    role: seeker
+    story: "A public organisation page describes the organisation, its live jobs and where it sits."
+    steps:
+      - "Open a public organisation page with live jobs."
+    expected: "The page carries the site, an Organization node, an ItemList of that organisation's live jobs and the trail Home → Organisations → name. An organisation with no live jobs leaves the list out."
+    settings: []
+    mvp: true
+    status: built
+    tests:
+      - packages/launchpad/src/seo/structured-data.test.ts
+
+  - id: S-347
+    area: SEO and URLs
+    role: seeker
+    story: "A live job carries JobPosting and its trail; an expired job carries no posting at all."
+    steps:
+      - "Open a live job page, then a job whose closing date has passed."
+    expected: "The live page carries the JobPosting the job page already emitted plus Home → Jobs → title. The expired page keeps its notice and its noindex and emits neither the posting nor the trail, so a search engine never sees a closed job as open."
+    settings: []
+    mvp: true
+    status: built
+    tests:
+      - packages/launchpad/src/seo/structured-data.test.ts
+      - packages/launchpad/src/components/components.test.ts
+
+  - id: S-348
+    area: SEO and URLs
+    role: seeker
+    story: "An AI agent reads /llms.txt and finds the site's summary and its key URLs, all of them real."
+    steps:
+      - "Fetch /llms.txt."
+    expected: "The file has an H1 with the tenant's name, a summary and then the core links, the published pages, the live jobs and the public organisations — from the same data as the sitemap, so it never names a noindex page, a draft, an expired job or a private organisation. Every URL is absolute; with no canonical origin or no CMS the route answers 404 rather than a file of nothing."
+    settings: []
+    mvp: true
+    status: built
+    tests:
+      - packages/launchpad/src/seo/llms.test.ts
+      - packages/launchpad/src/seo/llms-serve.test.ts
+      - apps/vwok/src/llms.test.ts
+
+  - id: S-349
+    area: SEO and URLs
+    role: site manager
+    story: "A site manager overrides a page, job or organisation's title and description in one SEO tab, and the head, the JSON-LD and the sitemap all follow."
+    steps:
+      - "Open the SEO tab on a page, a job and an organisation and set a title and a description."
+      - "Tick noIndex on one of them, then clear the fields and save again."
+    expected: "The same group of overrides (title, description, optional share image, noIndex) sits on all three. A filled title and description win in the head and the JSON-LD; a blank one falls back to the generated value. A noIndexed document is noindex in the head, carries no structured data and is left out of the sitemap, while a live job marked noIndex also loses its JobPosting."
+    settings:
+      - seo.overrides
+    mvp: true
+    status: built
+    tests:
+      - packages/launchpad/src/seo/structured-data.test.ts
+      - packages/launchpad/src/seo/serve.test.ts
+      - packages/launchpad/src/seo/llms-serve.test.ts
+      - packages/payload-jobs/src/seo-fields.test.ts
+      - packages/payload-jobs/src/collections/jobs.test.ts
+      - packages/payload-jobs/src/collections/organisations.test.ts
+      - packages/launchpad/src/organisations/organisations.test.ts
+      - packages/launchpad/src/cms/tenant-settings.test.ts
+      - packages/launchpad/src/components/components.test.ts
+
+  - id: S-300
+    area: Applications
+    role: site manager
+    story: "Applications and their CV files are deleted a set time after the job closes, so personal data is not kept longer than needed."
+    steps:
+      - "Set the tenant's application retention (default 12 months)."
+      - "Let the daily retention task run after a job has been closed for longer than that."
+    expected: "The task deletes the applications of jobs closed past the tenant's retention and their CV and cover-letter files, leaves newer and live jobs alone, and a second run deletes nothing."
+    settings:
+      - tenant.retention.applicationsMonths
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/retention.test.ts
+      - packages/payload-jobs/src/retention.storage.test.ts
+
+  - id: S-301
+    area: Applications
+    role: site manager
+    story: "The retention period starts when the job ended, not when its record was last touched."
+    steps:
+      - "Close a job early, then edit it later."
+      - "Cancel a job."
+    expected: "An expired job's clock starts at its expiry date, a cancelled job's at its cancellation, a live, draft or pending job never starts it, and a job is due exactly at the cutoff."
+    settings:
+      - tenant.retention.applicationsMonths
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/retention.test.ts
+
+  - id: S-302
+    area: Applications
+    role: site manager
+    story: "One tenant's retention setting and close dates never affect another tenant's applications."
+    steps:
+      - "Give two tenants different retention periods and jobs that closed on the same day."
+      - "Run the retention task."
+    expected: "Each tenant's applications are deleted by its own period only."
+    settings:
+      - tenant.retention.applicationsMonths
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/retention.test.ts
+
+  - id: S-303
+    area: Applications
+    role: site manager
+    story: "A tenant admin can delete one applicant's data on request."
+    steps:
+      - "Open an application in the admin and choose 'Delete applicant data'."
+    expected: "The application and the CV and cover-letter files no other application uses are deleted. Only super admins and the tenant's own admins may do it; employers and editors, and admins of other tenants, are refused and nothing is deleted."
+    settings: []
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/retention.test.ts
+      - packages/payload-jobs/src/retention.storage.test.ts
+      - packages/payload-jobs/src/admin/DeleteApplicantData.test.ts
+
+  # Publishing and moderation (PJ-32)
+  - id: S-190
+    area: Publishing and moderation
+    role: employer
+    story: "A published job stays live until the end of a day in the site's own timezone, for at most the plan's duration."
+    steps:
+      - "Publish a job on a plan, with and without a chosen close date."
+      - "Publish a job on a site in a timezone with daylight saving."
+    expected: "The job expires at the end of the local day that many calendar days later (a chosen close date is kept when it is earlier), so daylight saving never shifts the count. no plan runs longer than 45 days (vwok's live plans are 30)."
+    settings:
+      - tenant.timezone
+      - plan.durationDays
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/job-status.test.ts
+      - packages/payload-jobs/src/checkout.integration.test.ts
+      - apps/cms/src/seed/vwok-plans.test.ts
+
+  - id: S-191
+    area: Publishing and moderation
+    role: site manager
+    story: "A job moves draft, waiting for purchase or pending, published, then expired or cancelled, and every move is logged."
+    steps:
+      - "Submit a job as a member who cannot buy, then have the owner approve or decline the purchase."
+      - "Open the job's log."
+    expected: "Only the allowed moves happen. Each one is recorded with who did it (employer, staff or system), when, from and to, and nobody can edit the log. Declining a purchase returns the job to a draft. The organisation History tab shows each move."
+    settings: []
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/job-status.test.ts
+      - packages/payload-jobs/src/checkout.integration.test.ts
+
+  - id: S-192
+    area: Publishing and moderation
+    role: site manager
+    story: "The site decides whether a job goes live on submit, after approval, or after its invoice is paid, and whether a review stops it."
+    steps:
+      - "Set moderation to never, new employers only, or always."
+      - "Set the go-live rule for trusted and for new employers."
+      - "Check out a job as each kind of employer, then pay its invoice."
+    expected: "The job publishes only when neither the review nor the go-live rule holds it. A paid-later rule releases it when the order is paid. A member's purchase request waits for the owner first."
+    settings:
+      - jobPublication.moderation
+      - jobPublication.trustedGoLive
+      - jobPublication.newEmployerGoLive
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/publication.test.ts
+      - packages/payload-jobs/src/checkout.integration.test.ts
+      - packages/payload-jobs/src/index.test.ts
+
+  - id: S-193
+    area: Publishing and moderation
+    role: site manager
+    story: "Each site has its own publish and moderation settings, with Vanuatu Wok's legacy behaviour as the default."
+    steps:
+      - "Leave the settings empty on one site and set moderation to always on another."
+      - "Check out a job from a trusted employer on each."
+    expected: "Each site follows its own settings. With nothing set, a trusted employer's job is live on submit and a new employer's waits for approval."
+    settings:
+      - jobPublication
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/publication.test.ts
+      - packages/payload-jobs/src/checkout.integration.test.ts
+      - apps/cms/src/seed/vwok-publication.test.ts
+
+  - id: S-194
+    area: Publishing and moderation
+    role: site manager
+    story: "A site manager approves a pending job from the admin, which publishes it. Only when the site turns it on (off by default) does a tenant admin's approval also trust the employer."
+    steps:
+      - "Open a pending job in the admin and press Approve and publish."
+      - "Approve it again."
+    expected: "The job is published with its dates and a log entry naming the site manager. The organisation stays untrusted unless the site's setting is on and a tenant admin approved (an editor never trusts). Repeating the action changes nothing."
+    settings:
+      - jobPublication.trustOnApproval
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/checkout.integration.test.ts
+      - packages/payload-jobs/src/admin/ApproveJobButton.test.ts
+      - packages/payload-jobs/src/index.test.ts
+
+  - id: S-195
+    area: Publishing and moderation
+    role: site manager
+    story: "Only a site manager of the job's own site can approve it, and nobody learns which jobs exist on other sites."
+    steps:
+      - "Try to approve a job as its employer, a seeker, a signed-out visitor and another site's manager."
+      - "Try to approve a draft, a job waiting for purchase, or a pending job that never went through checkout."
+    expected: "Everyone but the job's site managers (and super admins) gets Not found and nothing changes. A job that is not pending, or has no plan and live order, is refused."
+    settings: []
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/checkout.integration.test.ts
+      - packages/payload-jobs/src/admin/ApproveJobButton.test.ts
+
+  - id: S-196
+    area: Accounts
+    role: seeker
+    story: "A seeker signs in with their email: one message carries a sign-in link for this device and a 6-digit code for another."
+    steps:
+      - "Ask for a code, then open the link on the same device, or type the code on another."
+      - "Ask again straight away, wait 30 seconds and ask again, then use the old code."
+      - "Type wrong codes, wait 15 minutes, or reuse a code that already worked."
+      - "Try the same address on another site."
+    expected: "The code and the link work once and expire after 15 minutes. Five wrong codes spend it. A second request within 30 seconds sends nothing new. Requests are limited per visitor and per address and need Turnstile. The answer is the same for an unknown address, a member of another site, and a real account, and a code from one site never works on another."
+    settings:
+      - security.rateLimits
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/sign-in.test.ts
+      - apps/vwok/src/sign-in-handlers.test.ts
+
+  - id: S-197
+    area: Accounts
+    role: seeker
+    story: "Passwords stay optional: a person can still sign in with a password, and an old WordPress password keeps working and is upgraded."
+    steps:
+      - "Sign in with a password, with and without Keep me signed in."
+      - "Sign in with a password imported from the old site."
+    expected: "Password sign-in uses the same session lengths as email sign-in. The old hash is replaced on first use. A person with no password can sign in by email."
+    settings:
+      - sessions.defaultDays
+      - sessions.keepSignedInDays
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/sign-in.test.ts
+  - id: S-180
+    area: Email
+    role: site manager
+    story: "Every email is sent in one tested, responsive layout, with chips filled in safely and a plain-text part."
+    steps:
+      - "Write a template with a variable chip (for example First name)."
+      - "Trigger the email with a name containing HTML."
+    expected: "The email shows the layout with the site's logo, colours and footer; the name appears as text, never as markup; a plain-text version is sent too."
+    settings:
+      - tenant.emailBranding
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/email-engine/render.test.ts
+
+  - id: S-181
+    area: Email
+    role: site manager
+    story: "I edit each email's subject (plain text with an Insert variable picker) and body (rich text with variable chips) for my site only."
+    steps:
+      - "Open Settings > Email templates and pick an event."
+      - "Insert a variable in the subject and a chip in the body; try a variable the event does not have."
+    expected: "Only the event's own variables are accepted; there is one template per event and site; another site's templates are not visible or editable."
+    settings: []
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/email-engine/subject.test.ts
+      - packages/payload-jobs/src/email-engine/email-engine.integration.test.ts
+
+  - id: S-182
+    area: Email
+    role: super admin
+    story: "All email leaves through one path that finds the site's template, renders it, sends it with the site's sender and logs it."
+    steps:
+      - "Trigger an event on two sites that each have their own template and sender."
+    expected: "Each site's email uses its own template and sender; a failed send is logged as failed and never breaks the action that caused it; on a non-production environment the message goes only to the test inbox."
+    settings:
+      - tenant.emailFromName
+      - tenant.emailFromAddress
+      - env.EMAIL_REDIRECT_TO
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/email-engine/email-engine.integration.test.ts
+
+  - id: S-183
+    area: Email
+    role: site manager
+    story: "The email log shows what was sent, to whom and when for my site, and never stores the message text or attachments."
+    steps:
+      - "Send an email, then open Settings > Email log."
+      - "Try to edit or delete a log row."
+    expected: "The row shows event, template, linked record, status and time; there is no body; rows cannot be edited or deleted by hand; another site's rows are not visible."
+    settings: []
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/email-engine/email-engine.integration.test.ts
+
+  - id: S-184
+    area: Email
+    role: site manager
+    story: "The recipient address in the email log is readable for 90 days, then masked, and the row is deleted after 12 months; both periods are my site's setting."
+    steps:
+      - "Leave the defaults, or change the visible days and delete months in the site's email settings."
+      - "Wait for the nightly job."
+    expected: "After the visible period the address reads j***@example.com; after the delete period the row is gone; one site's periods never affect another's."
+    settings:
+      - tenant.emailLogRetention.visibleDays
+      - tenant.emailLogRetention.deleteMonths
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/email-engine/log-policy.test.ts
+      - packages/payload-jobs/src/email-engine/email-engine.integration.test.ts
+
+  - id: S-185
+    area: Email
+    role: super admin
+    story: "I can see how many emails each site sent in a month, for billing."
+    steps:
+      - "Ask for the monthly volume of a site for a month."
+    expected: "The count is the emails handed to the transport in that UTC month; skipped and failed sends are not counted; sites are counted separately."
+    settings: []
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/email-engine/log-policy.test.ts
+      - packages/payload-jobs/src/email-engine/email-engine.integration.test.ts
+
+  - id: S-186
+    area: Email
+    role: site manager
+    story: "My site's emails carry my logo, colours and footer."
+    steps:
+      - "Set the logo address, brand colour and footer in the site's email settings."
+      - "Trigger an email."
+    expected: "The email header uses the logo and colour and the footer text appears at the bottom; an invalid colour or an insecure logo address is ignored."
+    settings:
+      - tenant.emailBranding
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/email-engine/render.test.ts
+      - packages/payload-jobs/src/email-engine/email-engine.integration.test.ts
+
+  - id: S-187
+    area: Email
+    role: site manager
+    story: "I can switch an individual email off for my site, and the switch applies only to my site."
+    steps:
+      - "Untick Enabled on one email template."
+      - "Trigger that event on my site and on another site."
+    expected: "My site sends nothing for that event and the log shows it as skipped; the other site still sends."
+    settings:
+      - emailTemplates.enabled
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/email-engine/email-engine.integration.test.ts
+
+  # ---------------------------------------------------------------------------
+  # Import sync mode (PJ-121)
+  # ---------------------------------------------------------------------------
+  - id: S-330
+    area: Import and cutover
+    role: super admin
+    story: "A sync run reports legacy records that no longer exist on the old site, and only with an explicit flag takes the matching imported ones off the site, without ever deleting them."
+    steps:
+      - "Run `pnpm wp-import sync --tenant vwok` and read the list of records gone from the legacy site."
+      - "Run it again with `--apply-deletions`."
+    expected: "The first run changes nothing. The second expires each listed live job (it can be relisted if it returns on the old site), logs each change, and a third run has nothing left to do. Only this tenant's records that have a legacy id are considered; orders, the credit ledger and users have no removal policy and are never touched; nothing is hard-deleted. Nothing is checked when the source returned no rows, a row failed, a skipped row gave no id, or a read aborted."
+    settings: []
+    mvp: false
+    status: built
+    tests:
+      - packages/payload-wp-import/src/sync.test.ts
+      - packages/payload-wp-import/src/importers/jobs.integration.test.ts
+
+  - id: S-331
+    area: Import and cutover
+    role: super admin
+    story: "A sync run, when asked, follows a changed WordPress password for users who have not signed in yet, and never brings back a hash once the user has signed in."
+    steps:
+      - "Change a legacy user's password on the old site after the first import."
+      - "Run `pnpm wp-import sync --tenant vwok --refresh-credentials`."
+    expected: "The user's stored legacy hash is replaced, so the new WordPress password signs them in. A user who already signed in or has a Payload password keeps it, a person whose personal data was removed is never re-created from the old site, an empty legacy hash never blanks a stored one, and a run without the flag leaves credentials alone."
+    settings: []
+    mvp: false
+    status: built
+    tests:
+      - packages/payload-wp-import/src/sync.test.ts
+      - packages/payload-wp-import/src/importers/users.test.ts
+      - apps/cms/src/wp-import-users.test.ts
+
+  - id: S-332
+    area: Import and cutover
+    role: super admin
+    story: "One command runs every importer for a tenant in order, supports a dry run, and a second run creates nothing."
+    steps:
+      - "Run `pnpm wp-import sync --tenant vwok --dry-run`."
+      - "Run `pnpm wp-import sync --tenant vwok`, then run it again."
+    expected: "Every importer runs in dependency order with a summary. The dry run writes nothing. The second run creates nothing. --limit with sync, and --apply-deletions or --refresh-credentials on any other entity, are refused."
+    settings: []
+    mvp: false
+    status: built
+    tests:
+      - packages/payload-wp-import/src/sync.test.ts
+
+  # ---------------------------------------------------------------------------
+  # Performance pass (PJ-44)
+  # ---------------------------------------------------------------------------
+
+  - id: S-360
+    area: Public site
+    role: seeker
+    story: "The public pages score a perfect 100 in Lighthouse on a phone, and CI keeps them there."
+    steps:
+      - "Run `pnpm --filter @mission-control/vwok lighthouse` and `lighthouse:listing`."
+    expected: "Performance, accessibility, best practices and SEO are 1.0 (mobile) on the home page, a job page and the listing, and the run fails below that or above 50 KB of JavaScript."
+    settings: []
+    mvp: true
+    status: built
+    tests:
+      - apps/vwok/src/config.test.ts
+
+  - id: S-361
+    area: Public site
+    role: seeker
+    story: "Every public page, job and listing included, carries the site's icons, so the browser never asks for a missing favicon."
+    steps:
+      - "Open a job page and the listing and read the document head."
+    expected: "The site's icon links are in the head of both pages, because they take the site's head content."
+    settings: []
+    mvp: true
+    status: built
+    tests:
+      - packages/launchpad/src/components/components.test.ts
+
+  - id: S-362
+    area: Public site
+    role: seeker
+    story: "The header logo is sharp on a phone and never shifts the page."
+    steps:
+      - "Load a page with a 400 x 86 logo on a phone."
+    expected: "The logo is drawn at most 200 px wide with its own shape and size attributes; a smaller logo is never enlarged, and a logo with no usable size is left to the browser."
+    settings:
+      - tenant.branding.logo
+    mvp: true
+    status: built
+    tests:
+      - packages/launchpad/src/tenant/logo.test.ts
+      - packages/launchpad/src/components/components.test.ts
+
+  - id: S-363
+    area: Public site
+    role: seeker
+    story: "No stylesheet blocks the first paint."
+    steps:
+      - "Load a page with the network throttled and read the document."
+    expected: "The page's CSS is inlined in the HTML, so there is no render-blocking CSS request."
+    settings: []
+    mvp: true
+    status: built
+    tests:
+      - apps/vwok/src/config.test.ts
+
+  - id: S-364
+    area: Public site
+    role: seeker
+    story: "A screen-reader user finds the listing's jobs under its heading, with no skipped level."
+    steps:
+      - "Open the job listing and list its headings."
+    expected: "The page has one h1 and each job title is an h2 directly under it."
+    settings: []
+    mvp: true
+    status: built
+    tests:
+      - packages/launchpad/src/components/components.test.ts
+
+  - id: S-365
+    area: Applications
+    role: seeker
+    story: "An application can only be sent to a live job of the site it is made on, and only when the job takes online applications."
+    steps:
+      - "Post an application to a job of another site, a closed job, and a job with Apply online off."
+    expected: "Another site's job answers 'not found' exactly like a missing one, a closed or offline job is refused with a clear message, and nothing is stored or emailed in any of these cases."
+    settings:
+      - jobs.applyOnline
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/apply.test.ts
+
+  - id: S-366
+    area: Applications
+    role: employer
+    story: "The employer opens the CV from the application email through a link that expires and works for that file only."
+    steps:
+      - "Open the CV link in the application email."
+      - "Change the file id or the expiry in the link, then open it again after it expires."
+    expected: "The file downloads as an attachment, uncached. A link for another file, with an altered expiry, or past its expiry answers 'not found'. The files themselves stay private."
+    settings: []
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/apply.test.ts
+
+  - id: S-367
+    area: Applications
+    role: employer
+    story: "A new application is emailed to the employer, a copy goes to the applicant, and the site admin gets a copy when the site has an admin address."
+    steps:
+      - "Apply to a job with an application recipient set, then to one without."
+    expected: "The employer's email carries the applicant's details and signed CV links; the applicant's copy carries no file links; the admin copy goes only when the site has an admin address. The employer's address never appears in any answer to the browser, and a failed email does not lose the application."
+    settings:
+      - jobs.applicationsRecipient
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/apply.test.ts
+
+  - id: S-368
+    area: Applications
+    role: super admin
+    story: "An application post is refused before it is read when its declared size is missing or over the limit, and the per-IP limit applies before the body is parsed."
+    steps:
+      - "Post an application with no Content-Length, then with one over 21 MB, then flood from one IP."
+    expected: "The first two answer 413 without the body being parsed or anything stored; once the IP is over its limit further posts answer 429 without being parsed."
+    settings:
+      - security.rateLimits
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/apply.test.ts
+      - apps/vwok/src/apply-route.test.ts
+
+  - id: S-380
+    area: Emails
+    role: employer
+    story: "Submitting a job sends one email to the employer (with the order details) and one to the site admin; going live and edits are told once."
+    steps:
+      - "Submit a job that creates an order."
+      - "Have a site manager approve it, and edit a waiting job as the employer."
+    expected: "The employer gets ONE 'Job submitted' email that includes the order; the admin gets one copy; no standalone order email follows; 'live' is sent once, and not again when the job goes live in the same action as the submission; an edit to a waiting job tells the admin."
+    settings:
+      - tenant.adminEmail
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/email-engine/notifications.test.ts
+      - packages/payload-jobs/src/email-engine/notifications.integration.test.ts
+      - packages/payload-jobs/src/checkout.integration.test.ts
+
+  - id: S-381
+    area: Emails
+    role: site manager
+    story: "Each job, order and organisation email can be switched off for my site, and a failed checkout never sends one."
+    steps:
+      - "Switch off the admin copy of 'Job submitted' in Email templates."
+      - "Submit a job."
+    expected: "The employer's email still goes; the admin's is logged as skipped (disabled); another site's emails are not affected; a checkout that rolls back sends nothing."
+    settings:
+      - tenant.emailTemplates
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/email-engine/notifications.test.ts
+      - packages/payload-jobs/src/email-engine/notifications.integration.test.ts
+
+  - id: S-382
+    area: Emails
+    role: org owner
+    story: "The site admin is told when an organisation asks for a public page, and the owner is told when it is approved."
+    steps:
+      - "Request a public page for an organisation."
+      - "Approve the page."
+    expected: "The admin gets one 'page requested' email; the owner gets one 'page approved' email; saving again sends nothing."
+    settings:
+      - organisations.pagesNeedApproval
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/email-engine/notifications.test.ts
+      - packages/payload-jobs/src/email-engine/notifications.integration.test.ts
+
+  - id: S-383
+    area: Emails
+    role: org owner
+    story: "An invoice-me organisation's billing address gets a copy of the job and order emails."
+    steps:
+      - "Set a billing email on an invoice organisation."
+      - "Submit a job or buy a credit pack."
+    expected: "The owner and the billing address each get the email once; an organisation that does not pay by invoice never copies its billing address."
+    settings:
+      - organisations.billingEmail
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/email-engine/notifications.test.ts
+      - packages/payload-jobs/src/email-engine/notifications.integration.test.ts
+
+  - id: S-384
+    area: Emails
+    role: employer
+    story: "An employer is told once when a job expires (the expiring-soon reminder is PJ-52)."
+    steps:
+      - "Let a live job pass its close date."
+    expected: "The employer (and the billing address of an invoice-eligible organisation) gets one 'Job expired' email; saving the job again sends nothing."
+    settings:
+      - tenant.emailTemplates
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/email-engine/notifications.test.ts
+
+  - id: S-385
+    area: Applications
+    role: site manager
+    story: "A site manager exports all applications received in a date range to CSV."
+    steps:
+      - "Choose a start and end date."
+      - "Download the CSV."
+    expected: "Super admins get every tenant (or one chosen tenant); tenant admins and editors get only their own tenants; employers, seekers and anonymous callers are refused. The end date is included, and formulas in applicant text are defused."
+    settings:
+      - applications.fileLinkTtlSeconds
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/application-endpoints.test.ts
+
+  - id: S-386
+    area: Applications
+    role: employer
+    story: "The CMS serves an employer's applications for a job as a list and a CSV, with signed, expiring CV and cover-letter links (the dashboard screen is PJ-82, story S-052)."
+    steps:
+      - "Request the applications for one of the organisation's jobs."
+      - "Request the CSV."
+      - "Request another organisation's job."
+    expected: "Members of the job's organisation, its tenant's staff and super admins get the list and CSV with file links that expire; another organisation, another tenant, seekers and anonymous callers are refused. Formulas in applicant text are defused."
+    settings:
+      - applications.fileLinkTtlSeconds
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/application-endpoints.test.ts
+
+  - id: S-387
+    area: Emails
+    role: site manager
+    story: "Delivery events from Cloudflare Email Sending update the email log row for the message."
+    steps:
+      - "Send an email through Cloudflare Email Sending."
+      - "Cloudflare reports it delivered, deferred, bounced, failed, rejected or complained."
+    expected: "The email log row for that message (matched by the send id, with or without angle brackets) shows the new status. A row never moves back to an earlier state; events for unknown messages are retried then dropped."
+    settings:
+      - tenant.emailTransport
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/email-engine/deliverability.test.ts
+      - packages/payload-jobs/src/email-engine/deliverability.integration.test.ts
+
+  - id: S-388
+    area: Emails
+    role: site manager
+    story: "An address that hard-bounces or complains is suppressed for that site and not emailed again; soft bounces are only recorded."
+    steps:
+      - "Cloudflare reports a hard bounce or a complaint for an email."
+      - "The site sends the same address another email (an alert, for example)."
+    expected: "The address is on the site's suppression list and the new email is logged as skipped (suppressed). Other sites can still email the address. Site staff can delete the row to lift the block."
+    settings:
+      - tenant.emailTransport
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/email-engine/deliverability.integration.test.ts
+
+  - id: S-389
+    area: Emails
+    role: site manager
+    story: "A site manager filters the email log by status and sees sent, delivered, bounced and complaint numbers for the last 30 days."
+    steps:
+      - "Open Settings > Email log and filter by status."
+      - "Request the deliverability numbers."
+    expected: "The list filters by status. The numbers cover only the manager's own sites and the last 30 days."
+    settings: []
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/email-engine/deliverability.integration.test.ts
 
   - id: S-240
     area: Content versions

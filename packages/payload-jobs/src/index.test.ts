@@ -5,6 +5,8 @@ import type { MissionControlUser } from './access'
 import { DASHBOARD_COMPONENT_PATH } from './admin'
 import { SITE_MANAGER_NAV_COLLECTIONS, siteManagerVisibleCollections } from './admin/nav'
 import { EXPIRE_PLACEMENTS_TASK, jobsTenantCollections, payloadJobs } from './index'
+import { EMAIL_LOG_RETENTION_TASK } from './email-engine/log-jobs'
+import { DELETE_APPLICATIONS_TASK } from './retention'
 import { DEFAULT_PAYLOAD_JOBS_SLUGS } from './slugs'
 import { TAXONOMY_SLUGS } from './taxonomies'
 
@@ -46,6 +48,7 @@ describe('payloadJobs', () => {
       'organisations',
       'pages',
       'menus',
+      'site-settings',
       ...TAXONOMY_SLUGS,
       'plans',
       'add-ons',
@@ -55,6 +58,9 @@ describe('payloadJobs', () => {
       'applications',
       'orders',
       'credit-ledger',
+      'email-templates',
+      'email-log',
+      'email-suppressions',
     ])
     expect(result.collections?.[0]?.fields.map((f) => ('name' in f ? f.name : null))).toContain(
       'legacyPasswordHash',
@@ -69,6 +75,7 @@ describe('payloadJobs', () => {
       payloadJobs: {
         enabled: true,
         features: { applications: true, credits: true, coupons: true, pages: true },
+        email: expect.any(Object),
         paymentProviders: ['invoice'],
         registry: expect.any(Object),
         slugs: { ...DEFAULT_PAYLOAD_JOBS_SLUGS, tenants: 'tenants' },
@@ -91,6 +98,7 @@ describe('payloadJobs', () => {
       payloadJobs: {
         enabled: true,
         features: { applications: true, credits: true, coupons: false, pages: true },
+        email: expect.any(Object),
         paymentProviders: ['invoice'],
         registry: expect.any(Object),
         slugs: { ...DEFAULT_PAYLOAD_JOBS_SLUGS, tenants: 'tenants' },
@@ -178,6 +186,25 @@ describe('payloadJobs', () => {
     }
   })
 
+  it('adds the Approve endpoint and button to jobs, under a renamed slug too @S-194', async () => {
+    for (const slug of ['jobs', 'vacancies']) {
+      const result = await payloadJobs({ collections: slug === 'jobs' ? {} : { jobs: { slug } } })(baseConfig)
+      const jobs = result.collections?.find((collection) => collection.slug === slug)
+      expect(((jobs?.endpoints || []) as { method: string; path: string }[]).map((e) => `${e.method} ${e.path}`)).toContain(
+        'post /:id/approve',
+      )
+      const controls = (jobs?.admin?.components?.edit as { beforeDocumentControls?: { path: string }[] } | undefined)
+        ?.beforeDocumentControls
+      expect(controls?.map((control) => control.path)).toContain('@mission-control/payload-jobs/client#ApproveJobButton')
+    }
+  })
+
+  it('releases jobs when their order is invoiced or paid @S-192', async () => {
+    const result = await payloadJobs()(baseConfig)
+    const hooks = result.collections?.find((collection) => collection.slug === 'orders')?.hooks?.afterChange ?? []
+    expect(hooks.map((hook) => hook.name)).toContain('releaseJobsOnSettleHook')
+  })
+
   it('adds coupons only when the feature is on', async () => {
     const on = await payloadJobs()(baseConfig)
     const off = await payloadJobs({ features: { coupons: false } })(baseConfig)
@@ -190,7 +217,7 @@ describe('payloadJobs', () => {
     expect(relationTargets(orders!)).not.toContain('coupons')
   })
 
-  it('adds jobs with placements, and the daily task that expires them, keeping host tasks', async () => {
+  it('adds jobs with placements and the daily tasks that expire them and delete old applications, keeping host tasks @S-300', async () => {
     const withHostTask = {
       ...baseConfig,
       jobs: { tasks: [{ handler: () => ({ output: {} }), slug: 'heartbeat' }] },
@@ -200,7 +227,10 @@ describe('payloadJobs', () => {
     const jobs = result.collections?.find((collection) => collection.slug === 'jobs')
 
     expect(jobs?.fields.some((field) => 'name' in field && field.name === 'placements')).toBe(true)
-    expect(taskSlugs(result)).toEqual(['heartbeat', EXPIRE_PLACEMENTS_TASK])
+    expect(taskSlugs(result)).toEqual(['heartbeat', EXPIRE_PLACEMENTS_TASK, DELETE_APPLICATIONS_TASK, EMAIL_LOG_RETENTION_TASK])
+    // The retention task goes quiet when a host turns applications off.
+    const withoutApplications = await payloadJobs({ features: { applications: false } })(withHostTask)
+    expect(taskSlugs(withoutApplications)).toEqual(['heartbeat', EXPIRE_PLACEMENTS_TASK, EMAIL_LOG_RETENTION_TASK])
   })
 
   it('gives a site manager a cut-down nav and a dashboard of their own @S-117', async () => {
@@ -347,6 +377,9 @@ const OVERRIDES = {
   addOns: { slug: 'extras' },
   coupons: { slug: 'vouchers' },
   creditLedger: { slug: 'credit-moves' },
+  emailLog: { slug: 'mail-log' },
+  emailSuppressions: { slug: 'mail-blocks' },
+  emailTemplates: { slug: 'mail-templates' },
   jobCategories: { slug: 'categories' },
   jobs: { slug: 'vacancies' },
   jobTypes: { slug: 'employment-types' },
@@ -388,6 +421,7 @@ describe('collection slug overrides', () => {
       'employers',
       'content-pages',
       'navigation',
+      'site-settings',
       'categories',
       'employment-types',
       'salaries',
@@ -399,6 +433,9 @@ describe('collection slug overrides', () => {
       'applications',
       'purchases',
       'credit-moves',
+      'mail-templates',
+      'mail-log',
+      'mail-blocks',
     ])
 
     const targets = new Set(
@@ -428,6 +465,8 @@ describe('collection slug overrides', () => {
         // Orders relate to organisations, plans, add-ons, coupons, jobs and users; jobs to orders.
         'vouchers',
         'purchases',
+        // The email log points at the renamed templates collection.
+        'mail-templates',
       ]),
     )
 
@@ -452,6 +491,10 @@ describe('collection slug overrides', () => {
       'applications',
       'purchases',
       'credit-moves',
+      'site-settings',
+      'mail-templates',
+      'mail-log',
+      'mail-blocks',
     ])
   })
 

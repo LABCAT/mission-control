@@ -12,9 +12,11 @@ import type { BlockComponentMap } from '@mission-control/rocketship-payload/rend
 
 import BaseLayout from './BaseLayout.astro'
 import LatestJobs from './LatestJobs.astro'
+import OrganisationDirectory from './OrganisationDirectory.astro'
 import SiteNav from './SiteNav.astro'
 import { menuFor, type MenuView } from '../pages/menus'
 import type { PageView } from '../pages/view'
+import { contentPageStructuredData } from '../seo/structured-data'
 import { resolveLocale } from '../tenant/locale'
 import type { SiteTenant } from '../tenant/types'
 
@@ -32,6 +34,14 @@ type Props = {
 
 const { allJobsHref, allJobsLabel, components, menus, siteUrl, tenant, view } = Astro.props as Props
 
+// The head's JSON-LD, generated from the page (PJ-104): nothing to fill in, nothing to drift.
+const jsonLd = contentPageStructuredData({
+  siteUrl,
+  tenant,
+  trail: (view.trail ?? []).map((crumb) => ({ name: crumb.name, path: crumb.path })),
+  view,
+})
+
 const top = menuFor(menus, 'top')
 const primary = menuFor(menus, 'primary')
 const footer = menuFor(menus, 'footer')
@@ -46,6 +56,7 @@ const text = (value: unknown): string | undefined =>
 <BaseLayout
   description={view.metadata.description}
   image={view.metadata.image}
+  jsonLd={jsonLd ?? undefined}
   noindex={view.metadata.noindex}
   path={view.path}
   siteUrl={siteUrl}
@@ -79,7 +90,17 @@ const text = (value: unknown): string | undefined =>
           rssLabel={text(segment.block.rssLabel)}
           timezone={tenant.timezone ?? undefined}
         />
-      ) : (
+      ) : segment.kind === 'organisation-directory' && view.directory ? (
+        <OrganisationDirectory
+          action={view.path}
+          directory={view.directory}
+          emptyLabel={text(segment.block.emptyLabel)}
+          heading={text(segment.block.heading)}
+          intro={text(segment.block.intro)}
+          showSizeFilter={segment.block.showSizeFilter !== false}
+          showTypeFilter={segment.block.showTypeFilter !== false}
+        />
+      ) : segment.kind === 'organisation-directory' ? null : (
         <RenderBlocks blocks={segment.blocks} components={components} />
       ),
     )

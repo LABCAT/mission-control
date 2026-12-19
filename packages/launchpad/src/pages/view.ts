@@ -10,24 +10,34 @@ import type { CmsCollectionSlug } from '../cms/types'
 import type { SiteTenant } from '../tenant/types'
 import { pageSegments, type PageSegment } from './blocks'
 import { siteCollections, type SiteCollections } from './collections'
+import { loadOrganisationDirectory, parseDirectoryFilters, type OrganisationDirectory } from '../organisations/directory'
 import { loadLatestJobs, type LatestJobsResult } from './latest-jobs'
 import { menuViews, type ContentMenu, type MenuView } from './menus'
-import { resolveContentRoute, type ContentPage } from './pathing'
+import { pageTrail, resolveContentRoute, type ContentPage } from './pathing'
 import { pageMetadata, type PageMetadata } from './seo'
 
 /** The latest-jobs block's data: the jobs it shows, and the feed link when the site has one. */
 export type LatestJobsView = LatestJobsResult & { rssHref?: string }
 
+/** One crumb of a page's trail: the page, its title and its path. */
+export type PageTrailEntry = { name: string; page: ContentPage; path: string }
+
 export type LoadedPage = {
+  /** Present only when the layout names the organisation directory block (PJ-38). */
+  directory?: OrganisationDirectory
   latestJobs?: LatestJobsResult
   page: ContentPage
   /** `/`, `/about` … no trailing slash; the canonical link adds it. */
   path: string
   /** The layout split into what `RenderBlocks` draws and what needs the loaded jobs. */
   segments: PageSegment[]
+  /** The page's own trail from the home page, for breadcrumbs (PJ-104). */
+  trail: PageTrailEntry[]
 }
 
 export type PageView = {
+  /** Present only when the layout names the organisation directory block. */
+  directory?: OrganisationDirectory
   /** The blocks in the order the editor arranged them. */
   segments: PageSegment[]
   /** Present only when the layout names the latest-jobs block. */
@@ -35,6 +45,8 @@ export type PageView = {
   metadata: PageMetadata
   path: string
   page: ContentPage
+  /** The page's trail from the home page, for the breadcrumb markup (PJ-104). */
+  trail: PageTrailEntry[]
 }
 
 export type PageViewOptions = {
@@ -50,11 +62,13 @@ export const pageView = (loaded: LoadedPage, { rssHref, tenant }: PageViewOption
     : undefined
 
   return {
+    ...(loaded.directory ? { directory: loaded.directory } : {}),
     ...(latestJobs ? { latestJobs } : {}),
     metadata: pageMetadata(loaded.page, tenant),
     page: loaded.page,
     path: loaded.path,
     segments: loaded.segments,
+    trail: loaded.trail,
   }
 }
 
@@ -68,6 +82,8 @@ export type LoadSiteOptions = {
   locale?: string
   /** Path of the request, e.g. `/about/team`. Query and trailing slash are ignored. */
   pathname: string
+  /** The request's query string: the organisation directory's type and size filters. */
+  searchParams?: Pick<URLSearchParams, 'get'>
   tenant: SiteTenant
 }
 
@@ -86,6 +102,7 @@ export const loadSite = async ({
   latestJobsSlug,
   locale,
   pathname,
+  searchParams,
   tenant,
 }: LoadSiteOptions): Promise<SiteContent> => {
   const slugs = siteCollections(collections)
@@ -103,14 +120,30 @@ export const loadSite = async ({
   const { page, path } = route
   const segments = pageSegments(page.layout, latestJobsSlug)
   const latestJobsBlock = segments.find((segment) => segment.kind === 'latest-jobs')
-  if (latestJobsBlock?.kind !== 'latest-jobs') return { kind: 'page', menus, page, path, segments }
+  const directoryBlock = segments.find((segment) => segment.kind === 'organisation-directory')
 
-  const latestJobs = await loadLatestJobs({
-    cms,
-    collection: slugs.jobs,
-    limit: latestJobsBlock.block.limit,
-    tenant,
-  })
+  const [latestJobs, directory] = await Promise.all([
+    latestJobsBlock?.kind === 'latest-jobs'
+      ? loadLatestJobs({ cms, collection: slugs.jobs, limit: latestJobsBlock.block.limit, tenant })
+      : undefined,
+    directoryBlock
+      ? loadOrganisationDirectory({
+          cms,
+          collections: { jobs: slugs.jobs, organisations: slugs.organisations },
+          filters: parseDirectoryFilters(searchParams),
+          tenant,
+        })
+      : undefined,
+  ])
 
-  return { kind: 'page', latestJobs, menus, page, path, segments }
+  return {
+    kind: 'page',
+    ...(directory ? { directory } : {}),
+    ...(latestJobs ? { latestJobs } : {}),
+    menus,
+    page,
+    path,
+    segments,
+    trail: pageTrail(page, pages),
+  }
 }

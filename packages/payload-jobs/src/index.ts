@@ -5,21 +5,41 @@ import type {
   GlobalConfig,
   GlobalSlug,
   Plugin,
+  TaskSlug,
 } from 'payload'
 
 import { accountAuthEndpoints, type AccountAuthOptions } from './account-auth'
+import { withApplicationEndpoints } from './application-endpoints'
+import { applicationFileDownloadEndpoint, applyEndpoint, type ApplyOptions } from './apply'
+import { signInEndpoints } from './sign-in'
+import {
+  formEndpoints,
+  purgeFormSubmissionsTask,
+  PURGE_FORM_SUBMISSIONS_TASK,
+  type FormsOptions,
+} from './forms'
 import { withViewAs } from './view-as'
 import { DASHBOARD_COMPONENT_PATH, type SiteManagerAdminOptions } from './admin'
+import { approveJobEndpoint, releaseJobsOnSettle } from './approval'
 import { accountCheckoutEndpoints, type PurchaseRightsCheck } from './checkout'
 import type { LocationsOptions } from './collections/locations'
 import { locationsCollection, locationsTenantSlugIndex } from './collections/locations'
+import { ORGANISATION_DIRECTORY_BLOCK, organisationDirectoryBlock } from './blocks/organisation-directory'
 import { organisationsCollection, withOrganisationField } from './collections/organisations'
 import {
   creditLedgerCollection,
+  grantPackCreditsOnPaid,
   organisationHistoryEndpoint,
   refundCreditOnCancel,
   refuseDeleteWhileInCreditLedger,
 } from './credits'
+import { emailLogCollection } from './email-engine/log'
+import { emailSuppressionsCollection } from './email-engine/suppressions'
+import { jobNotificationHook, orderNotificationHook, organisationNotificationHook, type NotificationHookOptions } from './email-engine/notifications'
+import { emailLogRetentionTask } from './email-engine/log-jobs'
+import { createEmailEventRegistry, type EmailTemplateEvent } from './email-engine/events'
+import type { EmailEngineConfig, RedirectConfig } from './email-engine/send'
+import { emailTemplatesCollection } from './email-engine/templates'
 import { couponCollection, removeTenantCouponsFor, removeTenantCoupons } from './coupons'
 import { withLegacyPasswords } from './legacy-password'
 import { tenantLocationSettings, type TenantLocationSource } from './location-settings'
@@ -42,6 +62,11 @@ import { jobsCollection } from './collections/jobs'
 import { menusCollection, removeTenantMenus } from './collections/menus'
 import { pagesCollection } from './collections/pages'
 import {
+  removeTenantSiteSettings,
+  seedTenantSiteSettings,
+  siteSettingsCollection,
+} from './collections/site-settings'
+import {
   isOrganisationOwnerByRole,
   orderCollection,
   refuseDeleteWhileOrdered,
@@ -51,6 +76,7 @@ import { resolvePaymentProviders, type PaymentProviderDefinition } from './payme
 import { expireJobPlacementsTask, PLACEMENTS_FIELD } from './placements'
 import { withPersonalDataRemoval } from './anonymise-user'
 import { seedTenantLegalPages } from './legal-pages'
+import { deleteExpiredApplicationsTask, withApplicationDataAction } from './retention'
 import { planCollection, withPlanRestrictionGuards } from './plans'
 import {
   DEFAULT_PAYLOAD_JOBS_SLUGS,
@@ -60,27 +86,42 @@ import {
 } from './slugs'
 import { slugRulesFor } from './slug-rules'
 import { removeTenantPages, seedTenantSystemPages } from './system-pages'
+import {
+  auditTenantDelete,
+  refuseDeleteWhileTenantHasData,
+  tenantCleanup,
+} from './tenant-offboarding'
 import { taxonomyCollections } from './taxonomies'
 import { jobLifecycleHook, orderEventHook } from './plug-points/gate'
 import { createPayloadJobsRegistry } from './plug-points/payload-jobs-registry'
 import { jobBoardAddOnsField } from './plug-points/tenant-field'
 import { jobBoardSettingsGlobal, jobBoardTenantFields } from './tenancy'
 import { withSiteManagerNav } from './admin/nav'
+import { tenantSettingsEndpoint } from './tenant-settings'
+import { jobViewEndpoint, type JobViewOptions } from './views'
 
 export * from './access'
 export * from './admin'
 export * from './account-auth'
 export * from './anonymise-user'
+export * from './apply'
 export * from './audit-log'
 export * from './checkout'
+export * from './contact-page'
 export * from './view-as'
 export * from './collections/locations'
 export * from './collections/menus'
 export * from './collections/organisations'
+export * from './blocks/organisation-directory'
 export * from './collections/pages'
+export * from './collections/site-settings'
 export * from './coupons'
+export * from './credit-settings'
 export * from './credits'
 export * from './email'
+export * from './email-engine'
+export * from './forms'
+export * from './kv-atomic'
 export * from './legacy-password'
 export * from './location-settings'
 export * from './money'
@@ -91,7 +132,14 @@ export * from './slug-rules'
 export * from './add-ons'
 export * from './collections/jobs'
 export * from './collections/applications'
+export * from './approval'
+export * from './job-log'
 export * from './job-status'
+export { addLocalDays, endOfLocalDayAfter, validTimeZone } from './local-time'
+export * from './publication'
+export * from './publication-settings'
+export * from './account-sessions'
+export * from './sign-in'
 export * from './legal-pages'
 export * from './add-ons-seed'
 export * from './catalog'
@@ -100,15 +148,21 @@ export * from './plans'
 export * from './plans-seed'
 export * from './pricing'
 export * from './rate-limit'
+export * from './retention'
 export * from './seed/vanuatu'
+export * from './seo-fields'
 export * from './slugs'
 export * from './site-keys'
+export * from './tenant-settings'
 export * from './system-pages'
 export * from './tax'
 export * from './tax-settings'
 export * from './taxonomies'
+export * from './views'
 export * from './tenancy'
 export * from './content-version'
+export * from './tenant-offboarding'
+export * from './tenant-offboarding-cli'
 
 export type TenancyMode = 'multi' | 'single'
 
@@ -152,6 +206,10 @@ export const payloadJobsTenantCollections = (
   APPLICATIONS_SLUG,
   slugs.orders,
   slugs.creditLedger,
+  slugs.siteSettings,
+  slugs.emailTemplates,
+  slugs.emailLog,
+  slugs.emailSuppressions,
 ]
 
 /**
@@ -206,6 +264,18 @@ export type PayloadJobsOrdersOptions = {
   purchaseRights?: PurchaseRightsCheck
 }
 
+export type PayloadJobsEmailOptions = {
+  /** Events beyond the built-in ones; one with a built-in's slug replaces it. */
+  events?: EmailTemplateEvent[]
+  /**
+   * The non-production redirect (PJ-94), applied by `sendTemplate` whatever the transport.
+   * Return a config to redirect everything; return nothing in production. Read per send.
+   * Leave it out when the adapter already redirects (the Cloudflare adapter's `redirect`),
+   * or the subject is prefixed twice.
+   */
+  redirect?: () => Promise<RedirectConfig | undefined> | RedirectConfig | undefined
+}
+
 export type PayloadJobsOptions = {
   /**
    * Front-end account auth endpoints for the Astro sites (PJ-81), multi-tenant mode only.
@@ -240,12 +310,32 @@ export type PayloadJobsOptions = {
   enabled?: boolean
   /** Which job-board collections to enable. All default to true. */
   features?: PayloadJobsFeatures
+  /**
+   * Public form submissions (PJ-102): the site-key endpoint and the retention task. Defaults to
+   * on; pass `false` for a host whose forms are only written from the admin.
+   */
+  forms?: FormsOptions | false
+  /**
+   * The email engine (PJ-50): per-tenant templates, `sendTemplate` and the email log. On by
+   * default; pass `false` to leave it out.
+   */
+  email?: PayloadJobsEmailOptions | false
   /** Orders: organisation owners and payment providers (PJ-23). */
   orders?: PayloadJobsOrdersOptions
   /** Slug of the host's upload collection for PDF job descriptions. Defaults to `documents`. */
   documentsSlug?: null | string
   /** Slug of the host's upload collection for organisation logos and covers. Defaults to `media`. */
   mediaSlug?: null | string
+  /**
+   * Job page view counting (PJ-37). The beacon endpoint is always registered; pass the
+   * Cloudflare Rate Limiting binding so production limits per visitor, not per isolate.
+   */
+  jobViews?: JobViewOptions
+  /**
+   * The apply endpoint (PJ-45): Turnstile secret, rate limiter and the email seam. Only runs
+   * when applications are enabled.
+   */
+  apply?: Pick<ApplyOptions, 'fileLinkTtlSeconds' | 'rateLimiter' | 'sendEmail' | 'turnstile'>
   /** Slug of the auth collection that gets legacy WordPress password support. Defaults to `users`. */
   usersSlug?: string
   /**
@@ -340,6 +430,7 @@ const jobBoardCollections = (
   slugs: PayloadJobsCollectionSlugs,
   collections: PayloadJobsCollectionsOptions,
   blockSlugs: readonly string[],
+  tenantsSlug: string,
 ): CollectionConfig[] => [
   locationsCollection({
     ...locationsOptions,
@@ -354,6 +445,7 @@ const jobBoardCollections = (
       mediaSlug,
       slug: slugs.organisations,
       tenantScoped: tenancy === 'multi',
+      tenantsSlug,
     }),
     'organisation',
     'organisation',
@@ -372,6 +464,13 @@ const jobBoardCollections = (
           access: collections.menus?.access,
           pagesSlug: slugs.pages,
           slug: slugs.menus,
+          tenantScoped: tenancy === 'multi',
+        }),
+        siteSettingsCollection({
+          access: collections.siteSettings?.access,
+          bannerBlockSlugs: blockSlugs.includes('banner') ? ['banner'] : [],
+          mediaSlug,
+          slug: slugs.siteSettings,
           tenantScoped: tenancy === 'multi',
         }),
       ]
@@ -456,6 +555,7 @@ const jobBoardPlugin =
       slugs.plans,
       slugs.addOns,
       slugs.jobs,
+      slugs.siteSettings,
     ])
 
     // The location tree may be capped per tenant. Read the limit at write time, so an admin's
@@ -502,6 +602,12 @@ const jobBoardPlugin =
           : null
         : options.mediaSlug
 
+    // mission-control: the organisation directory block (PJ-38) is the plugin's own, so a host that
+    // enables pages gets it in the layout without listing it.
+    if (features.pages && !(config.blocks ?? []).some((block) => typeof block !== 'string' && block.slug === ORGANISATION_DIRECTORY_BLOCK)) {
+      config = { ...config, blocks: [...(config.blocks ?? []), organisationDirectoryBlock] }
+    }
+
     const added = jobBoardCollections(
       tenancy,
       features,
@@ -510,6 +616,7 @@ const jobBoardPlugin =
       slugs,
       collectionOptions,
       registeredBlockSlugs(config),
+      tenantsSlug,
     )
     const existingSlugs = new Set((config.collections ?? []).map((collection) => collection.slug))
     const clashes = added.filter((collection) => existingSlugs.has(collection.slug))
@@ -521,6 +628,12 @@ const jobBoardPlugin =
 
     config = { ...config, collections: [...(config.collections ?? []), ...added] }
 
+    // Public form submissions (PJ-102). The host's form-builder collections are detected by
+    // slug: without them there is nothing to submit to or purge, so both stay off.
+    const formsOptions = options.forms === false ? null : options.forms ?? {}
+    const formsSlug = formsOptions?.formsSlug ?? 'forms'
+    const formSubmissionsSlug = formsOptions?.submissionsSlug ?? 'form-submissions'
+
     if (tenancy === 'multi') {
       const tenants = config.collections?.find((collection) => collection.slug === tenantsSlug)
 
@@ -530,6 +643,13 @@ const jobBoardPlugin =
             'Create it first or use tenancy: "single".',
         )
       }
+
+      // Public form submissions (PJ-102) do not depend on account auth: a contact form works
+      // on a site with no accounts at all.
+      const formSubmissionEndpoints =
+        formsOptions && hostSlugs.has(formsSlug) && hostSlugs.has(formSubmissionsSlug)
+          ? formEndpoints({ ...formsOptions, tenantScoped: true, tenantsSlug })
+          : []
 
       const accountEndpoints = (() => {
         if (options.accountAuth === false) return []
@@ -550,6 +670,8 @@ const jobBoardPlugin =
 
         return [
           ...accountAuthEndpoints(accountAuth),
+          // Email sign-in: magic link + code (PJ-109).
+          ...signInEndpoints(accountAuth),
           // Checkout for the /account dashboard (PJ-31), on the same site key + token contract.
           ...accountCheckoutEndpoints({
             couponsEnabled: features.coupons,
@@ -577,6 +699,7 @@ const jobBoardPlugin =
               endpoints: [
                 ...(Array.isArray(collection.endpoints) ? collection.endpoints : []),
                 ...accountEndpoints,
+                ...formSubmissionEndpoints,
               ],
               fields: [...collection.fields, ...jobBoardTenantFields, addOnsField],
               hooks: {
@@ -588,6 +711,11 @@ const jobBoardPlugin =
                     ? [
                         seedTenantSystemPages({
                           collectionSlug: slugs.pages,
+                          tenantScoped: tenancy === 'multi',
+                        }),
+                        // And its settings document (PJ-67).
+                        seedTenantSiteSettings({
+                          collectionSlug: slugs.siteSettings,
                           tenantScoped: tenancy === 'multi',
                         }),
                         // And its privacy policy and terms as drafts (PJ-89).
@@ -613,15 +741,32 @@ const jobBoardPlugin =
                   ...(features.credits
                     ? [refuseDeleteWhileInCreditLedger({ field: 'tenant', ledgerSlug: slugs.creditLedger, noun: 'tenant' })]
                     : []),
+                  // Everything else has to be offboarded first (PJ-93, decision 19): a tenant
+                  // goes only once its job-board data is gone. Checked before the cleanups
+                  // below run, so a refused delete leaves them untouched.
+                  refuseDeleteWhileTenantHasData({ slugs, tenantsSlug }),
+                  // A delete that goes through is recorded (S-122), inside its transaction.
+                  auditTenantDelete(),
                   // A deleted site takes its pages and menus with it.
                   ...(features.pages
                     ? [
-                        removeTenantPages({ collectionSlug: slugs.pages }),
-                        removeTenantMenus({ collectionSlug: slugs.menus }),
+                        tenantCleanup([slugs.pages], removeTenantPages({ collectionSlug: slugs.pages })),
+                        tenantCleanup([slugs.menus], removeTenantMenus({ collectionSlug: slugs.menus })),
+                        tenantCleanup(
+                          [slugs.siteSettings],
+                          removeTenantSiteSettings({ collectionSlug: slugs.siteSettings }),
+                        ),
                       ]
                     : []),
                   ...(features.coupons
-                    ? [slugs.coupons === 'coupons' ? removeTenantCoupons : removeTenantCouponsFor(slugs.coupons)]
+                    ? [
+                        tenantCleanup(
+                          [slugs.coupons],
+                          slugs.coupons === 'coupons'
+                            ? removeTenantCoupons
+                            : removeTenantCouponsFor(slugs.coupons),
+                        ),
+                      ]
                     : []),
                 ],
                 afterDelete: [
@@ -736,33 +881,121 @@ const jobBoardPlugin =
       tenantScoped: tenancy === 'multi',
       usersSlug,
     })
+    // The job, order and organisation emails (PJ-51).
+    const notificationOptions: NotificationHookOptions = {
+      jobsSlug: slugs.jobs,
+      ordersSlug: slugs.orders,
+      organisationsSlug: slugs.organisations,
+      tenancy,
+      usersSlug,
+    }
     // Add-ons hear about jobs being published, expired or cancelled (PJ-115).
     const lifecycleJobs: CollectionConfig = {
       ...baseJobs,
       hooks: {
         ...baseJobs.hooks,
-        afterChange: [...(baseJobs.hooks?.afterChange ?? []), jobLifecycleHook(registry, slugs.jobs)],
+        afterChange: [
+          ...(baseJobs.hooks?.afterChange ?? []),
+          jobLifecycleHook(registry, slugs.jobs),
+          ...(options.email === false ? [] : [jobNotificationHook(notificationOptions)]),
+        ],
       },
+      // The site manager's Approve action (PJ-32): POST /api/<jobs>/:id/approve.
+      endpoints: [
+        ...(Array.isArray(baseJobs.endpoints) ? baseJobs.endpoints : []),
+        approveJobEndpoint({ slugs, tenantScoped: tenancy === 'multi' }),
+      ],
     }
     // Credits (PJ-24): a job cancelled before publishing gets its credit back, and documents the
     // ledger points at are kept.
-    const jobs = features.credits
+    const creditedJobs = features.credits
       ? withCreditLedger(lifecycleJobs, 'job', 'job', slugs.creditLedger, {
           afterChange: [refundCreditOnCancel({ slug: slugs.creditLedger })],
         })
       : lifecycleJobs
+    // The view beacon (PJ-37) lives on the jobs collection, so it is the same URL whoever hosts
+    // the site: POST /api/<jobs>/:id/view.
+    const jobs: CollectionConfig = {
+      ...creditedJobs,
+      endpoints: [
+        ...(Array.isArray(creditedJobs.endpoints) ? creditedJobs.endpoints : []),
+        jobViewEndpoint({ rateLimiter: options.jobViews?.rateLimiter, slugs }),
+        // The apply form posts here (PJ-45): POST /api/<jobs>/:id/apply.
+        ...(features.applications
+          ? [applyEndpoint({ ...options.apply, slugs, tenantScoped: tenancy === 'multi', tenantsSlug, usersSlug })]
+          : []),
+      ],
+    }
     // Invoice-sync adapters hear about new orders and status changes (PJ-115, PJ-57).
     const eventOrders: CollectionConfig = {
       ...baseOrders,
       hooks: {
         ...baseOrders.hooks,
-        afterChange: [...(baseOrders.hooks?.afterChange ?? []), orderEventHook(registry)],
+        afterChange: [
+          ...(baseOrders.hooks?.afterChange ?? []),
+          orderEventHook(registry),
+          ...(options.email === false ? [] : [orderNotificationHook(notificationOptions)]),
+          // Release the jobs an order pays for once it is invoiced or paid (PJ-32).
+          releaseJobsOnSettle(slugs),
+        ],
       },
     }
     const orders = features.credits ? withCreditLedger(eventOrders, 'order', 'order', slugs.creditLedger) : eventOrders
+    // A paid order grants its pack's credits when the site grants them on payment (PJ-120).
+    const grantingOrders: CollectionConfig = features.credits
+      ? {
+          ...orders,
+          hooks: {
+            ...orders.hooks,
+            afterChange: [
+              ...(orders.hooks?.afterChange ?? []),
+              grantPackCreditsOnPaid({ slug: slugs.creditLedger, tenantScoped: tenancy === 'multi' }),
+            ],
+          },
+        }
+      : orders
     const creditLedger = features.credits
       ? [creditLedgerCollection({ access: collectionOptions.creditLedger?.access, slugs, tenantScoped: tenancy === 'multi', usersSlug })]
       : []
+
+    // The email engine (PJ-50): templates and the log go last, so no existing compound index
+    // name shifts. Both are always tenant-scoped in multi mode.
+    const emailEnabled = options.email !== false
+    const emailOptions = options.email === false ? {} : (options.email ?? {})
+    const emailEvents = createEmailEventRegistry(emailOptions.events)
+    const emailCollections = emailEnabled
+      ? [
+          emailTemplatesCollection({
+            access: collectionOptions.emailTemplates?.access,
+            events: emailEvents,
+            slug: slugs.emailTemplates,
+            tenantScoped: tenancy === 'multi',
+          }),
+          emailLogCollection({
+            access: collectionOptions.emailLog?.access,
+            slug: slugs.emailLog,
+            templatesSlug: slugs.emailTemplates,
+            tenantScoped: tenancy === 'multi',
+          }),
+          emailSuppressionsCollection({
+            access: collectionOptions.emailSuppressions?.access,
+            slug: slugs.emailSuppressions,
+            tenantScoped: tenancy === 'multi',
+          }),
+        ]
+      : []
+    const emailEngine: EmailEngineConfig | undefined = emailEnabled
+      ? {
+          events: emailEvents,
+          logSlug: slugs.emailLog,
+          suppressionsSlug: slugs.emailSuppressions,
+          redirect: emailOptions.redirect,
+          settingsSlug,
+          templatesSlug: slugs.emailTemplates,
+          tenancy,
+          tenantsSlug,
+        }
+      : undefined
 
     const jobsWithPlacements = [...(config.collections ?? []), jobs].find(
       (collection) => collection.slug === slugs.jobs,
@@ -776,9 +1009,64 @@ const jobBoardPlugin =
           tasks: [...(config.jobs?.tasks ?? []), expireJobPlacementsTask({ jobsSlug: slugs.jobs })],
         }
       : config.jobs
+    // Delete form submissions past each tenant's retention (PJ-102). The task is registered
+    // only when the host actually has the form-builder collections.
+    const jobsWithForms =
+      formsOptions && hostSlugs.has(formsSlug) && hostSlugs.has(formSubmissionsSlug)
+        ? {
+            ...jobsConfig,
+            tasks: [
+              ...(jobsConfig?.tasks ?? []).filter(
+                (task) => task.slug !== (PURGE_FORM_SUBMISSIONS_TASK as TaskSlug),
+              ),
+              purgeFormSubmissionsTask({
+                settingsSlug,
+                submissionsSlug: formSubmissionsSlug,
+                tenantScoped: tenancy === 'multi',
+                tenantsSlug,
+              }),
+            ],
+          }
+        : jobsConfig
+
+    // Retention (PJ-88): a daily task deletes applications and CV files once the job has been
+    // closed for the tenant's retention period.
+    const tasksWithRetention: Config['jobs'] = features.applications
+      ? {
+          ...jobsWithForms,
+          tasks: [
+            ...(jobsWithForms?.tasks ?? []),
+            deleteExpiredApplicationsTask({
+              applicationsSlug: APPLICATIONS_SLUG,
+              filesSlug: APPLICATION_FILES_SLUG,
+              jobsSlug: slugs.jobs,
+              settingsSlug,
+              tenancy,
+              tenantsSlug,
+            }),
+          ],
+        }
+      : jobsWithForms
+
+    // Mask and delete email log rows nightly, each tenant by its own periods (PJ-50).
+    const tasksWithEmailLog: Config['jobs'] = emailEnabled
+      ? {
+          ...tasksWithRetention,
+          tasks: [
+            ...(tasksWithRetention?.tasks ?? []),
+            emailLogRetentionTask({ logSlug: slugs.emailLog, settingsSlug, tenancy, tenantsSlug }),
+          ],
+        }
+      : tasksWithRetention
 
     const jobBoardConfig: Config = {
       ...config,
+      // The tenant's public settings for its own site (PJ-37). It lives on the API root, not on
+      // the tenants collection: a site has no user, and the collection is readable by staff only.
+      endpoints: [
+        ...(Array.isArray(config.endpoints) ? config.endpoints : []),
+        tenantSettingsEndpoint({ jobsSlug: slugs.jobs, tenantsSlug }),
+      ],
       // Plans before add-ons: Payload numbers compound index names in collection order, and
       // plans' existing `tenant_key_idx` must keep its name.
       // Applications and their files go after jobs: they relate to it, and the compound
@@ -786,46 +1074,68 @@ const jobBoardPlugin =
       collections: withContentVersionHooks(
         [
           ...(config.collections ?? []).map((collection) => {
-            if (collection.slug !== slugs.organisations) return collection
-            const guarded = features.applications
-              ? withApplicationDeleteGuard(collection, 'organisation', 'organisation')
-              : collection
-            // The History tab's data (PJ-24): orders, credit movements and job events.
-            return features.credits
-              ? withCreditLedger(guarded, 'organisation', 'organisation', slugs.creditLedger, {
-                  endpoints: [organisationHistoryEndpoint({ slugs, tenantScoped: tenancy === 'multi' })],
-                })
-              : guarded
-          }),
-          ...taxonomies,
-          plans,
-          addOns,
-          features.applications ? withApplicationDeleteGuard(jobs, 'job', 'job') : jobs,
-          ...coupons,
-          ...(features.applications
-            ? [
-                applicationFilesCollection({
+          if (collection.slug !== slugs.organisations) return collection
+          const guarded = features.applications
+            ? withApplicationDeleteGuard(collection, 'organisation', 'organisation')
+            : collection
+          // The History tab's data (PJ-24): orders, credit movements and job events.
+          const withHistory = features.credits
+            ? withCreditLedger(guarded, 'organisation', 'organisation', slugs.creditLedger, {
+                endpoints: [organisationHistoryEndpoint({ slugs, tenantScoped: tenancy === 'multi' })],
+              })
+            : guarded
+          // Page requested / approved emails (PJ-51).
+          return options.email === false
+            ? withHistory
+            : {
+                ...withHistory,
+                hooks: {
+                  ...withHistory.hooks,
+                  afterChange: [...(withHistory.hooks?.afterChange ?? []), organisationNotificationHook(notificationOptions)],
+                },
+              }
+        }),
+        ...taxonomies,
+        plans,
+        addOns,
+        features.applications ? withApplicationDeleteGuard(jobs, 'job', 'job') : jobs,
+        ...coupons,
+        ...(features.applications
+          ? [
+              {
+                ...applicationFilesCollection({
                   applicantsSlug: usersSlug,
                   organisationsSlug: slugs.organisations,
                   tenantScoped: tenancy === 'multi',
                 }),
+                // The signed link in the employer's email (PJ-45).
+                endpoints: [applicationFileDownloadEndpoint()],
+              },
+              withApplicationEndpoints(
+                withApplicationDataAction(
                 applicationsCollection({
                   applicantsSlug: usersSlug,
                   jobsSlug: slugs.jobs,
                   organisationsSlug: slugs.organisations,
                   tenantScoped: tenancy === 'multi',
                 }),
-              ]
-            : []),
-          // Orders go last (PJ-23), so no existing compound index name shifts.
-          orders,
-          // The credit ledger after orders (PJ-24), for the same reason.
-          ...creditLedger,
+                { applicationsSlug: APPLICATIONS_SLUG, filesSlug: APPLICATION_FILES_SLUG },
+              ),
+                // Employer list / CSV and the site-manager export (PJ-46).
+                { fileLinkTtlSeconds: options.apply?.fileLinkTtlSeconds, slugs, tenantScoped: tenancy === 'multi' },
+              ),
+            ]
+          : []),
+        // Orders go last (PJ-23), so no existing compound index name shifts.
+        grantingOrders,
+        // The credit ledger after orders (PJ-24), for the same reason.
+        ...creditLedger,
+        ...emailCollections,
         ],
         cacheInvalidation,
         cachedContentSlugs,
       ),
-      jobs: jobsConfig,
+      jobs: tasksWithEmailLog,
       custom: {
         ...config.custom,
         payloadJobs: {
@@ -833,6 +1143,7 @@ const jobBoardPlugin =
           features,
           registry,
           paymentProviders: paymentProviders.map((provider) => provider.key),
+          ...(emailEngine ? { email: emailEngine } : {}),
           // The dashboard and other admin code read the slugs back from here (PJ-80). Every
           // resolved slug travels, so renamed collections (orders, PJ-23) are found.
           slugs: { ...slugs, tenants: tenantsSlug },

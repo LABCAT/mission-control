@@ -1,15 +1,20 @@
 import { experimental_AstroContainer as AstroContainer } from 'astro/container'
 import { beforeAll, describe, expect, it } from 'vitest'
 
+import ApplyForm from './ApplyForm.astro'
+import ApplyPage from './ApplyPage.astro'
 import BaseLayout from './BaseLayout.astro'
 import ConsentLine from './ConsentLine.astro'
 import FilterBar from './FilterBar.astro'
 import JobCard from './JobCard.astro'
+import JobDetailPage from './JobDetailPage.astro'
 import JobsPage from './JobsPage.astro'
 import OrgCard from './OrgCard.astro'
 import Pagination from './Pagination.astro'
 import SiteFooter from './SiteFooter.astro'
 import Turnstile from './Turnstile.astro'
+import { jobDetailView, toJobDetail, type DetailJob } from '../jobs/detail'
+import { tenantJobPageSettings } from '../tenant/job-page-settings'
 import { jobFilterDefinitions, jobListingView, type ListingFacets } from '../jobs/listing'
 import type { FilterDefinition } from '../tenant/filters'
 import type { SiteTenant } from '../tenant/types'
@@ -86,6 +91,18 @@ describe('BaseLayout', () => {
     }
   })
 
+  it('swaps "Sign in" from the hint cookie without changing the cached markup @S-082', async () => {
+    const html = await container.renderToString(BaseLayout, {
+      props: { path: '/', tenant, title: 'Any' },
+      slots: { default: '' },
+    })
+
+    // The same HTML for everyone: the script reads the hint cookie, the markup holds no user.
+    expect(html).toContain('signed_in=1')
+    expect(html).toContain('/api/me')
+    expect(html.indexOf('signed_in=1')).toBeGreaterThan(html.indexOf('</footer>'))
+  })
+
   it('writes a canonical link, the language, and the title', async () => {
     const html = await container.renderToString(BaseLayout, {
       props: {
@@ -137,6 +154,22 @@ describe('BaseLayout', () => {
 
     expect(html).toContain('application/ld+json')
     expect(html).not.toContain('<script>alert(1)</script>')
+  })
+})
+
+describe('BaseLayout logo @S-362', () => {
+  it('draws the header logo at a capped size with its real shape, so it is neither stretched nor blurred', async () => {
+    const html = await container.renderToString(BaseLayout, {
+      props: {
+        tenant: {
+          ...tenant,
+          branding: { ...tenant.branding, logo: { alt: 'Vanuatu Wok', height: 86, url: '/logo.png', width: 400 } },
+        },
+        title: 'Home',
+      },
+    })
+
+    expect(html).toMatch(/<img[^>]*alt="Vanuatu Wok"[^>]*height="43"[^>]*src="\/logo.png"[^>]*width="200"/)
   })
 })
 
@@ -340,6 +373,24 @@ describe('JobsPage', () => {
       total: overrides.total ?? 2,
     })
 
+  it('titles each card with an h2 under the page h1, so the heading order has no gap @S-364', async () => {
+    const html = await container.renderToString(JobsPage, {
+      props: { path: '/jobs', tenant, title: 'Jobs in Vanuatu', view: listingView() },
+    })
+
+    expect(html).toMatch(/<h2[^>]*class="rs-card__title"/)
+    expect(html).not.toMatch(/<h3[^>]*class="rs-card__title"/)
+  })
+
+  it('lets the site add to the document head @S-361', async () => {
+    const html = await container.renderToString(JobsPage, {
+      props: { path: '/jobs', tenant, title: 'Jobs in Vanuatu', view: listingView() },
+      slots: { head: '<link rel="icon" href="/brand/icon-32.png">' },
+    })
+
+    expect(html).toContain('<link rel="icon" href="/brand/icon-32.png">')
+  })
+
   it('renders the heading, the summary, the cards and a GET filter form', async () => {
     const html = await container.renderToString(JobsPage, {
       props: { path: '/jobs', tenant, title: 'Jobs in Vanuatu', view: listingView() },
@@ -474,6 +525,212 @@ describe('Turnstile', () => {
     // A noscript element, so a visitor with JavaScript never sees the warning.
     expect(html).toContain('<noscript>')
     expect(html).toMatch(/<noscript>[\s\S]*needs JavaScript[\s\S]*<\/noscript>/)
+  })
+})
+
+describe('JobDetailPage @S-280 @S-282 @S-285', () => {
+  const doc: DetailJob = {
+    description: { root: { children: [] } },
+    expiresAt: '2026-12-01T00:00:00.000Z',
+    howToApply: 'Email us.',
+    id: 7,
+    organisation: { approved: true, id: 3, name: 'Santo Bakery', pageEnabled: false, slug: 'santo-bakery' },
+    slug: 'head-chef',
+    status: 'published',
+    title: 'Head Chef',
+  }
+
+  const render = (status: 'expired' | 'live', source: Parameters<typeof tenantJobPageSettings>[0] = {}) => {
+    const detail = toJobDetail(doc, {})!
+    const view = jobDetailView({
+      detail,
+      settings: tenantJobPageSettings(source),
+      status,
+      tenant,
+    })
+
+    return container.renderToString(JobDetailPage, {
+      props: {
+        applyHref: '/jobs/head-chef/apply',
+        image: 'https://vanuatuwok.vu/og/jobs/head-chef.png',
+        siteUrl: 'https://vanuatuwok.vu',
+        view,
+        viewEndpoint: '/api/jobs/7/view',
+      },
+    })
+  }
+
+  it('lets the site add to the document head, so the job page keeps the brand icons @S-361', async () => {
+    const detail = toJobDetail(doc, {})!
+    const view = jobDetailView({
+      detail,
+      settings: tenantJobPageSettings({}),
+      status: 'live',
+      tenant,
+    })
+    const html = await container.renderToString(JobDetailPage, {
+      props: { view },
+      slots: { head: '<link rel="icon" href="/brand/icon-32.png">' },
+    })
+
+    expect(html).toContain('<link rel="icon" href="/brand/icon-32.png">')
+  })
+
+  it('is indexable, carries JobPosting and the share tags, and has an apply button when live', async () => {
+    const html = await render('live')
+
+    expect(html).not.toContain('noindex')
+    expect(html).toContain('"@type":"JobPosting"')
+    expect(html).toContain('<meta property="og:image" content="https://vanuatuwok.vu/og/jobs/head-chef.png">')
+    expect(html).toContain('<meta name="twitter:card" content="summary_large_image">')
+    expect(html).toContain('href="/jobs/head-chef/apply"')
+  })
+
+  it('counts a live view even when the tenant does not show the number, and shows no number then', async () => {
+    const hidden = await render('live', { publicJobViews: false })
+    expect(hidden).toMatch(/<p[^>]*data-job-views[^>]*data-view-endpoint="\/api\/jobs\/7\/view"[^>]*hidden/)
+    expect(hidden).not.toContain('data-job-views-count')
+
+    const shown = await render('live', { publicJobViews: true })
+    expect(shown).toContain('data-job-views-count')
+  })
+
+  it('takes the SEO tab’s title and description over the generated ones @S-127', async () => {
+    const detail = toJobDetail(
+      { ...doc, seo: { description: 'Kitchen lead for a bakery.', title: 'Head Chef, Santo Bakery' } },
+      {},
+    )!
+    const html = await container.renderToString(JobDetailPage, {
+      props: {
+        siteUrl: 'https://vanuatuwok.vu',
+        view: jobDetailView({ detail, settings: tenantJobPageSettings({}), status: 'live', tenant }),
+      },
+    })
+
+    expect(html).toContain('<title>Head Chef, Santo Bakery</title>')
+    expect(html).toContain('<meta name="description" content="Kitchen lead for a bakery.">')
+  })
+
+  it('drops a live job out of the index when its SEO tab says so, posting included @S-127', async () => {
+    const detail = toJobDetail({ ...doc, seo: { noIndex: true } }, {})!
+    const html = await container.renderToString(JobDetailPage, {
+      props: {
+        siteUrl: 'https://vanuatuwok.vu',
+        view: jobDetailView({ detail, settings: tenantJobPageSettings({}), status: 'live', tenant }),
+      },
+    })
+
+    expect(html).toContain('name="robots" content="noindex, follow"')
+    expect(html).not.toContain('JobPosting')
+  })
+
+  it('adds the job’s trail to the page markup, so the head describes where the job sits', async () => {
+    const html = await render('live')
+
+    expect(html).toContain('"@type":"BreadcrumbList"')
+    expect(html).toContain('"@type":"JobPosting"')
+  })
+
+  it('shows the closed notice, noindex, no JobPosting, no apply button and no beacon when expired', async () => {
+    const html = await render('expired')
+
+    expect(html).toContain('No longer accepting applications')
+    expect(html).toContain('noindex')
+    expect(html).not.toContain('JobPosting')
+    expect(html).not.toContain('/jobs/head-chef/apply')
+    expect(html).not.toMatch(/<p[^>]*data-job-views/)
+  })
+})
+
+describe('apply section and page @S-049 @S-050', () => {
+  const doc: DetailJob = {
+    description: { root: { children: [] } },
+    expiresAt: '2099-12-01T00:00:00.000Z',
+    howToApply: 'Email hr@example.com.',
+    id: 7,
+    organisation: { approved: true, id: 3, name: 'Santo Bakery', pageEnabled: false, slug: 'santo-bakery' },
+    slug: 'head-chef',
+    status: 'published',
+    title: 'Head Chef',
+  }
+
+  const renderJob = (source: Parameters<typeof tenantJobPageSettings>[0], applyOnline = true) =>
+    container.renderToString(JobDetailPage, {
+      props: {
+        applyHref: '/jobs/head-chef/apply',
+        siteUrl: 'https://vanuatuwok.vu',
+        view: jobDetailView({
+          applyOnline,
+          detail: toJobDetail(doc, {})!,
+          settings: tenantJobPageSettings(source),
+          status: 'live',
+          tenant,
+        }),
+      },
+    })
+
+  it('links to the apply page and ships no form on the job page', async () => {
+    const html = await renderJob({})
+
+    expect(html).toContain('data-apply="form"')
+    expect(html).toContain('href="/jobs/head-chef/apply"')
+    expect(html).not.toContain('multipart/form-data')
+    expect(html).not.toContain('data-apply-placeholder')
+  })
+
+  it('asks a guest to sign in, coming back to the apply page, when the site requires an account @S-050', async () => {
+    const html = await renderJob({ accountRequiredToApply: true })
+
+    expect(html).toContain('data-apply="sign-in"')
+    expect(html).toContain('href="/account/sign-in?return=%2Fjobs%2Fhead-chef%2Fapply"')
+    expect(html).toContain('Sign in to apply')
+  })
+
+  it('shows the how-to-apply text and no apply button when online applying is off @S-032', async () => {
+    const html = await renderJob({}, false)
+
+    expect(html).toContain('Email hr@example.com.')
+    expect(html).not.toContain('data-apply=')
+    expect(html).not.toContain('href="/jobs/head-chef/apply"')
+  })
+
+  it('renders a multipart form that works without JavaScript and keeps what was typed @S-049', async () => {
+    const html = await container.renderToString(ApplyForm, {
+      props: {
+        action: '/jobs/head-chef/apply',
+        errors: [{ field: 'cv', message: 'Attach your CV.' }],
+        message: 'Attach your CV.',
+        turnstileSiteKey: '1x00000000000000000000AA',
+        values: { email: 'ada@example.com', message: 'Hello', name: 'Ada' },
+      },
+    })
+
+    expect(html).toMatch(/<form[^>]*method="post"[^>]*enctype="multipart\/form-data"/)
+    expect(html).toContain('name="cv"')
+    expect(html).toContain('accept=".pdf,.doc,.docx"')
+    expect(html).toContain('name="coverLetter"')
+    expect(html).toContain('name="consent"')
+    expect(html).toContain('href="/privacy"')
+    expect(html).toContain('value="ada@example.com"')
+    expect(html).toContain('Attach your CV.')
+    expect(html).toContain('name="rp-website"')
+    expect(html).toContain('cf-turnstile-response')
+    // Turnstile cannot run without JavaScript, so the form says so instead of failing silently.
+    expect(html).toMatch(/<noscript>[\s\S]*JavaScript is needed to send your application\.[\s\S]*<\/noscript>/)
+    // The recipient is not known to the site, so it cannot be on the page.
+    expect(html).not.toMatch(/recipient/i)
+  })
+
+  it('shows the confirmation, or the closed notice, on the apply page and is never indexed @S-049', async () => {
+    const props = { action: '/jobs/head-chef/apply', jobPath: '/jobs/head-chef', jobTitle: 'Head Chef', tenant }
+    const sent = await container.renderToString(ApplyPage, { props: { ...props, state: 'sent' } })
+    expect(sent).toContain('Your application was sent')
+    expect(sent).not.toContain('multipart/form-data')
+    expect(sent).toContain('noindex')
+
+    const closed = await container.renderToString(ApplyPage, { props: { ...props, message: 'This job is closed.', state: 'closed' } })
+    expect(closed).toContain('This job is closed.')
+    expect(closed).not.toContain('multipart/form-data')
   })
 })
 

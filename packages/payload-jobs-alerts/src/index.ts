@@ -1,12 +1,16 @@
-import type { CollectionBeforeDeleteHook, CollectionConfig, Config, Plugin } from 'payload'
+import type { CollectionConfig, Config, Plugin } from 'payload'
 
 import {
   addOnWriteGuard,
   gateCollectionAccess,
   getPayloadJobsRegistry,
+  tenantCleanup,
   type CollectionAccess,
 } from '@mission-control/payload-jobs'
 
+import { alertEndpoints, type AlertEndpointsOptions } from './endpoints'
+import { alertSettingsFields } from './settings'
+import { ALERTS_ADD_ON_KEY, PURGE_UNCONFIRMED_ALERTS_TASK, purgeUnconfirmedAlertsTask } from './service'
 import {
   ALERT_SUBSCRIPTIONS_SLUG,
   alertSubscriptionCollection,
@@ -15,11 +19,15 @@ import {
 } from './subscriptions'
 
 export * from './subscriptions'
+export * from './email'
+export * from './endpoints'
+export * from './filters'
+export * from './kv-rate-limit'
+export * from './service'
+export * from './settings'
+export * from './tokens'
 
-/** The key tenants list in their `addOns` setting. */
-export const ALERTS_ADD_ON_KEY = 'alerts'
-
-export type PayloadJobsAlertsOptions = {
+export type PayloadJobsAlertsOptions = Omit<AlertEndpointsOptions, 'alertsSlug' | 'slugs' | 'tenantsSlug'> & {
   /** Overrides the collection's access, operation by operation (before the add-on gate). */
   access?: CollectionAccess
   /** Turn the add-on off without removing it from the config. Defaults to true. */
@@ -80,11 +88,24 @@ export const payloadJobsAlerts =
     }
 
     // Deleting a tenant must take its subscribers with it, not detach them. This runs whether
-    // or not the tenant has the add-on on.
-    const removeSubscribers: CollectionBeforeDeleteHook =
+    // or not the tenant has the add-on on. The cleanup marker tells the tenant data guard
+    // (PJ-93) that these rows never outlive the tenant, so they never block its deletion; the
+    // marker matters because this plugin appends after the guard.
+    const removeSubscribers = tenantCleanup(
+      [slug],
       slug === ALERT_SUBSCRIPTIONS_SLUG
         ? removeTenantAlertSubscriptions
-        : removeTenantAlertSubscriptionsFor(slug)
+        : removeTenantAlertSubscriptionsFor(slug),
+    )
+
+    // The public endpoints live on the tenants collection, like the account and form ones, and
+    // the per-tenant settings are fields on it (or on the settings global of a single site).
+    const endpoints = alertEndpoints({
+      ...options,
+      alertsSlug: slug,
+      slugs,
+      tenantsSlug,
+    })
 
     return {
       ...incoming,
@@ -93,6 +114,8 @@ export const payloadJobsAlerts =
           tenantScoped && existing.slug === tenantsSlug
             ? {
                 ...existing,
+                endpoints: [...(Array.isArray(existing.endpoints) ? existing.endpoints : []), ...endpoints],
+                fields: [...existing.fields, ...alertSettingsFields()],
                 hooks: {
                   ...existing.hooks,
                   beforeDelete: [...(existing.hooks?.beforeDelete ?? []), removeSubscribers],
@@ -102,5 +125,22 @@ export const payloadJobsAlerts =
         ),
         collection,
       ],
+      // Alerts nobody confirmed within the link's lifetime are deleted daily.
+      jobs: {
+        ...incoming.jobs,
+        tasks: [
+          ...(incoming.jobs?.tasks ?? []).filter((task) => task.slug !== PURGE_UNCONFIRMED_ALERTS_TASK),
+          purgeUnconfirmedAlertsTask({ alertsSlug: slug }),
+        ],
+      },
+      ...(tenantScoped
+        ? {}
+        : {
+            globals: (incoming.globals ?? []).map((global) =>
+              global.slug === registry.context.settingsSlug
+                ? { ...global, fields: [...global.fields, ...alertSettingsFields()] }
+                : global,
+            ),
+          }),
     }
   }

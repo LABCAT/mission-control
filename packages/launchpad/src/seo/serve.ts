@@ -55,11 +55,6 @@ const DEFAULT_SLUGS: Required<SitemapSlugs> = {
   pages: 'pages',
 }
 
-/** Payload's public-organisation rule (PJ-18): approved, with its page switched on. */
-const PUBLIC_ORGANISATION_FILTER = {
-  and: [{ approved: { equals: true } }, { pageEnabled: { equals: true } }],
-}
-
 export type LoadSitemapOptions = {
   cms: SitemapCms
   filterPaths?: FilterPaths
@@ -77,14 +72,15 @@ export type Sitemap = {
 type Ref = { id: number; slug: string }
 type LocationRef = Ref & { parent?: null | number | { id: number } }
 type TypeRef = Ref & { isVolunteer?: null | boolean }
-type JobRef = {
+type NoIndexSeo = { seo?: null | { noIndex?: null | boolean } }
+type JobRef = NoIndexSeo & {
   categories?: (null | number | { id: number })[] | null
   jobType?: null | number | { id: number }
   location?: (null | number | { id: number })[] | null
   slug?: null | string
   updatedAt?: null | string
 }
-type OrganisationRef = { slug?: null | string; updatedAt?: null | string }
+type OrganisationRef = NoIndexSeo & { slug?: null | string; updatedAt?: null | string }
 type PageDoc = SitemapPage & {
   seo?: null | { noIndex?: null | boolean }
   /** Payload adds this to a drafts-enabled collection; `SitemapPage` keeps the shape minimal. */
@@ -98,6 +94,9 @@ type PageDoc = SitemapPage & {
  */
 const isIndexablePage = (page: PageDoc): boolean =>
   page['_status'] !== 'draft' && page.seo?.noIndex !== true
+
+/** A job or organisation whose SEO tab says `noIndex` stays off the sitemap (S-349). */
+const isIndexable = (doc: NoIndexSeo): boolean => doc.seo?.noIndex !== true
 
 /**
  * Every URL the site may publish, in sitemap order.
@@ -117,9 +116,9 @@ export const loadSitemap = async ({
     cms.findAll(slugs.jobTypes, { locale, sort: 'name' }) as Promise<TypeRef[]>,
     cms.findAll(slugs.locations, { locale, sort: 'name' }) as Promise<LocationRef[]>,
     cms.findAll(slugs.jobs, { where: liveJobsWhere(now) }) as Promise<JobRef[]>,
-    cms.findAll(slugs.organisations, { where: PUBLIC_ORGANISATION_FILTER }) as Promise<
-      OrganisationRef[]
-    >,
+    // No `where`: a site key only reads the organisations the CMS calls public (PJ-38), so the
+    // sitemap cannot list a page the profile route would 404.
+    cms.findAll(slugs.organisations, {}) as Promise<OrganisationRef[]>,
     cms.findAll(slugs.pages, { draft: false }) as Promise<PageDoc[]>,
   ])
 
@@ -137,8 +136,8 @@ export const loadSitemap = async ({
     entries: sitemapEntries({
       facets,
       filterPaths,
-      jobs,
-      organisations,
+      jobs: jobs.filter(isIndexable),
+      organisations: organisations.filter(isIndexable),
       pages: pages.filter(isIndexablePage),
     }),
     facets,

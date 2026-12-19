@@ -14,7 +14,9 @@
     "seed:locations": "cross-env NODE_OPTIONS=--no-deprecation payload run src/seed/locations.ts",
     "seed:legal-pages": "cross-env NODE_OPTIONS=--no-deprecation payload run src/seed/legal-pages.ts",
     "seed:pages": "cross-env NODE_OPTIONS=--no-deprecation payload run src/seed/system-pages.ts",
+    "seed:contact": "cross-env NODE_OPTIONS=--no-deprecation payload run src/seed/contact-page.ts",
     "start": "cross-env NODE_OPTIONS=--no-deprecation srvx --prod --dir=. --static=dist/client --entry=dist/server/server.js",
+    "offboard": "cross-env NODE_OPTIONS=--no-deprecation payload run src/tenant-offboard.ts",
     "wp-import": "cross-env NODE_OPTIONS=--no-deprecation payload run src/wp-import.ts",
     "wp-import-media": "cross-env NODE_OPTIONS=--no-deprecation payload run src/wp-import-media.ts",
     "typecheck": "tsc --noEmit"
@@ -29,6 +31,7 @@
     "@mission-control/rocketship-payload": "workspace:*",
     "@payloadcms/db-postgres": "4.0.0-beta.7",
     "@payloadcms/graphql": "4.0.0-beta.7",
+    "@payloadcms/plugin-form-builder": "4.0.0-beta.7",
     "@payloadcms/plugin-multi-tenant": "4.0.0-beta.7",
     "@payloadcms/richtext-lexical": "4.0.0-beta.7",
     "@payloadcms/storage-r2": "4.0.0-beta.7",

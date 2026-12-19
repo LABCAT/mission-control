@@ -6,11 +6,17 @@
   "description": "Astro theme for Mission Control job boards, built on @labcat2020/rocketship",
   "exports": {
     ".": "./src/index.ts",
+    "./alerts": "./src/alerts/index.ts",
     "./components/*": "./src/components/*.astro",
     "./cms": "./src/cms/index.ts",
     "./jobs": "./src/jobs/listing.ts",
+    "./organisations": "./src/organisations/index.ts",
+    "./jobs/*": "./src/jobs/*.ts",
     "./pages": "./src/pages/index.ts",
+    "./redirects": "./src/redirects/index.ts",
+    "./redirects/*": "./src/redirects/*.ts",
     "./seo": "./src/seo/index.ts",
+    "./sign-in": "./src/sign-in/index.ts",
     "./seo/*": "./src/seo/*.ts",
     "./tenant/*": "./src/tenant/*.ts",
     "./view-as": "./src/view-as/index.ts"

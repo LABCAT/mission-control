@@ -51,6 +51,7 @@ describe('locations collection @S-120', () => {
       'organisations',
       PAGES_SLUG,
       MENUS_SLUG,
+      'site-settings',
       ...TAXONOMY_SLUGS,
       'plans',
       'add-ons',
@@ -60,6 +61,9 @@ describe('locations collection @S-120', () => {
       'applications',
       'orders',
       'credit-ledger',
+      'email-templates',
+      'email-log',
+      'email-suppressions',
     ])
     expect(Locations.slug).toBe('locations')
     expect(Locations.versions).toBe(false)

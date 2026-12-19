@@ -52,6 +52,7 @@ describe('payloadJobs tenancy modes', () => {
     expect(result.custom?.payloadJobs).toEqual({
       enabled: true,
       features: { applications: true, credits: true, coupons: true, pages: true },
+      email: expect.any(Object),
       paymentProviders: ['invoice'],
       registry: expect.any(Object),
       slugs: { ...DEFAULT_PAYLOAD_JOBS_SLUGS, tenants: 'tenants' },
@@ -93,14 +94,18 @@ describe('payloadJobs tenancy modes', () => {
       'post /:slug/account/verify-email',
       'post /:slug/account/view-as/redeem',
       'post /:slug/account/view-as/exit',
+      // Email sign-in: magic link + code (PJ-109).
+      'post /:slug/account/sign-in/request',
+      'post /:slug/account/sign-in/verify',
       // Checkout for the /account dashboard (PJ-31).
       'post /:slug/account/checkout/quote',
       'post /:slug/account/checkout',
       'post /:slug/account/orders/:id/approve',
       'post /:slug/account/orders/:id/decline',
     ])
-    // Payload routes /api/tenants/* to the collection's endpoints, so nothing goes at the root.
-    expect(result.endpoints).toBeUndefined()
+    // Payload routes /api/tenants/* to the collection's endpoints, so nothing tenant-specific goes
+    // at the root: the only root endpoint is the site's own settings read (PJ-37).
+    expect(result.endpoints?.map((endpoint) => endpoint.path)).toEqual(['/tenant-settings'])
   })
 
   it('leaves the account auth endpoints out when asked', async () => {
@@ -129,6 +134,7 @@ describe('payloadJobs tenancy modes', () => {
     expect(result.custom?.payloadJobs).toEqual({
       enabled: true,
       features: { applications: true, credits: true, coupons: true, pages: true },
+      email: expect.any(Object),
       paymentProviders: ['invoice'],
       registry: expect.any(Object),
       slugs: { ...DEFAULT_PAYLOAD_JOBS_SLUGS, tenants: 'tenants' },

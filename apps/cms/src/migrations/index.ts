@@ -27,6 +27,21 @@ import * as migration_20261121_061136_tenant_add_ons from './20261121_061136_ten
 import * as migration_20261121_153213_credit_ledger from './20261121_153213_credit_ledger';
 import * as migration_20261121_163345_xero_invoices from './20261121_163345_xero_invoices';
 import * as migration_20261123_001810_view_as_audit_log from './20261123_001810_view_as_audit_log';
+import * as migration_20261123_080818_pages_site_settings from './20261123_080818_pages_site_settings';
+import * as migration_20261124_044341_form_map_blocks from './20261124_044341_form_map_blocks';
+import * as migration_20261124_051310_job_detail_views from './20261124_051310_job_detail_views';
+import * as migration_20261124_081812_org_directory from './20261124_081812_org_directory';
+import * as migration_20261124_084533_pack_credit_timing from './20261124_084533_pack_credit_timing';
+import * as migration_20261124_091222_application_retention from './20261124_091222_application_retention';
+import * as migration_20261124_093958_publish_moderation from './20261124_093958_publish_moderation';
+import * as migration_20261124_235856_email_core from './20261124_235856_email_core';
+import * as migration_20261125_190333_geo_structured_data from './20261125_190333_geo_structured_data';
+import * as migration_20261125_192747_apply_form from './20261125_192747_apply_form';
+import * as migration_20261125_195741_import_sync from './20261125_195741_import_sync';
+import * as migration_20261126_052940_job_order_emails from './20261126_052940_job_order_emails';
+import * as migration_20261126_054332_email_sign_in from './20261126_054332_email_sign_in';
+import * as migration_20261126_062949_job_alerts from './20261126_062949_job_alerts';
+import * as migration_20261126_072245_email_deliverability from './20261126_072245_email_deliverability';
 
 export const migrations = [
   {
@@ -172,6 +187,81 @@ export const migrations = [
   {
     up: migration_20261123_001810_view_as_audit_log.up,
     down: migration_20261123_001810_view_as_audit_log.down,
-    name: '20261123_001810_view_as_audit_log'
+    name: '20261123_001810_view_as_audit_log',
+  },
+  {
+    up: migration_20261123_080818_pages_site_settings.up,
+    down: migration_20261123_080818_pages_site_settings.down,
+    name: '20261123_080818_pages_site_settings',
+  },
+  {
+    up: migration_20261124_044341_form_map_blocks.up,
+    down: migration_20261124_044341_form_map_blocks.down,
+    name: '20261124_044341_form_map_blocks',
+  },
+  {
+    up: migration_20261124_051310_job_detail_views.up,
+    down: migration_20261124_051310_job_detail_views.down,
+    name: '20261124_051310_job_detail_views',
+  },
+  {
+    up: migration_20261124_081812_org_directory.up,
+    down: migration_20261124_081812_org_directory.down,
+    name: '20261124_081812_org_directory',
+  },
+  {
+    up: migration_20261124_084533_pack_credit_timing.up,
+    down: migration_20261124_084533_pack_credit_timing.down,
+    name: '20261124_084533_pack_credit_timing',
+  },
+  {
+    up: migration_20261124_091222_application_retention.up,
+    down: migration_20261124_091222_application_retention.down,
+    name: '20261124_091222_application_retention',
+  },
+  {
+    up: migration_20261124_093958_publish_moderation.up,
+    down: migration_20261124_093958_publish_moderation.down,
+    name: '20261124_093958_publish_moderation',
+  },
+  {
+    up: migration_20261124_235856_email_core.up,
+    down: migration_20261124_235856_email_core.down,
+    name: '20261124_235856_email_core',
+  },
+  {
+    up: migration_20261125_190333_geo_structured_data.up,
+    down: migration_20261125_190333_geo_structured_data.down,
+    name: '20261125_190333_geo_structured_data',
+  },
+  {
+    up: migration_20261125_192747_apply_form.up,
+    down: migration_20261125_192747_apply_form.down,
+    name: '20261125_192747_apply_form',
+  },
+  {
+    up: migration_20261125_195741_import_sync.up,
+    down: migration_20261125_195741_import_sync.down,
+    name: '20261125_195741_import_sync',
+  },
+  {
+    up: migration_20261126_052940_job_order_emails.up,
+    down: migration_20261126_052940_job_order_emails.down,
+    name: '20261126_052940_job_order_emails',
+  },
+  {
+    up: migration_20261126_054332_email_sign_in.up,
+    down: migration_20261126_054332_email_sign_in.down,
+    name: '20261126_054332_email_sign_in',
+  },
+  {
+    up: migration_20261126_062949_job_alerts.up,
+    down: migration_20261126_062949_job_alerts.down,
+    name: '20261126_062949_job_alerts',
+  },
+  {
+    up: migration_20261126_072245_email_deliverability.up,
+    down: migration_20261126_072245_email_deliverability.down,
+    name: '20261126_072245_email_deliverability'
   },
 ];
