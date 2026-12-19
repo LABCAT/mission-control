@@ -127,6 +127,9 @@ try {
 } catch (error) {
   fail(error?.message ?? String(error))
 } finally {
-  if (server) await server.stop().catch(() => {})
+  // Leave promptly even if a preview child is slow to wind down; both children are stopped
+  // first so no workerd or fixture process outlives a failed run.
+  await Promise.race([server?.stop().catch(() => {}), new Promise((done) => setTimeout(done, 5_000))])
   await stopChild(cms)
+  process.exit(process.exitCode ?? 0)
 }
