@@ -46,10 +46,16 @@ export const healthReport = async (checks: HealthChecks, now: Date = new Date())
 export const healthResponse = async (checks: HealthChecks): Promise<Response> => {
   const report = await healthReport(checks)
 
+  const failedCheck = report.checks.find((check) => !check.ok)
+  const detail = failedCheck
+    ? `check "${failedCheck.name}" ${failedCheck.ok ? 'passed' : 'failed'}`
+    : undefined
+
   return new Response(JSON.stringify(report), {
     headers: {
       'cache-control': 'no-store',
       'content-type': 'application/json; charset=utf-8',
+      ...(detail ? { 'x-health-detail': detail } : {}),
     },
     status: report.status === 'ok' ? 200 : 503,
   })
