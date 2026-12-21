@@ -1,6 +1,7 @@
 import type { CollectionConfig, GlobalConfig, PayloadRequest } from 'payload'
 import { describe, expect, it, vi } from 'vitest'
 
+import { JOB_VIEWS_CONTEXT } from './collections/jobs'
 import {
   ALL_CONTENT_SCOPE,
   contentVersionKey,
@@ -43,12 +44,12 @@ const read = (store: ContentVersionStore, scope: string) =>
 const write = async (
   hooks: ReturnType<typeof contentVersionHooks>['afterChange'],
   req: PayloadRequest,
-  write: { doc: Doc; operation?: 'create' | 'delete' | 'update'; previousDoc?: Doc },
+  write: { context?: Record<string, unknown>; doc: Doc; operation?: 'create' | 'delete' | 'update'; previousDoc?: Doc },
 ) => {
   const [hook] = hooks
   if (!hook) throw new Error('no afterChange hook')
 
-  return hook({ doc: write.doc, operation: write.operation ?? 'update', previousDoc: write.previousDoc ?? {}, req } as never)
+  return hook({ context: write.context ?? {}, doc: write.doc, operation: write.operation ?? 'update', previousDoc: write.previousDoc ?? {}, req } as never)
 }
 
 describe('content version hooks @S-240', () => {
@@ -127,6 +128,16 @@ describe('content version hooks @S-240', () => {
     await write(hooks.afterChange, requestWith(store), { doc: { id: 10, tenant: 1 } })
 
     expect(await read(store, 'vwok')).toBeNull()
+  })
+
+  it('never bumps for a job view count, which writes on every counted view', async () => {
+    const store = createMemoryContentVersionStore()
+    const hooks = contentVersionHooks(optionsFor(store))
+
+    await write(hooks.afterChange, requestWith(store), { context: { [JOB_VIEWS_CONTEXT]: true }, doc: { id: 10, tenant: 1 } })
+
+    expect(await read(store, 'vwok')).toBeNull()
+    expect(await read(store, ALL_CONTENT_SCOPE)).toBeNull()
   })
 
   it('is a no-op without a store, which is the Node CLI and a test without KV', async () => {

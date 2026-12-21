@@ -14,6 +14,7 @@ import {
 } from '@mission-control/content-cache'
 
 import { tenantIDOf } from './catalog'
+import { JOB_VIEWS_CONTEXT } from './collections/jobs'
 
 /**
  * Global cache invalidation for the sites (PJ-41).
@@ -155,7 +156,10 @@ export const contentVersionHooks = (options: ContentVersionOptions): {
   afterDelete: CollectionAfterDeleteHook[]
 } => ({
   afterChange: [
-    async ({ doc, operation, previousDoc, req }) => {
+    async ({ context, doc, operation, previousDoc, req }) => {
+      // The view counter writes through here on every counted view and changes nothing a page shows
+      // that is worth a version bump, so it never invalidates the tenant's cached pages.
+      if (context?.[JOB_VIEWS_CONTEXT] === true) return doc
       if (!skipped(options, { doc, operation, req })) await bumpDoc(req, options, doc, previousDoc)
       return doc
     },
