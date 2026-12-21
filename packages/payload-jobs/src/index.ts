@@ -10,6 +10,8 @@ import type {
 
 import { accountAuthEndpoints, type AccountAuthOptions } from './account-auth'
 import { withApplicationEndpoints } from './application-endpoints'
+import { savedJobsCollection } from './collections/saved-jobs'
+import { withSavedJobsEndpoints } from './saved-jobs-endpoints'
 import { applicationFileDownloadEndpoint, applyEndpoint, type ApplyOptions } from './apply'
 import { signInEndpoints } from './sign-in'
 import {
@@ -126,6 +128,7 @@ export * from './add-ons'
 export * from './collections/jobs'
 export * from './collections/applications'
 export * from './collections/saved-jobs'
+export * from './saved-jobs-endpoints'
 export * from './approval'
 export * from './job-log'
 export * from './job-status'
@@ -1075,6 +1078,11 @@ const jobBoardPlugin =
               ),
             ]
           : []),
+        // Seekers' saved jobs (PJ-83). Added before orders so no existing compound index name shifts.
+        withSavedJobsEndpoints(
+          savedJobsCollection({ jobsSlug: slugs.jobs, slug: slugs.savedJobs, usersSlug }),
+          { slugs },
+        ),
         // Orders go last (PJ-23), so no existing compound index name shifts.
         grantingOrders,
         // The credit ledger after orders (PJ-24), for the same reason.

@@ -1,277 +1,193 @@
-import type { CollectionConfig, Endpoint, PayloadRequest } from 'payload'
+import type { CollectionConfig, CollectionSlug, Endpoint, PayloadRequest } from 'payload'
 
-import {
-  getUserTenantIDsByRole,
-  hasAnyTenantRole,
-  hasTenantRole,
-  isSuperAdmin,
-  type MissionControlUser,
-} from './access'
-import { SAVED_JOBS_SLUG } from './collections/saved-jobs'
-import { JOBS_SLUG } from './collections/jobs'
+import { isSeekerOnly, type MissionControlUser } from './access'
+import { SAVED_JOBS_MAX_ITEMS } from './collections/saved-jobs'
+import { tenantIDOf } from './catalog'
+import { DEFAULT_PAYLOAD_JOBS_SLUGS, type PayloadJobsCollectionSlugs } from './slugs'
 
 /**
- * Saved Jobs Endpoints (PJ-83).
- * - `GET /api/saved-jobs`           - List saved jobs for the signed-in seeker
- * - `POST /api/saved-jobs`          - Save a job (seeker)
- * - `DELETE /api/saved-jobs/:id`    - Unsaved a job (seeker)
+ * Saved jobs endpoints (PJ-83), for the seeker dashboard and the save buttons on the Astro sites.
+ * Seeker-only: every handler checks the session, then reads and writes as the system, always
+ * filtered to the signed-in seeker.
+ *
+ * - `GET /api/saved-jobs`                 the seeker's saved jobs, newest first
+ * - `POST /api/saved-jobs`                save a job: `{ "jobId": … }`
+ * - `DELETE /api/saved-jobs/:id`          remove one of the seeker's saved jobs
+ * - `GET /api/saved-jobs/:jobId/is-saved` `{ "saved": boolean }`
  */
+
+export const SAVED_JOBS_PATH = '/'
+export const SAVED_JOB_PATH = '/:id'
+export const SAVED_JOB_IS_SAVED_PATH = '/:jobId/is-saved'
+
+export type SavedJobsEndpointOptions = {
+  slugs?: PayloadJobsCollectionSlugs
+}
+
+type Doc = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
+
+const json = (body: unknown, status = 200) =>
+  Response.json(body, { headers: { 'cache-control': 'private, no-store' }, status })
 
 const userOf = (req: PayloadRequest): MissionControlUser | null =>
   (req.user as MissionControlUser | null | undefined) ?? null
 
-/** List saved jobs for the authenticated seeker */
-export const listSavedJobsEndpoint: Endpoint = async ({ req }) => {
+/** The signed-in seeker, or the response to send instead. */
+const seekerOf = (req: PayloadRequest): { response: Response } | { userID: number | string } => {
   const user = userOf(req)
-  if (!user) {
-    return new Response(JSON.stringify({ error: 'Unauthenticated' }), {
-      status: 401,
-      headers: { 'content-type': 'application/json' },
-    })
-  }
+  if (!user || user.id === undefined) return { response: json({ error: 'unauthorised' }, 401) }
+  if (!isSeekerOnly(user)) return { response: json({ error: 'forbidden' }, 403) }
 
-  if (!isSeekerOnly(user)) {
-    return new Response(JSON.stringify({ error: 'Forbidden: only seekers can list saved jobs' }), {
-      status: 403,
-      headers: { 'content-type': 'application/json' },
-    })
-  }
-
-  // Find all saved jobs for this user
-  const savedJobs = await req.payload?.find({
-    collection: SAVED_JOBS_SLUG,
-    where: {
-      user: {
-        equals: user.id,
-      },
-    },
-    select: {
-      job: true,
-      tenant: true,
-      createdAt: true,
-    },
-    sort: '-createdAt',
-    limit: 100,
-  })
-
-  if (!savedJobs || savedJobs.docs.length === 0) {
-    return new Response(JSON.stringify({ savedJobs: [] }), {
-      status: 200,
-      headers: { 'content-type': 'application/json' },
-    })
-  }
-
-  // Populate job details
-  const jobIds = savedJobs.docs.map((doc) => doc.job?.id).filter(Boolean) as string[]
-  const jobs = await req.payload?.find({
-    collection: JOBS_SLUG,
-    where: {
-      id: {
-        in: jobIds,
-      },
-    },
-    select: {
-      title: true,
-      slug: true,
-      organisation: true,
-      status: true,
-      closes: true,
-      salary: true,
-    },
-  })
-
-  // Map saved jobs with job details
-  const result = savedJobs.docs.map((doc) => {
-    const job = jobs?.docs.find((j: any) => j.id === doc.job?.id)
-    return {
-      id: doc.id,
-      job: job || { id: doc.job?.id },
-      tenant: doc.tenant,
-      createdAt: doc.createdAt,
-      isHearted: false, // Will be determined by job detail page context
-    }
-  })
-
-  return new Response(JSON.stringify({ savedJobs: result }), {
-    status: 200,
-    headers: { 'content-type': 'application/json' },
-  })
+  return { userID: user.id }
 }
 
-/** Save a job for the authenticated seeker */
-export const saveJobEndpoint: Endpoint = async ({ req }) => {
-  const user = userOf(req)
-  if (!user) {
-    return new Response(JSON.stringify({ error: 'Unauthenticated' }), {
-      status: 401,
-      headers: { 'content-type': 'application/json' },
-    })
-  }
+const routeParam = (req: PayloadRequest, name: string): null | number | string => {
+  const value = req.routeParams?.[name]
 
-  if (!isSeekerOnly(user)) {
-    return new Response(JSON.stringify({ error: 'Forbidden: only seekers can save jobs' }), {
-      status: 403,
-      headers: { 'content-type': 'application/json' },
-    })
-  }
-
-  // Parse the request body to get the job ID
-  let { jobId }: { jobId: string } = await req.payload?.req.body.parseBody
-    .catch(() => ({ jobId: undefined }))
-
-  if (!jobId) {
-    return new Response(JSON.stringify({ error: 'jobId is required' }), {
-      status: 400,
-      headers: { 'content-type': 'application/json' },
-    })
-  }
-
-  // Check if the job exists
-  const job = await req.payload?.findByID({
-    collection: JOBS_SLUG,
-    id: jobId,
-  })
-
-  if (!job) {
-    return new Response(JSON.stringify({ error: 'Job not found' }), {
-      status: 404,
-      headers: { 'content-type': 'application/json' },
-    })
-  }
-
-  // Check if the user already has this job saved
-  const existingSavedJob = await req.payload?.findOne({
-    collection: SAVED_JOBS_SLUG,
-    where: {
-      user: {
-        equals: user.id,
-      },
-      job: {
-        equals: jobId,
-      },
-    },
-  })
-
-  if (existingSavedJob) {
-    return new Response(JSON.stringify({ error: 'Job already saved' }), {
-      status: 409,
-      headers: { 'content-type': 'application/json' },
-    })
-  }
-
-  // Create the saved job document
-  const savedJob = await req.payload?.create({
-    collection: SAVED_JOBS_SLUG,
-    data: {
-      user: user.id,
-      job: jobId,
-      tenant: job.tenant,
-    },
-    overrideAccess: true, // System code, no user context needed beyond auth check
-  })
-
-  return new Response(JSON.stringify({ savedJob }), {
-    status: 201,
-    headers: { 'content-type': 'application/json' },
-  })
+  return typeof value === 'string' || typeof value === 'number' ? value : null
 }
 
-/** Unsaved a job for the authenticated seeker */
-export const unsaveJobEndpoint: Endpoint = async ({ req }) => {
-  const user = userOf(req)
-  if (!user) {
-    return new Response(JSON.stringify({ error: 'Unauthenticated' }), {
-      status: 401,
-      headers: { 'content-type': 'application/json' },
-    })
-  }
+export const listSavedJobsEndpoint = (options: SavedJobsEndpointOptions = {}): Endpoint => {
+  const slugs = options.slugs ?? DEFAULT_PAYLOAD_JOBS_SLUGS
 
-  if (!isSeekerOnly(user)) {
-    return new Response(JSON.stringify({ error: 'Forbidden: only seekers can unsave jobs' }), {
-      status: 403,
-      headers: { 'content-type': 'application/json' },
-    })
-  }
+  return {
+    handler: async (req) => {
+      const seeker = seekerOf(req)
+      if ('response' in seeker) return seeker.response
 
-  const { id } = req.params
+      const result = await req.payload.find({
+        collection: slugs.savedJobs as CollectionSlug,
+        depth: 1,
+        limit: SAVED_JOBS_MAX_ITEMS,
+        overrideAccess: true,
+        sort: '-createdAt',
+        where: { user: { equals: seeker.userID } },
+      })
 
-  // Find the saved job
-  const savedJob = await req.payload?.findByID({
-    collection: SAVED_JOBS_SLUG,
-    id,
-  })
-
-  if (!savedJob) {
-    return new Response(JSON.stringify({ error: 'Saved job not found' }), {
-      status: 404,
-      headers: { 'content-type': 'application/json' },
-    })
-  }
-
-  // Verify the user owns this saved job
-  if (savedJob.user?.id !== user.id) {
-    return new Response(JSON.stringify({ error: 'Forbidden: not your saved job' }), {
-      status: 403,
-      headers: { 'content-type': 'application/json' },
-    })
-  }
-
-  // Delete the saved job
-  await req.payload?.delete({
-    collection: SAVED_JOBS_SLUG,
-    id,
-    overrideAccess: true, // System code
-  })
-
-  return new Response(JSON.stringify({ success: true }), {
-    status: 200,
-    headers: { 'content-type': 'application/json' },
-  })
-}
-
-/** Check if a job is saved by the authenticated seeker */
-export const isJobSavedEndpoint: Endpoint = async ({ req }) => {
-  const user = userOf(req)
-  if (!user) {
-    return new Response(JSON.stringify({ isSaved: false }), {
-      status: 200,
-      headers: { 'content-type': 'application/json' },
-    })
-  }
-
-  if (!isSeekerOnly(user)) {
-    return new Response(JSON.stringify({ isSaved: false }), {
-      status: 200,
-      headers: { 'content-type': 'application/json' },
-    })
-  }
-
-  const { jobId }: { jobId: string } = req.params
-
-  if (!jobId) {
-    return new Response(JSON.stringify({ isSaved: false }), {
-      status: 200,
-      headers: { 'content-type': 'application/json' },
-    })
-  }
-
-  const isSaved = await req.payload?.findByID({
-    collection: SAVED_JOBS_SLUG,
-    where: {
-      user: {
-        equals: user.id,
-      },
-      job: {
-        equals: jobId,
-      },
+      return json({
+        docs: (result.docs as unknown as Doc[]).map((doc) => ({
+          id: doc.id,
+          createdAt: doc.createdAt,
+          job: doc.job,
+          tenant: tenantIDOf(doc.tenant),
+        })),
+        totalDocs: result.totalDocs,
+      })
     },
-    select: ['id'],
-  })
-
-  return new Response(JSON.stringify({ isSaved: !!isSaved }), {
-    status: 200,
-    headers: { 'content-type': 'application/json' },
-  })
+    method: 'get',
+    path: SAVED_JOBS_PATH,
+  }
 }
 
-export { listSavedJobsEndpoint, saveJobEndpoint, unsaveJobEndpoint, isJobSavedEndpoint }
+export const saveJobEndpoint = (options: SavedJobsEndpointOptions = {}): Endpoint => {
+  const slugs = options.slugs ?? DEFAULT_PAYLOAD_JOBS_SLUGS
+
+  return {
+    handler: async (req) => {
+      const seeker = seekerOf(req)
+      if ('response' in seeker) return seeker.response
+
+      const body = (await req.json?.().catch(() => null)) as null | { jobId?: unknown }
+      const jobId = body?.jobId
+      if (typeof jobId !== 'string' && typeof jobId !== 'number') return json({ error: 'job_required' }, 400)
+
+      const job = (await req.payload
+        .findByID({ collection: slugs.jobs as CollectionSlug, depth: 0, id: jobId, overrideAccess: true })
+        .catch(() => null)) as Doc | null
+      // Only published jobs can be saved. Anything else is a 404, like a job that does not exist.
+      if (!job || job.status !== 'published') return json({ error: 'not_found' }, 404)
+
+      const existing = await req.payload.find({
+        collection: slugs.savedJobs as CollectionSlug,
+        depth: 0,
+        limit: 1,
+        overrideAccess: true,
+        where: { and: [{ user: { equals: seeker.userID } }, { job: { equals: job.id } }] },
+      })
+      if (existing.docs[0]) return json({ id: existing.docs[0].id, saved: true })
+
+      const created = await req.payload.create({
+        collection: slugs.savedJobs as CollectionSlug,
+        // Ids are numeric on this install; the generic collection type cannot say so.
+        data: { job: job.id, tenant: tenantIDOf(job.tenant), user: seeker.userID } as never,
+        depth: 0,
+        overrideAccess: true,
+      })
+
+      return json({ id: created.id, saved: true }, 201)
+    },
+    method: 'post',
+    path: SAVED_JOBS_PATH,
+  }
+}
+
+export const unsaveJobEndpoint = (options: SavedJobsEndpointOptions = {}): Endpoint => {
+  const slugs = options.slugs ?? DEFAULT_PAYLOAD_JOBS_SLUGS
+
+  return {
+    handler: async (req) => {
+      const seeker = seekerOf(req)
+      if ('response' in seeker) return seeker.response
+
+      const id = routeParam(req, 'id')
+      if (id === null) return json({ error: 'not_found' }, 404)
+
+      // Filtered by user, so another seeker's saved job is a 404.
+      const result = await req.payload.delete({
+        collection: slugs.savedJobs as CollectionSlug,
+        overrideAccess: true,
+        where: { and: [{ id: { equals: id } }, { user: { equals: seeker.userID } }] },
+      })
+
+      return result.docs.length === 0 ? json({ error: 'not_found' }, 404) : json({ saved: false })
+    },
+    method: 'delete',
+    path: SAVED_JOB_PATH,
+  }
+}
+
+export const isJobSavedEndpoint = (options: SavedJobsEndpointOptions = {}): Endpoint => {
+  const slugs = options.slugs ?? DEFAULT_PAYLOAD_JOBS_SLUGS
+
+  return {
+    handler: async (req) => {
+      const user = userOf(req)
+      // Guests and non-seekers see an unsaved heart; the button prompts them to sign in.
+      if (!user || user.id === undefined || !isSeekerOnly(user)) return json({ saved: false })
+
+      const jobId = routeParam(req, 'jobId')
+      if (jobId === null) return json({ saved: false })
+
+      const result = await req.payload.find({
+        collection: slugs.savedJobs as CollectionSlug,
+        depth: 0,
+        limit: 1,
+        overrideAccess: true,
+        where: { and: [{ user: { equals: user.id } }, { job: { equals: jobId } }] },
+      })
+
+      return json({ saved: result.docs.length > 0 })
+    },
+    method: 'get',
+    path: SAVED_JOB_IS_SAVED_PATH,
+  }
+}
+
+export const savedJobsEndpoints = (options: SavedJobsEndpointOptions = {}): Endpoint[] => [
+  listSavedJobsEndpoint(options),
+  saveJobEndpoint(options),
+  unsaveJobEndpoint(options),
+  isJobSavedEndpoint(options),
+]
+
+/** Adds the saved-jobs endpoints to the collection. */
+export const withSavedJobsEndpoints = (
+  collection: CollectionConfig,
+  options: SavedJobsEndpointOptions = {},
+): CollectionConfig => ({
+  ...collection,
+  endpoints: [
+    ...(Array.isArray(collection.endpoints) ? collection.endpoints : []),
+    ...savedJobsEndpoints(options),
+  ],
+})

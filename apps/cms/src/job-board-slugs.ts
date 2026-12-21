@@ -8,10 +8,6 @@ import {
  * collections — the plugin itself, the multi-tenant plugin, the site-key allowlist and the
  * seed scripts — reads the resolved slugs, so a rename cannot leave one of them behind.
  */
-export const payloadJobsCollectionOptions: PayloadJobsCollectionsOptions = {
-  savedJobs: {
-    slug: 'saved-jobs',
-  },
-}
+export const payloadJobsCollectionOptions: PayloadJobsCollectionsOptions = {}
 
 export const payloadJobsCollectionSlugs = resolvePayloadJobsSlugs(payloadJobsCollectionOptions)
