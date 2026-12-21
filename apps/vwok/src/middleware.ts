@@ -15,6 +15,7 @@ import { vwokLegacyAnswer } from './legacy-routes'
 import { servePublic } from './public-cache'
 import { parseDirectoryFilters } from '@mission-control/launchpad/organisations/directory'
 import type { DirectoryFilters } from '@mission-control/launchpad/organisations/directory'
+import type { CacheParamRule } from '@mission-control/launchpad/tenant/cache-key'
 
 export const onRequest = defineMiddleware(async (context, next) => {
   const answer = vwokLegacyAnswer(context.request)
