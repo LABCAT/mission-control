@@ -80,3 +80,86 @@ export const JOB_ACTION_NOTICES: Record<string, string> = {
   relist: 'The job was copied to a new draft. Finish it from your jobs list.',
   unavailable: 'Something went wrong. Try again in a few minutes.',
 }
+
+/** One row of the employer's jobs list: only what the page shows. The CMS (PJ-82) filters by organisation and tenant. */
+export type AccountJob = {
+  actions: JobAction[]
+  expiresAt: null | string
+  id: number | string
+  publishedAt: null | string
+  status: null | string
+  title: null | string
+}
+
+export type AccountJobs = { jobs: AccountJob[]; organisation: { id: number | string; name: null | string }; truncated: boolean }
+
+export type AccountHistoryEntry = {
+  at: string
+  balance: number
+  delta: null | number
+  event: string
+  job: null | { id: number | string; status: null | string; title: null | string }
+  kind: 'credit' | 'job' | 'order'
+  order: null | { currency: null | string; id: number | string; status: null | string; total: null | number }
+}
+
+export type AccountHistory = {
+  entries: AccountHistoryEntry[]
+  totals: { balance: number; creditsIn: number; creditsOut: number }
+}
+
+export type AccountReadFailure = 'forbidden' | 'not_authenticated' | 'not_found' | 'unavailable'
+
+export type AccountRead<T> = { data: T; ok: true } | { code: AccountReadFailure; ok: false }
+
+export type AccountReadClient = Pick<ViewAsClient, 'cmsUrl' | 'fetch' | 'siteKey' | 'tenantSlug'>
+
+const readAccount = async <T>(
+  client: AccountReadClient,
+  token: string,
+  path: 'history' | 'jobs',
+  valid: (body: unknown) => body is T,
+): Promise<AccountRead<T>> => {
+  let response: Response
+  try {
+    response = await (client.fetch ?? fetch)(
+      `${client.cmsUrl.replace(/\/$/, '')}/api/tenants/${encodeURIComponent(client.tenantSlug)}/account/${path}`,
+      { headers: { authorization: `Bearer ${token}`, 'x-site-key': client.siteKey }, method: 'GET' },
+    )
+  } catch {
+    return { code: 'unavailable', ok: false }
+  }
+
+  if (response.ok) {
+    const body = await response.json().catch(() => null)
+
+    return valid(body) ? { data: body, ok: true } : { code: 'unavailable', ok: false }
+  }
+  if (response.status === 401) return { code: 'not_authenticated', ok: false }
+  if (response.status === 403) return { code: 'forbidden', ok: false }
+  if (response.status === 404) return { code: 'not_found', ok: false }
+
+  return { code: 'unavailable', ok: false }
+}
+
+const isRecord = (value: unknown): value is Record<string, any> => typeof value === 'object' && value !== null
+
+/** The signed-in employer's organisation and jobs. A shape the page cannot trust is `unavailable`. */
+export const loadAccountJobs = (client: AccountReadClient, token: string): Promise<AccountRead<AccountJobs>> =>
+  readAccount(
+    client,
+    token,
+    'jobs',
+    (body): body is AccountJobs =>
+      isRecord(body) && Array.isArray(body.jobs) && isRecord(body.organisation) && body.jobs.every(isRecord),
+  )
+
+/** The organisation's orders, credit movements and job events, with a running balance. */
+export const loadAccountHistory = (client: AccountReadClient, token: string): Promise<AccountRead<AccountHistory>> =>
+  readAccount(
+    client,
+    token,
+    'history',
+    (body): body is AccountHistory =>
+      isRecord(body) && Array.isArray(body.entries) && body.entries.every(isRecord) && isRecord(body.totals),
+  )

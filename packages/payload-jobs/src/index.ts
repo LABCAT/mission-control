@@ -9,6 +9,7 @@ import type {
 } from 'payload'
 
 import { accountAuthEndpoints, type AccountAuthOptions } from './account-auth'
+import { accountJobsEndpoints } from './account-jobs'
 import { withApplicationEndpoints } from './application-endpoints'
 import { applicationFileDownloadEndpoint, applyEndpoint, type ApplyOptions } from './apply'
 import { signInEndpoints } from './sign-in'
@@ -97,6 +98,7 @@ import { jobViewEndpoint, type JobViewOptions } from './views'
 export * from './access'
 export * from './admin'
 export * from './account-auth'
+export * from './account-jobs'
 export * from './anonymise-user'
 export * from './apply'
 export * from './audit-log'
@@ -633,6 +635,8 @@ const jobBoardPlugin =
 
         return [
           ...accountAuthEndpoints(accountAuth),
+          // The employer's organisation, jobs and history for /account (PJ-82).
+          ...accountJobsEndpoints({ slugs, tenantsSlug, usersSlug: accountUsersSlug }),
           // Email sign-in: magic link + code (PJ-109).
           ...signInEndpoints(accountAuth),
           // Checkout for the /account dashboard (PJ-31), on the same site key + token contract.

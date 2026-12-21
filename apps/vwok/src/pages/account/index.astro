@@ -5,6 +5,8 @@
  */
 import Button from '@labcat2020/rocketship/components/Button'
 import Container from '@labcat2020/rocketship/components/Container'
+import Table from '@labcat2020/rocketship/components/Table'
+import { loadAccountHistory, loadAccountJobs, type JobAction } from '@mission-control/launchpad/account'
 import { ACCOUNT_PATH, clearSignInCookies, readSession, signInUrl } from '@mission-control/launchpad/sign-in'
 import { readCookie, SESSION_COOKIE } from '@mission-control/launchpad/view-as'
 
@@ -42,6 +44,23 @@ if (session.renewed) {
 
 const name = [session.user.firstName, session.user.lastName].filter(Boolean).join(' ')
 const notice = noticeText(Astro.url.searchParams.get('notice'))
+
+// Two tabs, chosen by a link so the page works without JavaScript. Only these two values are read.
+const tab = Astro.url.searchParams.get('tab') === 'history' ? 'history' : 'jobs'
+const reader = { cmsUrl: env.CMS_URL!, siteKey: env.SITE_KEY!, tenantSlug: siteTenant.slug! }
+const jobsResult = tab === 'jobs' ? await loadAccountJobs(reader, token!) : null
+const historyResult = tab === 'history' ? await loadAccountHistory(reader, token!) : null
+const result = jobsResult ?? historyResult
+// The CMS stopped accepting the session between the two calls: sign in again.
+if (result && !result.ok && result.code === 'not_authenticated') {
+  for (const cookie of clearSignInCookies({ secure: Astro.url.protocol === 'https:' })) {
+    Astro.response.headers.append('set-cookie', cookie)
+  }
+  return Astro.redirect(signInUrl(ACCOUNT_PATH), 303)
+}
+
+const ACTION_LABELS: Record<JobAction, string> = { cancel: 'Cancel', 'end-early': 'End early', relist: 'Relist' }
+const day = (value: null | string): string => (value ? value.slice(0, 10) : '–')
 ---
 
 <SiteLayout noindex path="/account" title={`My account | ${siteTenant.name}`}>
@@ -49,6 +68,84 @@ const notice = noticeText(Astro.url.searchParams.get('notice'))
     <h1>My account</h1>
     {name && <p>Signed in as {name}.</p>}
     {notice && <p role="status">{notice}</p>}
+    <nav aria-label="Account sections">
+      <Button href="/account" variant={tab === 'jobs' ? 'primary' : 'secondary'} aria-current={tab === 'jobs' ? 'page' : undefined}>Jobs</Button>
+      <Button href="/account?tab=history" variant={tab === 'history' ? 'primary' : 'secondary'} aria-current={tab === 'history' ? 'page' : undefined}>History</Button>
+    </nav>
+
+    {result && !result.ok && (
+      <p role="status">
+        {result.code === 'not_found' || result.code === 'forbidden'
+          ? 'This account is not linked to an organisation yet.'
+          : 'We could not load this just now. Try again in a few minutes.'}
+      </p>
+    )}
+
+    {jobsResult?.ok && (
+      <section aria-labelledby="jobs-heading">
+        <h2 id="jobs-heading">{jobsResult.data.organisation.name ?? 'Your organisation'}: jobs</h2>
+        {jobsResult.data.jobs.length === 0 ? (
+          <p>You have no jobs yet.</p>
+        ) : (
+          <Table striped>
+            <caption slot="caption">Your organisation's jobs</caption>
+            <thead>
+              <tr><th scope="col">Job</th><th scope="col">Status</th><th scope="col">Closes</th><th scope="col">Actions</th></tr>
+            </thead>
+            <tbody>
+              {jobsResult.data.jobs.map((job) => (
+                <tr>
+                  <th scope="row">{job.title ?? 'Untitled job'}</th>
+                  <td>{job.status ?? '–'}</td>
+                  <td>{day(job.expiresAt)}</td>
+                  <td>
+                    {job.actions.map((action) => (
+                      <form action={`/account/jobs/${encodeURIComponent(String(job.id))}/${action}`} method="post">
+                        <Button type="submit" variant="secondary" size="small" aria-label={`${ACTION_LABELS[action]}: ${job.title ?? 'job'}`}>
+                          {ACTION_LABELS[action]}
+                        </Button>
+                      </form>
+                    ))}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        )}
+        {jobsResult.data.truncated && <p>Showing your most recent jobs.</p>}
+      </section>
+    )}
+
+    {historyResult?.ok && (
+      <section aria-labelledby="history-heading">
+        <h2 id="history-heading">History</h2>
+        <p>Credit balance: {historyResult.data.totals.balance}</p>
+        {historyResult.data.entries.length === 0 ? (
+          <p>Nothing has happened yet.</p>
+        ) : (
+          <Table striped>
+            <caption slot="caption">Orders, credits and job events, newest first</caption>
+            <thead>
+              <tr><th scope="col">When</th><th scope="col">What</th><th scope="col">Credits</th><th scope="col">Balance</th></tr>
+            </thead>
+            <tbody>
+              {[...historyResult.data.entries].reverse().map((entry) => (
+                <tr>
+                  <td>{day(entry.at)}</td>
+                  <td>
+                    {entry.kind}: {entry.event}
+                    {entry.job?.title ? ` (${entry.job.title})` : ''}
+                  </td>
+                  <td>{entry.delta === null ? '–' : entry.delta > 0 ? `+${entry.delta}` : entry.delta}</td>
+                  <td>{entry.balance}</td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        )}
+      </section>
+    )}
+
     <form action="/account/sign-out" method="post">
       <Button type="submit">Sign out</Button>
     </form>
