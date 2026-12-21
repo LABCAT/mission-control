@@ -49,8 +49,11 @@ const DEFAULT_TTL_SECONDS = 60 * 60 * 24 * 7
  * immutable: a scraper that held it for a week would keep the card of a job that has since been
  * edited. Five minutes of staleness is fine for a preview, and after that the revalidation is a
  * 304 against the version, which costs no render.
+ *
+ * stale-while-revalidate is kept short (5 minutes) so that an edited card is quickly refreshed
+ * rather than served from cache for hours.
  */
-const CACHE_CONTROL = 'public, max-age=300, stale-while-revalidate=86400'
+const CACHE_CONTROL = 'public, max-age=300, stale-while-revalidate=30'
 
 export const PNG_CONTENT_TYPE = 'image/png'
 
