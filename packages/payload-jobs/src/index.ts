@@ -1080,7 +1080,12 @@ const jobBoardPlugin =
           : []),
         // Seekers' saved jobs (PJ-83). Added before orders so no existing compound index name shifts.
         withSavedJobsEndpoints(
-          savedJobsCollection({ jobsSlug: slugs.jobs, slug: slugs.savedJobs, usersSlug }),
+          savedJobsCollection({
+            jobsSlug: slugs.jobs,
+            slug: slugs.savedJobs,
+            tenantsSlug: tenancy === 'multi' ? tenantsSlug : null,
+            usersSlug,
+          }),
           { slugs },
         ),
         // Orders go last (PJ-23), so no existing compound index name shifts.

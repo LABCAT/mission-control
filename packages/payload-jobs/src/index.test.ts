@@ -470,8 +470,6 @@ describe('collection slug overrides', () => {
         'purchases',
         // The email log points at the renamed templates collection.
         'mail-templates',
-        // Saved jobs copy the job's tenant (PJ-83).
-        'tenants',
       ]),
     )
 

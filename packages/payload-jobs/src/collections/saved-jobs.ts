@@ -17,6 +17,8 @@ export const SAVED_JOBS_MAX_ITEMS = 100
 export type SavedJobsCollectionOptions = {
   jobsSlug?: string
   slug?: string
+  /** The tenants collection, in multi-tenant mode. Without it the collection has no tenant field. */
+  tenantsSlug?: null | string
   usersSlug?: string
 }
 
@@ -40,6 +42,7 @@ const noFieldWrite: FieldAccess = () => false
 export const savedJobsCollection = ({
   jobsSlug = JOBS_SLUG,
   slug = SAVED_JOBS_SLUG,
+  tenantsSlug = null,
   usersSlug = 'users',
 }: SavedJobsCollectionOptions = {}): CollectionConfig => ({
   slug,
@@ -67,14 +70,18 @@ export const savedJobsCollection = ({
       relationTo: jobsSlug as CollectionSlug,
       required: true,
     },
-    {
-      // Copied from the job by the endpoint.
-      name: 'tenant',
-      type: 'relationship',
-      access: { create: noFieldWrite, update: noFieldWrite },
-      index: true,
-      relationTo: 'tenants' as CollectionSlug,
-    },
+    ...(tenantsSlug === null
+      ? []
+      : [
+          {
+            // Copied from the job by the endpoint.
+            name: 'tenant',
+            type: 'relationship' as const,
+            access: { create: noFieldWrite, update: noFieldWrite },
+            index: true,
+            relationTo: tenantsSlug as CollectionSlug,
+          },
+        ]),
   ],
   // One saved job per seeker and job.
   indexes: [{ fields: ['user', 'job'], unique: true }],
