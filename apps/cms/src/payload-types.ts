@@ -276,6 +276,7 @@ export interface Config {
       'expire-job-placements': TaskExpireJobPlacements;
       'delete-expired-applications': TaskDeleteExpiredApplications;
       'email-log-retention': TaskEmailLogRetention;
+      'expire-jobs': TaskExpireJobs;
       'purge-unconfirmed-alerts': TaskPurgeUnconfirmedAlerts;
       'xero-invoice-sync': TaskXeroInvoiceSync;
       inline: {
@@ -592,6 +593,15 @@ export interface Tenant {
      * Months to keep applications and their CV files after the job closes. Default 12, as the old site did.
      */
     applicationsMonths?: number | null;
+  };
+  /**
+   * Reminders sent to an employer before a job closes.
+   */
+  jobExpiry?: {
+    /**
+     * Days before a job closes to email the employer, e.g. "5, 1" (the old site’s setting). Enter 0 for no reminders.
+     */
+    reminderDays?: string | null;
   };
   /**
    * What a visitor sees on a job that has closed.
@@ -2248,6 +2258,7 @@ export interface EmailTemplate {
     | 'job-edited-pending'
     | 'job-approved'
     | 'job-expired'
+    | 'job-expiring-soon'
     | 'order-created'
     | 'order-created-admin'
     | 'order-paid'
@@ -2690,6 +2701,7 @@ export interface PayloadJob {
           | 'expire-job-placements'
           | 'delete-expired-applications'
           | 'email-log-retention'
+          | 'expire-jobs'
           | 'purge-unconfirmed-alerts'
           | 'xero-invoice-sync';
         taskID: string;
@@ -2729,6 +2741,7 @@ export interface PayloadJob {
                 | 'expire-job-placements'
                 | 'delete-expired-applications'
                 | 'email-log-retention'
+                | 'expire-jobs'
                 | 'purge-unconfirmed-alerts'
                 | 'xero-invoice-sync'
               )
@@ -2745,6 +2758,7 @@ export interface PayloadJob {
         | 'expire-job-placements'
         | 'delete-expired-applications'
         | 'email-log-retention'
+        | 'expire-jobs'
         | 'purge-unconfirmed-alerts'
         | 'xero-invoice-sync'
       )
@@ -3246,6 +3260,11 @@ export interface TenantsSelect<T extends boolean = true> {
     | T
     | {
         applicationsMonths?: T;
+      };
+  jobExpiry?:
+    | T
+    | {
+        reminderDays?: T;
       };
   expiredJobMode?: T;
   expiredJobGoneAfterMonths?: T;
@@ -4455,6 +4474,18 @@ export interface TaskEmailLogRetention {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskExpire-jobs".
+ */
+export interface TaskExpireJobs {
+  input?: unknown;
+  output: {
+    expired?: number | null;
+    reminded?: number | null;
+    failed?: number | null;
+  };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "TaskPurge-unconfirmed-alerts".
  */
 export interface TaskPurgeUnconfirmedAlerts {
@@ -4493,6 +4524,7 @@ export interface Variable {
     | 'orderTotal'
     | 'orderStatus'
     | 'paymentMethod'
+    | 'daysLeft'
     | 'pageUrl'
     | 'applicantName'
     | 'applicantEmail'

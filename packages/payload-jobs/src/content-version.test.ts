@@ -66,6 +66,21 @@ describe('content version hooks @S-240', () => {
     expect(await read(store, ALL_CONTENT_SCOPE)).toBe('bumped')
   })
 
+  it('bumps when the hourly task expires a job, so the listing drops it (PJ-52) @S-244', async () => {
+    const store = createMemoryContentVersionStore()
+    const hooks = contentVersionHooks(optionsFor(store))
+
+    // The expiry save is a system write with a log note, not a view count.
+    await write(hooks.afterChange, requestWith(store), {
+      context: { jobLogNote: 'expired', jobSystem: true },
+      doc: { id: 10, status: 'expired', tenant: 1 },
+      previousDoc: { id: 10, status: 'published', tenant: 1 },
+    })
+
+    expect(await read(store, 'vwok')).toBe('bumped')
+    expect(await read(store, ALL_CONTENT_SCOPE)).toBe('bumped')
+  })
+
   it('bumps the site a document moved from as well as the one it moved to', async () => {
     const store = createMemoryContentVersionStore()
     const hooks = contentVersionHooks(optionsFor(store))

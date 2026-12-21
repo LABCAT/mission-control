@@ -5,7 +5,7 @@ import type { DefaultParagraph, EmailTemplateEvent, EmailVariable } from './even
  * One event per email an action sends. Each has its own per-tenant on/off switch, so the
  * admin copy of "job submitted" is its own event with its own switch.
  *
- * Out of scope here: applications (PJ-45), alerts digest (PJ-48), the expiring-soon email (PJ-52), sign-in,
+ * Out of scope here: applications (PJ-45), alerts digest (PJ-48), sign-in,
  * welcome and reset (PJ-109), invite/join/duplicate (PJ-29) and the contact form (PJ-102).
  */
 
@@ -95,6 +95,15 @@ export const NOTIFICATION_EVENTS: EmailTemplateEvent[] = [
     label: 'Job expired (employer)',
     recipient: recipientOf('employerEmail'),
     variables: JOB_VARIABLES,
+  },
+  {
+    // Sent by the hourly expiry task (PJ-52), `reminderDays` before the job closes.
+    slug: 'job-expiring-soon',
+    defaultBody: [hello, [{ variable: 'jobTitle' }, ' closes in ', { variable: 'daysLeft' }, ' day(s).']],
+    defaultSubject: 'Your job closes soon: {{jobTitle}}',
+    label: 'Job expiring soon (employer)',
+    recipient: recipientOf('employerEmail'),
+    variables: [...JOB_VARIABLES, plain('daysLeft', 'Days left')],
   },
   {
     slug: 'order-created',
