@@ -13,7 +13,6 @@ import { defineMiddleware } from 'astro:middleware'
 import { siteEnv } from './env'
 import { vwokLegacyAnswer } from './legacy-routes'
 import { servePublic } from './public-cache'
-import type { CacheParamRule } from '@mission-control/launchpad/tenant/cache-key'
 
 export const onRequest = defineMiddleware(async (context, next) => {
   const answer = vwokLegacyAnswer(context.request)
@@ -26,16 +25,10 @@ export const onRequest = defineMiddleware(async (context, next) => {
     return next()
   }
 
-  const directoryFilterRules: readonly CacheParamRule[] = [
-    { kind: 'value', name: 'type' },
-    { kind: 'value', name: 'size' },
-  ]
-
   const cached = servePublic({
     env: await siteEnv(),
     next,
     request: context.request,
-    directoryFilterRules,
   })
 
   return cached ? await cached : next()

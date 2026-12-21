@@ -48,7 +48,7 @@ export const healthResponse = async (checks: HealthChecks): Promise<Response> =>
 
   const failedCheck = report.checks.find((check) => !check.ok)
   const detail = failedCheck
-    ? `check "${failedCheck.name}" ${failedCheck.ok ? 'passed' : 'failed'}`
+    ? `check "${failedCheck.name}" failed`
     : undefined
 
   return new Response(JSON.stringify(report), {

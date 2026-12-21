@@ -1,3 +1,4 @@
+import { jobListingCacheRules, jobListingRoute } from '@mission-control/launchpad/jobs'
 import { servePublicPage } from '@mission-control/launchpad/tenant/page-cache'
 import { contentVersionStore } from '@mission-control/launchpad/tenant/store'
 
@@ -9,14 +10,26 @@ import type { CacheParamRule } from '@mission-control/launchpad/tenant/cache-key
  * Which requests the public edge cache may serve (PJ-41). Pages only: the account area, the API,
  * `/health` and anything with a file extension (sitemaps, robots, assets) answer for themselves.
  * `/account` and forms are never cached; a form is a POST, which this never touches.
- *
- * For pages that have their own valid query-parameter filters (e.g. organisation directory
- * `?type=...` and `?size=...`), pass the applicable `CacheParamRule[]` so that `normaliseCacheRequest`
- * preserves them in the cache key instead of 301-stripping them away.
  */
-// `/jobs` is the listing, which caches itself under its own filters (`serveJobListing`): this
-// middleware has no parameter rules, so it would 301 every filter away.
-const UNCACHED_PREFIXES = ['/account', '/api', '/health', '/jobs', '/_'] as const
+const UNCACHED_PREFIXES = ['/account', '/api', '/health', '/_'] as const
+
+const ORGANISATION_DIRECTORY_RULES: readonly CacheParamRule[] = [
+  { kind: 'value', name: 'type' },
+  { kind: 'value', name: 'size' },
+]
+
+/**
+ * The query parameters a path owns, as cache-key rules. Only the job listing (`/jobs`, its
+ * category and type sections) and the organisation directory take filters; every other page takes
+ * none, so a stray parameter on it is dropped by a 301 instead of minting a duplicate entry.
+ * `/jobs/<slug>` is a job page, not a listing, and takes no parameters.
+ */
+export const cacheRulesFor = (pathname: string): readonly CacheParamRule[] => {
+  if (jobListingRoute(pathname)) return jobListingCacheRules()
+
+  const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname
+  return path === '/organisations' ? ORGANISATION_DIRECTORY_RULES : []
+}
 
 export const isCacheablePath = (pathname: string): boolean =>
   !UNCACHED_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)) &&
@@ -26,22 +39,15 @@ export const isCacheablePath = (pathname: string): boolean =>
  * Serve a public page through the edge cache under the tenant's content version, redirecting a
  * non-canonical URL first. The public pages take no query parameters of their own, so any
  * parameter that is not a tracking one is dropped by a 301.
- *
- * For pages that have their own valid query-parameter filters (e.g. organisation directory
- * `?type=...` and `?size=...`), pass the applicable `CacheParamRule[]` so that `normaliseCacheRequest`
- * preserves them in the cache key instead of 301-stripping them away.
  */
 export const servePublic = ({
   env,
   next,
   request,
-  directoryFilterRules,
 }: {
-  env: SiteEnv & { CONTENT_CACHE?: unknown }
+  env: SiteEnv
   next: () => Promise<Response>
   request: Request
-  /** Optional cache-parameter rules for directory-style filters (type, size, etc.). */
-  directoryFilterRules?: readonly CacheParamRule[]
 }): Promise<Response> | null => {
   const url = new URL(request.url)
   if (request.method !== 'GET' || !isCacheablePath(url.pathname)) return null
@@ -49,7 +55,7 @@ export const servePublic = ({
   return servePublicPage({
     normalise: {
       pathname: url.pathname,
-      rules: directoryFilterRules ?? [],
+      rules: cacheRulesFor(url.pathname),
       search: url.search,
     },
     render: next,

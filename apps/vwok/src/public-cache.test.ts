@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { createMemoryContentVersionStore } from '@mission-control/content-cache'
 
-import { isCacheablePath, servePublic } from './public-cache'
+import { cacheRulesFor, isCacheablePath, servePublic } from './public-cache'
 
 const request = (path: string, method = 'GET') => new Request(`https://vanuatuwok.vu${path}`, { method })
 const render = async () => new Response('<p>page</p>', { headers: { 'content-type': 'text/html' } })
@@ -11,8 +11,9 @@ describe('which paths the public edge cache serves @S-242', () => {
   it.each([
     ['/', true],
     ['/about/team', true],
-    ['/jobs', false],
-    ['/jobs/category/trades', false],
+    ['/jobs', true],
+    ['/jobs/category/trades', true],
+    ['/jobs/chef-vila', true],
     ['/jobseekers', true],
     ['/account', false],
     ['/account/view-as', false],
@@ -51,5 +52,27 @@ describe('servePublic @S-241', () => {
     const response = await servePublic({ env, next: render, request: request('/about?utm_source=chatgpt.com') })
 
     expect(response?.status).toBe(200)
+  })
+})
+
+describe('cache parameter rules by path @S-241', () => {
+  it('gives the job listing its filters and a job page none', () => {
+    expect(cacheRulesFor('/jobs').map((rule) => rule.name)).toContain('category')
+    expect(cacheRulesFor('/jobs/category/trades').map((rule) => rule.name)).toContain('page')
+    expect(cacheRulesFor('/jobs/chef-vila')).toEqual([])
+  })
+
+  it('gives the organisation directory type and size, and every other page nothing', () => {
+    expect(cacheRulesFor('/organisations').map((rule) => rule.name)).toEqual(['type', 'size'])
+    expect(cacheRulesFor('/organisations/')).toHaveLength(2)
+    expect(cacheRulesFor('/about')).toEqual([])
+  })
+
+  it('301s a bogus parameter on a plain page instead of minting a duplicate entry', async () => {
+    const env = { CONTENT_CACHE: createMemoryContentVersionStore() }
+    const response = await servePublic({ env, next: render, request: request('/about?type=bogus') })
+
+    expect(response?.status).toBe(301)
+    expect(response?.headers.get('location')).toBe('/about')
   })
 })

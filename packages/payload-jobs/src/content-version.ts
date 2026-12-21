@@ -45,7 +45,10 @@ export type ContentVersionOptions = {
   nextVersion?: () => string
   /** Return true to leave a write alone, e.g. a job's view counter. */
   skip?: (write: ContentVersionWrite) => boolean
-  /** The scope a single-tenant installation bumps. Default `default`. */
+  /**
+   * The scope a single-tenant installation bumps. A site reads its own slug, so a single-tenant
+   * host must pass its site slug here; the default `default` is read by no site.
+   */
   siteScope?: string
   /** The tenants collection, for turning a document's tenant id into its site slug. */
   tenantsSlug?: string

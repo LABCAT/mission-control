@@ -137,10 +137,17 @@ expiry job (PJ-52) must call `bumpContentVersions` when jobs expire or featured 
 never fail a save or a page. The CMS and every site must bind the **same** namespace: copy the id
 from `apps/cms/wrangler.jsonc` into each site's wrangler config after the first deploy.
 
+**Known limit: the bump runs inside the write transaction.** Payload 4.0.0-beta.7 has no
+post-commit hook (`afterOperation` also runs before the commit), so a request that lands between
+the bump and the commit can render the old content under the new version, and that entry is held
+for the full 7 days until the next write to that tenant. The window is short but the cost of
+hitting it is long. A post-commit bump is the follow-up. A single-tenant host must pass
+`contentVersions.siteScope` equal to its site slug, because a site reads only its own scope.
+
 - `servePublicPage({ normalise, render, site, store })` (`tenant/page-cache`) redirects a
   non-canonical URL (301, before any lookup), reads the version once and stores the page under
   `<site>:html:<version>:<canonical url>`. `apps/vwok` applies it in `src/middleware.ts` to every
-  page except `/account`, `/api`, `/health`, assets and files.
+  page except `/account`, `/api`, `/health`, assets and files. Only the job listing (`/jobs`, `/jobs/category/*`, `/jobs/type/*`) and `/organisations` keep query filters, each under its own rules (`cacheRulesFor`); a job page takes none.
 - Normalisation (`tenant/cache-key`): unknown parameters dropped, values validated, parameters
   sorted, `?page=1` dropped. **Tracking parameters** (`utm_*`, `gclid`, `gbraid`, `wbraid`,
   `fbclid`, `msclkid`, `ttclid`, `li_fat_id`, `ref`; add more with `tracking.extra`) are ignored

@@ -541,7 +541,6 @@ const jobBoardPlugin =
       ? {
           ...options.contentVersions,
           tenantsSlug,
-          siteScope: options.contentVersions.siteScope ?? settingsSlug,
         }
       : undefined
     const cachedContentSlugs: ReadonlySet<string> = new Set([
