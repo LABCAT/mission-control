@@ -112,7 +112,6 @@ export const alertRunsFields = (): Field[] => [
         admin: {
           description:
             'Cron schedule (6 fields, seconds first) for when this run should execute. e.g. "0 9 * * *" for 9am daily.',
-          step: 1,
         },
       },
     ],
@@ -138,10 +137,7 @@ export const alertRunCollection = (): CollectionConfig => ({
   hooks: {
     beforeChange: [
       async ({ data, originalDoc, req }) => {
-        // Set tenant from context if multi-tenant
-        if (req?.payload && req?.payload?.config && req.payload.config.multitenancy === true) {
-          // Tenant will be set by the task handler
-        }
+        // Tenant will be set by the task handler
         return data
       },
     ],

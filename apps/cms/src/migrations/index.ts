@@ -264,9 +264,4 @@ export const migrations = [
     down: migration_20261126_072245_email_deliverability.down,
     name: '20261126_072245_email_deliverability'
   },
-  {
-    up: migration_20261221_033549_alert_runs_collection.up,
-    down: migration_20261221_033549_alert_runs_collection.down,
-    name: '20261221_033549_alert_runs_collection',
-  },
-];
+  ];

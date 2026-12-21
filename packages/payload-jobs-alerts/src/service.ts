@@ -23,6 +23,9 @@ import { alertSettings } from './settings'
 import { ALERT_FREQUENCIES, type AlertFrequency } from './subscriptions'
 import { ALERT_TOKEN_TTL_MS, signAlertToken, verifyAlertToken, type AlertTokenPurpose } from './tokens'
 
+import { ALERT_RUNS_SLUG, type AlertRunFrequency } from './alert-runs'
+import { ALERT_SUBSCRIPTIONS_SLUG } from './subscriptions'
+
 /**
  * The alert flow itself (PJ-47): subscribe, confirm, manage, unsubscribe. The endpoints are thin
  * wrappers; everything that matters (tenancy, duplicates, tokens, settings) is decided here, so
@@ -810,7 +813,19 @@ export const runAlertDigestTask = ({
           try {
             // Check if this alert has new jobs since last send
             // (Implementation would check job posts since lastSentAt)
-            await sendAlertEmail(payload, 'alert-digest', {
+            const alertContext: AlertsContext = {
+              payload: req.payload,
+              sendEmail: async (event, doc) => {
+                await req.payload.sendEmail(event, doc, {
+                  alertsSlug: ALERT_SUBSCRIPTIONS_SLUG,
+                  payload: req.payload,
+                })
+              },
+              alertsSlug: ALERT_SUBSCRIPTIONS_SLUG,
+              tenant: { id: tenantId, ...(req.tenant ?? {}) },
+              tenantScoped: false,
+            }
+            await sendAlertEmail(alertContext, 'alert-digest', {
               email: alert.email,
               id: alert.id,
               tenant: tenantId,
@@ -823,7 +838,7 @@ export const runAlertDigestTask = ({
             })
             emailsSent += 1
           } catch (error) {
-            payload.logger.error({ err: error, alertId: alert.id, msg: 'alert digest email failed' })
+            req.payload.logger.error({ err: error, alertId: alert.id, msg: 'alert digest email failed' })
             emailsFailed += 1
           }
         }
