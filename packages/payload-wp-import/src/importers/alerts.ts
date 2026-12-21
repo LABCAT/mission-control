@@ -79,6 +79,11 @@ export type AlertsImportOptions = {
 // Pure rules
 // ---------------------------------------------------------------------------------------------
 
+/** Sort a copy. `toSorted` is ES2023, past the lib of `apps/cms`, which builds this. */
+const sortedCopy = <T>(values: readonly T[], compare: (a: T, b: T) => number): T[] =>
+  // oxlint-disable-next-line unicorn/no-array-sort
+  [...values].sort(compare)
+
 /**
  * The values of a legacy meta field: a PHP serialized array of strings or numbers, a JSON array,
  * or a comma / newline separated list. Empty and duplicate values are dropped.
@@ -114,7 +119,7 @@ export const parseStarredJobs = (values: readonly (null | string | undefined)[])
       if (Number.isInteger(id) && id > 0) ids.add(id)
     }
   }
-  return [...ids].toSorted((a, b) => a - b)
+  return sortedCopy([...ids], (a, b) => a - b)
 }
 
 /** Keywords as the alerts collection stores them: one space between words, at most 200 characters. */
@@ -146,7 +151,7 @@ type Ids = readonly (number | string)[]
 
 /** Within-run identity of an alert, the same idea as the collection's `filterKey`. */
 export const alertDedupeKey = (email: string, filters: { categories: Ids; keywords: null | string; locations: Ids; types: Ids }): string => {
-  const ids = (list: Ids) => [...new Set(list.map(String))].toSorted().join(',')
+  const ids = (list: Ids) => sortedCopy([...new Set(list.map(String))], (a, b) => a.localeCompare(b)).join(',')
   return [email, (filters.keywords ?? '').toLowerCase(), ids(filters.categories), ids(filters.types), ids(filters.locations)].join('|')
 }
 
@@ -166,7 +171,7 @@ type LegacySavedJob = { jobId: number; userId: number }
 type Doc = Record<string, any>
 type Filter = 'categories' | 'locations' | 'types'
 
-const sorted = (record: Record<string, number>) => Object.fromEntries(Object.entries(record).toSorted(([a], [b]) => a.localeCompare(b)))
+const sorted = (record: Record<string, number>) => Object.fromEntries(sortedCopy(Object.entries(record), ([a], [b]) => a.localeCompare(b)))
 
 const tenantDocs = async (ctx: ImportContext, collection: string, tenantPath = 'tenant'): Promise<Doc[]> =>
   (
@@ -323,7 +328,7 @@ export const alertsImporters = (
       }
       const found = new Set(rows.map((row) => row.userId))
       count('alerts', 'active subscribers without a user row', [...active].filter((id) => !found.has(id)).length)
-      yield* rows.toSorted((a, b) => a.userId - b.userId)
+      yield* sortedCopy(rows, (a, b) => a.userId - b.userId)
     },
     report: () => sorted(tallies.alerts),
   }
@@ -373,7 +378,7 @@ export const alertsImporters = (
       }
       const starred = await readUserMeta(reader, [STARRED_JOBS_META])
       count('savedJobs', 'users with saved jobs', starred.size)
-      for (const [userId, entry] of [...starred].toSorted(([a], [b]) => a - b)) {
+      for (const [userId, entry] of sortedCopy([...starred], ([a], [b]) => a - b)) {
         for (const jobId of parseStarredJobs(entry[STARRED_JOBS_META] ?? [])) yield { jobId, userId }
       }
     },
