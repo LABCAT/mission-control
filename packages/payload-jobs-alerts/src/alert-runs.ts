@@ -1,146 +1,69 @@
 import type { CollectionConfig, Field } from 'payload'
 
+import { alertSubscriptionReadAccess } from './subscriptions'
+
 /**
- * Alert run log (PJ-48): one record per run per tenant.
- * Track when a daily/weekly digest started/finished,
- * how many alerts were checked, and how many emails were sent/failed.
- * No PII is stored; per-email detail comes from the email log.
+ * Alert run log (PJ-48): one record per digest run per tenant that had alerts to send. It says
+ * when the run happened and how many alerts and emails it handled, so a site manager can see the
+ * digest is running. No addresses are stored; per-email detail comes from the email log.
+ *
+ * Read only for everyone: the digest task writes with `overrideAccess: true`.
  */
 
 export const ALERT_RUNS_SLUG = 'alert-runs'
 
-/** Frequencies an alert run can be scheduled for. */
-export const ALERT_RUN_FREQUENCIES = ['daily', 'weekly'] as const
-export type AlertRunFrequency = (typeof ALERT_RUN_FREQUENCIES)[number]
-
-/** The schedule interval for a run (seconds-based cron, 6 fields). */
-export type AlertRunSchedule = {
-  cron: string // e.g. "0 9 * * *" for 9am daily
-}
-
-/** Raw data for one alert run record. */
-export type AlertRunDoc = {
-  /** When the run started (UTC). */
-  startedAt: string
-  /** When the run finished (UTC), or null if still running. */
-  finishedAt?: string
-  /** How many alerts were checked during this run. */
-  alertsChecked: number
-  /** How many alert emails were successfully sent. */
-  emailsSent: number
-  /** How many alert emails failed to send. */
-  emailsFailed: number
-  /** The tenant this run belongs to. */
-  tenant: number | string
-  /** The frequency this run is scheduled for. */
-  frequency: AlertRunFrequency
-  /** The cron schedule for when this run should execute. */
-  schedule: AlertRunSchedule
-}
-
-/** Field definitions for the alert-runs collection. */
-export const alertRunsFields = (): Field[] => [
-  {
-    name: 'startedAt',
-    type: 'date',
-    required: true,
-    admin: {
-      description: 'When the daily/weekly digest run started (UTC).',
-      readOnly: true,
-    },
-  },
-  {
-    name: 'finishedAt',
-    type: 'date',
-    admin: {
-      description: 'When the run finished (UTC). Null if still running.',
-    },
-  },
-  {
-    name: 'alertsChecked',
-    type: 'number',
-    defaultValue: 0,
-    admin: {
-      description: 'How many alerts were checked during this run.',
-    },
-  },
-  {
-    name: 'emailsSent',
-    type: 'number',
-    defaultValue: 0,
-    admin: {
-      description: 'How many alert emails were successfully sent.',
-    },
-  },
-  {
-    name: 'emailsFailed',
-    type: 'number',
-    defaultValue: 0,
-    admin: {
-      description: 'How many alert emails failed to send.',
-    },
-  },
-  {
-    name: 'tenant',
-    type: 'relationship',
-    relationTo: 'tenants',
-    required: true,
-    admin: {
-      description: 'The tenant this run belongs to.',
-    },
-  },
-  {
-    name: 'frequency',
-    type: 'select',
-    defaultValue: 'daily',
-    options: [
-      { label: 'Daily', value: 'daily' },
-      { label: 'Weekly', value: 'weekly' },
-    ],
-    admin: {
-      description: 'How often the digest goes out. Daily is the legacy behaviour.',
-    },
-  },
-  {
-    name: 'schedule',
-    type: 'group',
-    fields: [
-      {
-        name: 'cron',
-        type: 'text',
-        defaultValue: '0 9 * * *',
-        admin: {
-          description:
-            'Cron schedule (6 fields, seconds first) for when this run should execute. e.g. "0 9 * * *" for 9am daily.',
-        },
-      },
-    ],
-    admin: {
-      description: 'The cron schedule for when this digest run should execute.',
-    },
-  },
+export const alertRunFields = (): Field[] => [
+  { name: 'startedAt', type: 'date', required: true, index: true, admin: { readOnly: true } },
+  { name: 'finishedAt', type: 'date', admin: { readOnly: true } },
+  { name: 'alertsChecked', type: 'number', defaultValue: 0, admin: { description: 'Alerts that were due.' } },
+  { name: 'emailsSent', type: 'number', defaultValue: 0 },
+  { name: 'emailsFailed', type: 'number', defaultValue: 0 },
 ]
 
 /**
- * Collection config for the alert-runs collection.
- * In single-tenant mode the `tenant` field is optional (falls back to the single tenant).
+ * In multi-tenant mode the multi-tenant plugin adds the `tenant` field, as it does for the
+ * subscriptions, so the host lists this slug in its plugin's `collections`.
  */
-export const alertRunCollection = (): CollectionConfig => ({
-  slug: ALERT_RUNS_SLUG,
+export const alertRunCollection = ({
+  slug = ALERT_RUNS_SLUG,
+  tenantScoped = true,
+}: { slug?: string; tenantScoped?: boolean } = {}): CollectionConfig => ({
+  slug,
+  access: {
+    create: () => false,
+    delete: () => false,
+    read: alertSubscriptionReadAccess(tenantScoped),
+    update: () => false,
+  },
   admin: {
-    defaultColumns: ['tenant', 'startedAt', 'frequency', 'emailsSent', 'emailsFailed'],
-    description: 'Alert digest run log. One record per run per tenant.',
-    useAsTitle: 'tenant',
+    defaultColumns: ['startedAt', 'alertsChecked', 'emailsSent', 'emailsFailed'],
+    description: 'One record per alert digest run. Read only.',
     group: 'Job board',
+    useAsTitle: 'startedAt',
   },
-  fields: alertRunsFields(),
-  hooks: {
-    beforeChange: [
-      async ({ data, originalDoc, req }) => {
-        // Tenant will be set by the task handler
-        return data
-      },
-    ],
-  },
+  fields: alertRunFields(),
   versions: false,
 })
+
+/** A digest that has not run for this many days is flagged as missed. */
+export const MISSED_RUN_DAYS = 2
+
+/**
+ * A tenant has missed its digest when it has alerts waiting and the log shows no run for more
+ * than two days (or none at all, once the alerts are older than that). Shown to site managers.
+ */
+export const isRunMissed = ({
+  lastRunAt,
+  now,
+  oldestAlertAt,
+}: {
+  lastRunAt: null | string | undefined
+  now: Date
+  oldestAlertAt: null | string | undefined
+}): boolean => {
+  const limit = MISSED_RUN_DAYS * 24 * 60 * 60 * 1000
+  const since = lastRunAt ?? oldestAlertAt
+  if (!since) return false
+
+  return now.getTime() - new Date(since).getTime() > limit
+}

@@ -17,7 +17,7 @@ import {
  * `sendEmail` to `payloadJobsAlerts`; it has the same shape as `sendTemplate` plus the context.
  */
 
-export const ALERT_EMAIL_EVENTS = ['alert-confirm', 'alert-manage-link'] as const
+export const ALERT_EMAIL_EVENTS = ['alert-confirm', 'alert-digest', 'alert-manage-link'] as const
 export type AlertEmailEvent = (typeof ALERT_EMAIL_EVENTS)[number]
 
 /** The record an alert email is about. `variables` are exactly the chips the event declares. */
@@ -67,6 +67,26 @@ export const ALERT_EMAIL_TEMPLATE_EVENTS: EmailTemplateEvent[] = [
       variable('frequency', 'How often it is sent (daily or weekly)'),
       variable('confirmUrl', 'Confirmation link'),
       variable('manageUrl', 'Manage my alerts link'),
+    ],
+  },
+  {
+    defaultBody: [
+      ['New jobs on ', { variable: 'siteName' }, ' for your alert ', { variable: 'alertSummary' }, ' (', { variable: 'frequency' }, '):'],
+      [{ variable: 'jobList' }],
+      ['Manage your alerts: ', { variable: 'manageUrl' }],
+      ['Stop this alert: ', { variable: 'unsubscribeUrl' }],
+    ],
+    defaultSubject: 'New jobs on {{siteName}}',
+    label: 'Job alert: new jobs digest',
+    recipient: (doc) => (typeof doc.email === 'string' ? doc.email : undefined),
+    slug: 'alert-digest',
+    variables: [
+      variable('siteName', 'Site name'),
+      variable('alertSummary', 'What the alert searches for'),
+      variable('frequency', 'How often it is sent (daily or weekly)'),
+      variable('jobList', 'The new jobs, one per line with a link (up to 20)'),
+      variable('manageUrl', 'Manage my alerts link'),
+      variable('unsubscribeUrl', 'Stop this alert link'),
     ],
   },
   {
