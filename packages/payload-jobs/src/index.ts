@@ -11,6 +11,7 @@ import type {
 import { accountAuthEndpoints, type AccountAuthOptions } from './account-auth'
 import { withApplicationEndpoints } from './application-endpoints'
 import { savedJobsCollection } from './collections/saved-jobs'
+import { withSavedJobsCleanup } from './saved-jobs-cleanup'
 import { withSavedJobsEndpoints } from './saved-jobs-endpoints'
 import { applicationFileDownloadEndpoint, applyEndpoint, type ApplyOptions } from './apply'
 import { signInEndpoints } from './sign-in'
@@ -504,18 +505,21 @@ const jobBoardPlugin =
       ...config,
       collections: config.collections?.map((collection) =>
         collection.slug === usersSlug
-          ? withPersonalDataRemoval(
-              withOrganisationField(
-                withLegacyPasswords(collection),
-                tenancy === 'multi',
-                slugs.organisations,
+          ? withSavedJobsCleanup(
+              withPersonalDataRemoval(
+                withOrganisationField(
+                  withLegacyPasswords(collection),
+                  tenancy === 'multi',
+                  slugs.organisations,
+                ),
+                {
+                  alertSubscriptionsSlug: options.alertSubscriptionsSlug ?? 'alert-subscriptions',
+                  applicationsSlug: APPLICATIONS_SLUG,
+                  filesSlug: APPLICATION_FILES_SLUG,
+                  usersSlug,
+                },
               ),
-              {
-                alertSubscriptionsSlug: options.alertSubscriptionsSlug ?? 'alert-subscriptions',
-                applicationsSlug: APPLICATIONS_SLUG,
-                filesSlug: APPLICATION_FILES_SLUG,
-                usersSlug,
-              },
+              { field: 'user', savedJobsSlug: slugs.savedJobs },
             )
           : collection,
       ),
@@ -814,14 +818,14 @@ const jobBoardPlugin =
           ? 'documents'
           : null
         : options.documentsSlug
-    const baseJobs = withOrderDeleteGuard(jobsCollection({
+    const baseJobs = withSavedJobsCleanup(withOrderDeleteGuard(jobsCollection({
       access: collectionOptions.jobs?.access,
       documentsSlug,
       richTextDescription: Boolean(config.editor),
       slugs,
       tenantScoped: tenancy === 'multi',
       withOrder: true,
-    }), 'jobs', 'job', slugs.orders)
+    }), 'jobs', 'job', slugs.orders), { field: 'job', savedJobsSlug: slugs.savedJobs })
 
     // Orders go last, after coupons, so the existing compound index names keep their numbers.
     const paymentProviders = resolvePaymentProviders(options.orders?.paymentProviders ?? [])
