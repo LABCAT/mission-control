@@ -13,8 +13,8 @@ import { defineMiddleware } from 'astro:middleware'
 import { siteEnv } from './env'
 import { vwokLegacyAnswer } from './legacy-routes'
 import { servePublic } from './public-cache'
-import { parseDirectoryFilters } from '@mission-control/launchpad/organisations/directory'
-import type { DirectoryFilters } from '@mission-control/launchpad/organisations/directory'
+import { parseDirectoryFilters } from '@mission-control/launchpad/organisations'
+import type { DirectoryFilters } from '@mission-control/launchpad/organisations'
 import type { CacheParamRule } from '@mission-control/launchpad/tenant/cache-key'
 
 export const onRequest = defineMiddleware(async (context, next) => {
@@ -29,7 +29,6 @@ export const onRequest = defineMiddleware(async (context, next) => {
   }
 
   const url = new URL(context.request.url)
-  const directoryFilters: DirectoryFilters = parseDirectoryFilters(url.searchParams)
   const directoryFilterRules: readonly CacheParamRule[] = [
     { kind: 'value', name: 'type' },
     { kind: 'value', name: 'size' },
