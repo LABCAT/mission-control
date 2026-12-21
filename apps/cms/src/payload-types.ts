@@ -569,6 +569,39 @@ export interface Tenant {
     trustOnApproval?: boolean | null;
   };
   /**
+   * The “Post a job” sign-up: what it asks, how duplicates are handled and who may invite colleagues. Every rule is per site.
+   */
+  employerSignup?: {
+    /**
+     * What the sign-up question is set to until the visitor changes it.
+     */
+    defaultKind?: ('employer' | 'agency') | null;
+    /**
+     * A name match never blocks a sign-up: the organisation is created and flagged as a possible duplicate.
+     */
+    duplicateHandling?: ('flag-and-ask' | 'flag' | 'off') | null;
+    /**
+     * Owners can invite colleagues to their organisation by email.
+     */
+    allowMembers?: boolean | null;
+    /**
+     * Days an invite link works.
+     */
+    inviteDays?: number | null;
+    /**
+     * Days the existing owner has to answer a join request.
+     */
+    joinRequestDays?: number | null;
+    /**
+     * Refuse sign-ups from throwaway email domains.
+     */
+    blockDisposableEmails?: boolean | null;
+    /**
+     * More domains to refuse, one per line (for example mailinator.com).
+     */
+    extraDisposableDomains?: string | null;
+  };
+  /**
    * Days a site sign-in lasts when "Keep me signed in" is not ticked.
    */
   sessionDefaultDays?: number | null;
@@ -716,6 +749,14 @@ export interface User {
    * Owners manage billing, the profile and members.
    */
   organisationRole?: ('owner' | 'member') | null;
+  /**
+   * May spend the organisation’s job credits when posting.
+   */
+  useCredits?: boolean | null;
+  /**
+   * May pay for listings at checkout. Owners and site managers always can.
+   */
+  canBuy?: boolean | null;
   tenants?:
     | {
         tenant: number | Tenant;
@@ -769,7 +810,9 @@ export interface Organisation {
    * Used in the organisation page URL. Unique within the tenant.
    */
   slug: string;
-  type?: ('business' | 'government' | 'nfp' | 'consultant' | 'recruiter' | 'social-enterprise') | null;
+  type?:
+    | ('employer' | 'agency' | 'business' | 'government' | 'nfp' | 'consultant' | 'recruiter' | 'social-enterprise')
+    | null;
   size?: ('1-10' | '11-50' | '51-200' | '201-500' | '500-plus') | null;
   about?: string | null;
   /**
@@ -813,6 +856,10 @@ export interface Organisation {
    * Flagged as a possible duplicate of another organisation. Its page cannot be public, and its jobs stay off any official page, until a site manager merges or clears it.
    */
   possibleDuplicate?: boolean | null;
+  /**
+   * Set by “Merge organisations”: this organisation was merged into the one named here. Its jobs, members, orders and credits moved, and its old page can redirect.
+   */
+  mergedInto?: (number | null) | Organisation;
   /**
    * Known customers pay by invoice instead of at checkout.
    */
@@ -2257,6 +2304,9 @@ export interface EmailTemplate {
     | 'application-received'
     | 'application-copy'
     | 'application-admin-copy'
+    | 'organisation-invite'
+    | 'organisation-join-request'
+    | 'organisation-possible-duplicate'
     | 'alert-confirm'
     | 'alert-manage-link';
   /**
@@ -2972,6 +3022,8 @@ export interface UsersSelect<T extends boolean = true> {
   removedFromTenants?: T;
   organisation?: T;
   organisationRole?: T;
+  useCredits?: T;
+  canBuy?: T;
   tenants?:
     | T
     | {
@@ -3238,6 +3290,17 @@ export interface TenantsSelect<T extends boolean = true> {
         newEmployerGoLive?: T;
         trustOnApproval?: T;
       };
+  employerSignup?:
+    | T
+    | {
+        defaultKind?: T;
+        duplicateHandling?: T;
+        allowMembers?: T;
+        inviteDays?: T;
+        joinRequestDays?: T;
+        blockDisposableEmails?: T;
+        extraDisposableDomains?: T;
+      };
   sessionDefaultDays?: T;
   sessionKeepSignedInDays?: T;
   packCreditsUsableAt?: T;
@@ -3376,6 +3439,7 @@ export interface OrganisationsSelect<T extends boolean = true> {
   trusted?: T;
   pageEnabled?: T;
   possibleDuplicate?: T;
+  mergedInto?: T;
   canPayByInvoice?: T;
   billingEmail?: T;
   xeroContactCode?: T;
@@ -4501,7 +4565,16 @@ export interface Variable {
     | 'cvLink'
     | 'coverLetterLink'
     | 'linksExpireAt'
+    | 'inviterName'
     | 'siteName'
+    | 'inviteLink'
+    | 'expiresAt'
+    | 'requesterName'
+    | 'requesterEmail'
+    | 'requesterOrganisationName'
+    | 'approveLink'
+    | 'denyLink'
+    | 'matchedName'
     | 'alertSummary'
     | 'frequency'
     | 'confirmUrl'

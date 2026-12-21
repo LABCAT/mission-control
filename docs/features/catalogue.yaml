@@ -1000,8 +1000,10 @@ stories:
     settings:
       - organisations.duplicateHandling
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/employer-signup.integration.test.ts
+      - packages/payload-jobs/src/employer-signup-rules.test.ts
 
   - id: S-063
     area: Organisations
@@ -1022,12 +1024,14 @@ stories:
     story: "A site manager merges two organisations, moving jobs, members and orders."
     steps:
       - "Choose Merge on a flagged duplicate and confirm the target."
-    expected: "Jobs, members, orders and credits move to the target; the old organisation is archived and its page redirects."
+    expected: "Jobs, members, orders and credits move to the target (the credit ledger is append-only, so the balance moves as a pair of adjustments); both duplicate flags clear, the old organisation is hidden and records which organisation it was merged into so its page can redirect, and the merge is written to the audit log."
     settings:
       - organisations.merge
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/employer-signup.integration.test.ts
+      - packages/payload-jobs/src/admin/MergeOrganisationsButton.test.ts
 
   - id: S-065
     area: Organisations
@@ -4217,3 +4221,56 @@ stories:
     status: built
     tests:
       - packages/payload-jobs/src/email-engine/deliverability.integration.test.ts
+
+  - id: S-390
+    area: Organisations
+    role: employer
+    story: "The CMS creates an employer's user and organisation together from the Post a job sign-up (the form is PJ-82, story S-025)."
+    steps:
+      - "Submit the sign-up with an email, a name, an organisation name and employer or agency."
+      - "Submit it again with the same address, with the honeypot filled, without Turnstile, from a disposable domain, and past the rate limit."
+    expected: "One user and one organisation are created in one step, the user is the owner and the organisation is an employer (or agency, as asked, defaulting per site). One sign-in code email verifies the address and signs the owner in. A repeat of an existing address, a honeypot hit and a successful sign-up all answer the same 202, so the form cannot be used to find registered addresses. Turnstile is required, disposable domains (built-in plus the site's own) are refused, and limits apply per visitor IP and per address with Retry-After."
+    settings:
+      - organisations.defaultKind
+      - security.blockDisposableEmails
+      - security.rateLimits
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/employer-signup.integration.test.ts
+      - packages/payload-jobs/src/employer-signup-rules.test.ts
+
+  - id: S-391
+    area: Organisations
+    role: org owner
+    story: "The CMS lets an organisation's owner invite, revoke and manage members, and an invitee join (the team screen is PJ-82, story S-060)."
+    steps:
+      - "As the owner, invite a colleague, list the open invites and revoke one."
+      - "Accept an invite with the emailed token, set a password, and sign in."
+      - "As the owner, change a member's credit and purchase switches, and remove them."
+      - "Try the same as a member, as another organisation's owner, with an expired link, with another site's link and as an existing member of another organisation."
+    expected: "Only the owner manages members and invites. The invitee becomes a member of that organisation only, verified and signed in, with the use-credits and can-buy switches the owner chose (defaults on and off). A link works once, expires, dies with a revoked invite and does not work on another site. An existing account in another organisation, or a seeker or staff account, is never moved or re-roled. Sites can turn invites off."
+    settings:
+      - organisations.allowMembers
+      - organisations.inviteDays
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/employer-signup.integration.test.ts
+
+  - id: S-392
+    area: Organisations
+    role: org owner
+    story: "The CMS lets the existing owner approve or deny a join request from the emailed link, once (the confirm page is PJ-82, story S-063)."
+    steps:
+      - "Sign up with the name of an existing organisation."
+      - "Approve the request with its token; try it again."
+      - "Deny another request; try an expired, unknown and other-site token."
+    expected: "Approving moves the requester, their jobs and anything else they have into the existing organisation and clears the flag, once. Denying changes nothing and keeps the flag for a site manager. Expired, unknown, spent and other-site tokens are refused without being spent."
+    settings:
+      - organisations.duplicateHandling
+      - organisations.joinRequestDays
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/employer-signup.integration.test.ts
