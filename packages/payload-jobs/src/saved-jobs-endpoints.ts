@@ -3,6 +3,7 @@ import type { CollectionConfig, CollectionSlug, Endpoint, PayloadRequest } from 
 import { isSeekerOnly, type MissionControlUser } from './access'
 import { SAVED_JOBS_MAX_ITEMS } from './collections/saved-jobs'
 import { tenantIDOf } from './catalog'
+import { isLiveJob } from './job-status'
 import { DEFAULT_PAYLOAD_JOBS_SLUGS, type PayloadJobsCollectionSlugs } from './slugs'
 
 /**
@@ -94,8 +95,9 @@ export const saveJobEndpoint = (options: SavedJobsEndpointOptions = {}): Endpoin
       const job = (await req.payload
         .findByID({ collection: slugs.jobs as CollectionSlug, depth: 0, id: jobId, overrideAccess: true })
         .catch(() => null)) as Doc | null
-      // Only published jobs can be saved. Anything else is a 404, like a job that does not exist.
-      if (!job || job.status !== 'published') return json({ error: 'not_found' }, 404)
+      // Only live jobs can be saved (published and not expired, the rule listings use). Anything
+      // else is a 404, like a job that does not exist.
+      if (!job || !isLiveJob(job)) return json({ error: 'not_found' }, 404)
 
       const existing = await req.payload.find({
         collection: slugs.savedJobs as CollectionSlug,
@@ -106,15 +108,30 @@ export const saveJobEndpoint = (options: SavedJobsEndpointOptions = {}): Endpoin
       })
       if (existing.docs[0]) return json({ id: existing.docs[0].id, saved: true })
 
-      const created = await req.payload.create({
-        collection: slugs.savedJobs as CollectionSlug,
-        // Ids are numeric on this install; the generic collection type cannot say so.
-        data: { job: job.id, tenant: tenantIDOf(job.tenant), user: seeker.userID } as never,
-        depth: 0,
-        overrideAccess: true,
-      })
+      try {
+        const created = await req.payload.create({
+          collection: slugs.savedJobs as CollectionSlug,
+          // Ids are numeric on this install; the generic collection type cannot say so.
+          data: { job: job.id, tenant: tenantIDOf(job.tenant), user: seeker.userID } as never,
+          depth: 0,
+          overrideAccess: true,
+        })
 
-      return json({ id: created.id, saved: true }, 201)
+        return json({ id: created.id, saved: true }, 201)
+      } catch (error) {
+        // A double click or two tabs can race past the check above and hit the unique index on
+        // (user, job). The job is saved either way, so answer as the duplicate does.
+        const raced = await req.payload.find({
+          collection: slugs.savedJobs as CollectionSlug,
+          depth: 0,
+          limit: 1,
+          overrideAccess: true,
+          where: { and: [{ user: { equals: seeker.userID } }, { job: { equals: job.id } }] },
+        })
+        if (raced.docs[0]) return json({ id: raced.docs[0].id, saved: true })
+
+        throw error
+      }
     },
     method: 'post',
     path: SAVED_JOBS_PATH,
