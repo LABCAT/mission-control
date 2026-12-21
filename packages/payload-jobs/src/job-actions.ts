@@ -94,7 +94,7 @@ const updateStatus = async ({
 }
 
 /** End a live listing without refunding its credit. The expired lifecycle hook is the cache invalidation point. */
-export const endJobEarly = (args: JobActionArgs): Promise<{ changed: boolean; job: Doc }> => {
+export const endJobEarly = async (args: JobActionArgs): Promise<{ changed: boolean; job: Doc }> => {
   const { payload, req } = args
   const allowEndEarly = (payload.config as any)?.custom?.payloadJobs?.allowEndEarly
   const isSuper = isSuperAdmin(req.user as MissionControlUser | null | undefined)
@@ -111,7 +111,19 @@ export const cancelJob = async (args: JobActionArgs): Promise<{ changed: boolean
   const { payload } = args
   const { job } = await jobOf(args)
 
-  // If the job is waiting_for_purchase, also cancel its linked order
+  // Validate job status first, then cancel the linked order and the job together
+  // This ensures consistent behavior if the job moved status between validation and action
+  if (job.status !== 'waiting_for_purchase') {
+    // For non-waiting_for_purchase jobs, just update status directly
+    return updateStatus({
+      args,
+      from: ['draft', 'pending', 'waiting_for_purchase'],
+      note: 'Cancelled before publication',
+      status: 'cancelled',
+    })
+  }
+
+  // If the job is waiting_for_purchase, also cancel its linked order first
   if (job.status === 'waiting_for_purchase' && job.order) {
     const orderID = tenantIDOf(job.order)
     if (orderID !== null) {
@@ -126,6 +138,7 @@ export const cancelJob = async (args: JobActionArgs): Promise<{ changed: boolean
     }
   }
 
+  // Then update the job status
   return updateStatus({
     args,
     from: ['draft', 'pending', 'waiting_for_purchase'],
