@@ -1,6 +1,6 @@
 import type { CollectionConfig, CollectionSlug, Endpoint, PayloadRequest } from 'payload'
 
-import { isSeekerOnly, type MissionControlUser } from './access'
+import { getUserTenantIDs, isSeekerOnly, type MissionControlUser } from './access'
 import { SAVED_JOBS_MAX_ITEMS } from './collections/saved-jobs'
 import { tenantIDOf } from './catalog'
 import { isLiveJob } from './job-status'
@@ -23,6 +23,8 @@ export const SAVED_JOB_IS_SAVED_PATH = '/:jobId/is-saved'
 
 export type SavedJobsEndpointOptions = {
   slugs?: PayloadJobsCollectionSlugs
+  /** Multi-tenant mode: a seeker can only save jobs of a site they belong to. Default true. */
+  tenantScoped?: boolean
 }
 
 type Doc = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -34,12 +36,14 @@ const userOf = (req: PayloadRequest): MissionControlUser | null =>
   (req.user as MissionControlUser | null | undefined) ?? null
 
 /** The signed-in seeker, or the response to send instead. */
-const seekerOf = (req: PayloadRequest): { response: Response } | { userID: number | string } => {
+const seekerOf = (
+  req: PayloadRequest,
+): { response: Response } | { tenantIDs: (number | string)[]; userID: number | string } => {
   const user = userOf(req)
   if (!user || user.id === undefined) return { response: json({ error: 'unauthorised' }, 401) }
   if (!isSeekerOnly(user)) return { response: json({ error: 'forbidden' }, 403) }
 
-  return { userID: user.id }
+  return { tenantIDs: getUserTenantIDs(user), userID: user.id }
 }
 
 const routeParam = (req: PayloadRequest, name: string): null | number | string => {
@@ -82,6 +86,7 @@ export const listSavedJobsEndpoint = (options: SavedJobsEndpointOptions = {}): E
 
 export const saveJobEndpoint = (options: SavedJobsEndpointOptions = {}): Endpoint => {
   const slugs = options.slugs ?? DEFAULT_PAYLOAD_JOBS_SLUGS
+  const tenantScoped = options.tenantScoped ?? true
 
   return {
     handler: async (req) => {
@@ -98,6 +103,13 @@ export const saveJobEndpoint = (options: SavedJobsEndpointOptions = {}): Endpoin
       // Only live jobs can be saved (published and not expired, the rule listings use). Anything
       // else is a 404, like a job that does not exist.
       if (!job || !isLiveJob(job)) return json({ error: 'not_found' }, 404)
+      // A job of another site is a 404 too: a seeker saves jobs of the sites they belong to.
+      if (tenantScoped) {
+        const jobTenant = tenantIDOf(job.tenant)
+        if (jobTenant === null || !seeker.tenantIDs.map(String).includes(String(jobTenant))) {
+          return json({ error: 'not_found' }, 404)
+        }
+      }
 
       const existing = await req.payload.find({
         collection: slugs.savedJobs as CollectionSlug,

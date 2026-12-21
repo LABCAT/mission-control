@@ -207,6 +207,7 @@ export const payloadJobsTenantCollections = (
   slugs.emailTemplates,
   slugs.emailLog,
   slugs.emailSuppressions,
+  slugs.savedJobs,
 ]
 
 /**
@@ -516,6 +517,7 @@ const jobBoardPlugin =
                   alertSubscriptionsSlug: options.alertSubscriptionsSlug ?? 'alert-subscriptions',
                   applicationsSlug: APPLICATIONS_SLUG,
                   filesSlug: APPLICATION_FILES_SLUG,
+                  savedJobsSlug: slugs.savedJobs,
                   usersSlug,
                 },
               ),
@@ -1087,10 +1089,9 @@ const jobBoardPlugin =
           savedJobsCollection({
             jobsSlug: slugs.jobs,
             slug: slugs.savedJobs,
-            tenantsSlug: tenancy === 'multi' ? tenantsSlug : null,
             usersSlug,
           }),
-          { slugs },
+          { slugs, tenantScoped: tenancy === 'multi' },
         ),
         // Orders go last (PJ-23), so no existing compound index name shifts.
         grantingOrders,

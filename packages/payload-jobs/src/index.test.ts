@@ -498,6 +498,7 @@ describe('collection slug overrides', () => {
       'mail-templates',
       'mail-log',
       'mail-blocks',
+      'seeker-saves',
     ])
   })
 

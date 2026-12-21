@@ -2198,9 +2198,9 @@ export interface Application {
  */
 export interface SavedJob {
   id: number;
+  tenant?: (number | null) | Tenant;
   user: number | User;
   job: number | Job;
-  tenant?: (number | null) | Tenant;
   createdBy?: {
     relationTo: 'users';
     value: number | User;
@@ -3747,9 +3747,9 @@ export interface ApplicationsSelect<T extends boolean = true> {
  * via the `definition` "saved-jobs_select".
  */
 export interface SavedJobsSelect<T extends boolean = true> {
+  tenant?: T;
   user?: T;
   job?: T;
-  tenant?: T;
   createdBy?: T;
   updatedBy?: T;
   updatedAt?: T;
