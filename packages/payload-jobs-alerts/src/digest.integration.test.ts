@@ -254,4 +254,38 @@ describe('alert digest run @S-088', () => {
 
     expect(result.missedRun).toBe(true)
   })
+
+  it('does not flag a weekly-only tenant as missed between its Monday runs', async () => {
+    await alert(harness.tenantA.id, { createdAt: '2026-12-01T00:00:00Z', frequency: 'weekly', lastSentAt: '2026-12-14T00:00:00Z' })
+    await job(harness.tenantA.id)
+    await run(MONDAY_RUN)
+
+    const [thursday] = await run(new Date('2026-12-23T22:30:00Z')) // Friday 09:30 local, 4 days on
+
+    expect(thursday).toMatchObject({ alertsChecked: 0, missedRun: false })
+  })
+
+  it('keeps the window when there are new jobs but the site has no domain, and sends once it has one', async () => {
+    await harness.payload.update({ collection: 'tenants', data: { domains: [] } as never, id: harness.tenantA.id, overrideAccess: true })
+    const a = await alert(harness.tenantA.id, { lastSentAt: '2026-12-19T00:00:00Z' })
+    await job(harness.tenantA.id)
+
+    const [first] = await run(MONDAY_RUN)
+
+    expect(first).toMatchObject({ emailsFailed: 1, emailsSent: 0 })
+    expect(sent).toHaveLength(0)
+    const after = (await harness.payload.findByID({ collection: ALERT_SUBSCRIPTIONS_SLUG, id: a.id, depth: 0, overrideAccess: true })) as unknown as {
+      lastSentAt: string
+    }
+    expect(new Date(after.lastSentAt).toISOString()).toBe('2026-12-19T00:00:00.000Z')
+
+    await harness.payload.update({
+      collection: 'tenants',
+      data: { domains: [{ domain: 'a.example.test' }] } as never,
+      id: harness.tenantA.id,
+      overrideAccess: true,
+    })
+    await run(new Date('2026-12-20T23:30:00Z'))
+    expect(sent).toHaveLength(1)
+  })
 })

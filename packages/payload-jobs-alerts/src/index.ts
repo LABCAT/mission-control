@@ -8,7 +8,7 @@ import {
   type CollectionAccess,
 } from '@mission-control/payload-jobs'
 
-import { alertRunCollection } from './alert-runs'
+import { alertRunCollection, ALERT_RUNS_SLUG } from './alert-runs'
 import { runAlertDigestTask, RUN_ALERT_DIGEST_TASK } from './digest'
 import { alertEndpoints, type AlertEndpointsOptions } from './endpoints'
 import { alertSettingsFields } from './settings'
@@ -46,10 +46,12 @@ export type PayloadJobsAlertsOptions = Omit<AlertEndpointsOptions, 'alertsSlug' 
  * A tenant that leaves `alerts` out of its `addOns` setting sees no subscribers and can add none.
  *
  * In multi-tenant mode the host lists the collection in the multi-tenant plugin's `collections`;
- * `alertsTenantCollections(options)` returns its slug.
+ * `alertsTenantCollections(options)` returns its slug and the digest run log's (PJ-48), which
+ * the plugin adds only on multi-tenant sites, where this list is used.
  */
 export const alertsTenantCollections = (options: PayloadJobsAlertsOptions = {}): string[] => [
   options.slug ?? ALERT_SUBSCRIPTIONS_SLUG,
+  ALERT_RUNS_SLUG,
 ]
 
 export const payloadJobsAlerts =

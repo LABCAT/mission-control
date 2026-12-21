@@ -97,8 +97,8 @@ describe('alert subscription collection config', () => {
     })
     expect(await read({ req: reqFor(['alerts']) })).toBe(true)
     expect(await read({ req: reqFor(['reports']) })).toBe(false)
-    expect(alertsTenantCollections({ slug: 'subscribers' })).toEqual(['subscribers'])
-    expect(alertsTenantCollections()).toEqual([ALERT_SUBSCRIPTIONS_SLUG])
+    expect(alertsTenantCollections({ slug: 'subscribers' })).toEqual(['subscribers', 'alert-runs'])
+    expect(alertsTenantCollections()).toEqual([ALERT_SUBSCRIPTIONS_SLUG, 'alert-runs'])
   })
 
   it('needs payloadJobs() before it, and refuses a clashing slug', async () => {

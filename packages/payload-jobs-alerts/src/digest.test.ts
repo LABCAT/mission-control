@@ -70,6 +70,14 @@ describe('missed runs @S-088', () => {
     expect(isRunMissed({ lastRunAt: '2026-12-20T09:00:00Z', now, oldestAlertAt: '2026-01-01T00:00:00Z' })).toBe(false)
   })
 
+  it('gives weekly-only tenants a week and a day, so Thursday after a Monday run is not missed', () => {
+    const thursday = new Date('2026-12-24T09:00:00Z')
+    const monday = '2026-12-21T09:00:00Z'
+    expect(isRunMissed({ frequency: 'daily', lastRunAt: monday, now: thursday, oldestAlertAt: null })).toBe(true)
+    expect(isRunMissed({ frequency: 'weekly', lastRunAt: monday, now: thursday, oldestAlertAt: null })).toBe(false)
+    expect(isRunMissed({ frequency: 'weekly', lastRunAt: monday, now: new Date('2026-12-30T09:00:00Z'), oldestAlertAt: null })).toBe(true)
+  })
+
   it('flags alerts that have waited with no run at all, but not a brand new one', () => {
     expect(isRunMissed({ lastRunAt: null, now, oldestAlertAt: '2026-12-10T00:00:00Z' })).toBe(true)
     expect(isRunMissed({ lastRunAt: null, now, oldestAlertAt: '2026-12-21T00:00:00Z' })).toBe(false)

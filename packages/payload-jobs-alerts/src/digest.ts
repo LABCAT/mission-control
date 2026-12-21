@@ -176,6 +176,7 @@ export const runTenantDigest = async (
   // Page through the tenant's alerts; collect only the ones due now.
   const due: DigestAlert[] = []
   let oldest: null | string = null
+  let hasDaily = false
   for (let page = 1; ; page += 1) {
     const result = await payload.find({
       collection: alertsSlug as CollectionSlug,
@@ -188,6 +189,7 @@ export const runTenantDigest = async (
     })
     for (const doc of result.docs as unknown as DigestAlert[]) {
       oldest ??= doc.createdAt
+      if (doc.frequency !== 'weekly') hasDaily = true
       if (isDigestDue({ frequency: doc.frequency, lastSentAt: doc.lastSentAt, now, runHour, timeZone })) due.push(doc)
     }
     if (!result.hasNextPage) break
@@ -203,7 +205,12 @@ export const runTenantDigest = async (
       where: { and: scope },
     })
   ).docs[0] as undefined | { startedAt?: string }
-  const missedRun = isRunMissed({ lastRunAt: lastRun?.startedAt, now, oldestAlertAt: oldest })
+  const missedRun = isRunMissed({
+    frequency: hasDaily ? 'daily' : 'weekly',
+    lastRunAt: lastRun?.startedAt,
+    now,
+    oldestAlertAt: oldest,
+  })
 
   if (due.length === 0) return oldest ? { alertsChecked: 0, emailsFailed: 0, emailsSent: 0, missedRun, tenantID } : null
 
@@ -229,6 +236,10 @@ export const runTenantDigest = async (
           }),
         })
       ).docs as unknown as DigestJob[]
+
+      // New jobs but no site address to link to: nothing can be sent, so fail this alert (it is
+      // logged and counted) and leave `lastSentAt` alone. The jobs are delivered once a domain is set.
+      if (jobs.length > 0 && !base) throw new Error('the site has no domain to build job links with')
 
       // Nothing new is not a failure and sends nothing, but the window still moves on.
       if (jobs.length > 0 && base) {

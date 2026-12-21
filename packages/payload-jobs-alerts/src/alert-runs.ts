@@ -45,25 +45,30 @@ export const alertRunCollection = ({
   versions: false,
 })
 
-/** A digest that has not run for this many days is flagged as missed. */
+/** A digest with daily alerts that has not run for this many days is flagged as missed. */
 export const MISSED_RUN_DAYS = 2
+/** A weekly-only digest runs on Mondays, so it is only missed after a week and a day. */
+export const MISSED_WEEKLY_RUN_DAYS = 8
 
 /**
- * A tenant has missed its digest when it has alerts waiting and the log shows no run for more
- * than two days (or none at all, once the alerts are older than that). Shown to site managers.
+ * A tenant has missed its digest when it has alerts and the log shows no run for longer than
+ * its most frequent alert allows (`frequency`: daily 2 days, weekly-only 8 days), or none at
+ * all once the oldest alert is that old. Shown to site managers.
  */
 export const isRunMissed = ({
+  frequency = 'daily',
   lastRunAt,
   now,
   oldestAlertAt,
 }: {
+  frequency?: 'daily' | 'weekly'
   lastRunAt: null | string | undefined
   now: Date
   oldestAlertAt: null | string | undefined
 }): boolean => {
-  const limit = MISSED_RUN_DAYS * 24 * 60 * 60 * 1000
+  const days = frequency === 'weekly' ? MISSED_WEEKLY_RUN_DAYS : MISSED_RUN_DAYS
   const since = lastRunAt ?? oldestAlertAt
   if (!since) return false
 
-  return now.getTime() - new Date(since).getTime() > limit
+  return now.getTime() - new Date(since).getTime() > days * 24 * 60 * 60 * 1000
 }
