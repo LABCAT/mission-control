@@ -1646,8 +1646,9 @@ stories:
     settings:
       - alerts.legacyImport
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-wp-import/src/importers/alerts.test.ts
 
   # ---------------------------------------------------------------------------
   # Commerce: plans, orders, credits, Xero, reports
@@ -4219,3 +4220,16 @@ stories:
     status: built
     tests:
       - packages/payload-jobs/src/email-engine/deliverability.integration.test.ts
+
+  - id: S-390
+    area: Job alerts
+    role: super admin
+    story: "A migrated seeker's legacy saved jobs are imported, for the jobs that were imported."
+    steps:
+      - "Run the saved-jobs import and open a migrated seeker's saved jobs."
+    expected: "Each starred job that was imported is saved for that seeker; jobs and users that were not imported are skipped and counted; a re-run adds nothing."
+    settings: []
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-wp-import/src/importers/alerts.test.ts

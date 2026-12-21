@@ -2200,6 +2200,7 @@ export interface SavedJob {
   id: number;
   user: number | User;
   job: number | Job;
+  legacyRef?: string | null;
   tenant?: (number | null) | Tenant;
   createdBy?: {
     relationTo: 'users';
@@ -3749,6 +3750,7 @@ export interface ApplicationsSelect<T extends boolean = true> {
 export interface SavedJobsSelect<T extends boolean = true> {
   user?: T;
   job?: T;
+  legacyRef?: T;
   tenant?: T;
   createdBy?: T;
   updatedBy?: T;
