@@ -147,6 +147,7 @@ export const publicationDecisionFor = ({
 /** The tenant (or settings global) fields these settings live in. */
 export type TenantPublicationSource = {
   jobPublication?: null | {
+    allowEndEarly?: boolean | null
     moderation?: null | string
     newEmployerGoLive?: null | string
     trustOnApproval?: boolean | null
@@ -173,3 +174,7 @@ export const tenantPublicationSettings = (
     trustedGoLive: (stored.trustedGoLive ?? DEFAULT_PUBLICATION_SETTINGS.trustedGoLive) as PublicationTrigger,
   }
 }
+
+/** Whether a tenant lets employers end a live job early. Unset (or no tenant) is allowed, the old site's rule. */
+export const tenantAllowsEndEarly = (tenant: null | TenantPublicationSource | undefined): boolean =>
+  tenant?.jobPublication?.allowEndEarly !== false

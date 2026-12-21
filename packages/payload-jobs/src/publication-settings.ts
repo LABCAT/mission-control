@@ -55,6 +55,15 @@ export const tenantPublicationField = (condition?: (data: Record<string, unknown
       admin: { description: 'For an organisation that is not trusted yet.' },
     },
     {
+      name: 'allowEndEarly',
+      type: 'checkbox',
+      defaultValue: true,
+      admin: {
+        description:
+          'On by default (the old site’s rule). When off, employers and site managers cannot end a live job early; only a super admin can.',
+      },
+    },
+    {
       name: 'trustOnApproval',
       type: 'checkbox',
       defaultValue: false,

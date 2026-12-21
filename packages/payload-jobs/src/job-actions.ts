@@ -5,6 +5,8 @@ import { tenantIDOf } from './catalog'
 import { JOB_STAFF_ROLES } from './collections/jobs'
 import { withContextKeys } from './approval'
 import { ORDER_SYSTEM_CONTEXT } from './orders'
+import { tenantAllowsEndEarly } from './publication'
+import { loadTenantDoc } from './tenant-doc'
 import { JOB_LOG_ACTION_CONTEXT, JOB_LOG_NOTE_CONTEXT } from './job-log'
 import { JOB_END_EARLY_CONTEXT, type JobStatus } from './job-status'
 import { DEFAULT_PAYLOAD_JOBS_SLUGS, type PayloadJobsCollectionSlugs } from './slugs'
@@ -97,12 +99,11 @@ const updateStatus = async ({
 /** End a live listing without refunding its credit. The expired lifecycle hook is the cache invalidation point. */
 export const endJobEarly = async (args: JobActionArgs): Promise<{ changed: boolean; job: Doc }> => {
   // Authorize the actor first, so a stranger gets a 404 and never learns the setting.
-  const { actor } = await jobOf(args)
-  // Only an explicit `false` turns it off: an unset option is vwok's legacy behaviour (allowed).
-  const config = (args.payload.config as undefined | { custom?: { payloadJobs?: { allowEndEarly?: unknown } } })
-  const allowEndEarly = config?.custom?.payloadJobs?.allowEndEarly !== false
-  if (!allowEndEarly && !isSuperAdmin(actor)) {
-    throw new JobActionError('end_early_disabled', 'Ending jobs early is disabled for this installation', 403)
+  const { actor, job } = await jobOf(args)
+  // The job's tenant decides; unset is allowed (vwok's legacy behaviour). Super-admins bypass it.
+  const tenant = await loadTenantDoc(args.req, tenantIDOf(job.tenant))
+  if (!tenantAllowsEndEarly(tenant as never) && !isSuperAdmin(actor)) {
+    throw new JobActionError('end_early_disabled', 'Ending jobs early is disabled for this site', 403)
   }
 
   return updateStatus({ args, from: ['published'], note: 'Ended early by employer', status: 'expired' })

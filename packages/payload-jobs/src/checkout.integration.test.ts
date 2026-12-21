@@ -405,21 +405,26 @@ describe('checkout integration', () => {
       expect((await read('orders', held.order.id as number)).status).toBe('cancelled')
     })
 
-    it('lets staff end a job early only while allowEndEarly is not switched off @S-044', async () => {
-      const custom = payload.config.custom as { payloadJobs: Record<string, unknown> }
-      const original = custom.payloadJobs
+    it('lets staff end a job early only while their tenant allows it, per tenant @S-044', async () => {
+      const setting = (tenant: number, allowEndEarly: boolean | undefined) =>
+        payload.update({ collection: 'tenants', data: { jobPublication: { ...DEFAULT_PUBLICATION_SETTINGS, allowEndEarly } } as never, id: tenant, ...system })
       try {
-        custom.payloadJobs = { ...original, allowEndEarly: false }
+        await setting(harness.tenantA.id, false)
         const listing = await job(orgs.brew, { status: 'published' })
         await expect(endJobEarly(await actionArgs(users.owner, listing))).rejects.toMatchObject({ code: 'end_early_disabled', status: 403 })
+        await expect(endJobEarly(await actionArgs(harness.tenantAdminA as User, listing))).rejects.toMatchObject({ code: 'end_early_disabled' })
         // The setting is not a way to probe: a stranger still gets not-found.
         await expect(endJobEarly(await actionArgs(users.stranger, listing))).rejects.toMatchObject({ code: 'not_found' })
         expect((await read('jobs', listing.id)).status).toBe('published')
 
-        custom.payloadJobs = { ...original, allowEndEarly: true }
+        // Another tenant's setting is its own: tenant B is untouched by tenant A's switch.
+        const otherTenantJob = await job(orgs.shop, { categories: [categoryB.id], status: 'published', tenant: harness.tenantB.id })
+        expect((await endJobEarly(await actionArgs(users.ownerB, otherTenantJob))).job.status).toBe('expired')
+
+        await setting(harness.tenantA.id, true)
         expect((await endJobEarly(await actionArgs(users.owner, listing))).job.status).toBe('expired')
       } finally {
-        custom.payloadJobs = original
+        await payload.update({ collection: 'tenants', data: { jobPublication: DEFAULT_PUBLICATION_SETTINGS } as never, id: harness.tenantA.id, ...system })
       }
     })
 

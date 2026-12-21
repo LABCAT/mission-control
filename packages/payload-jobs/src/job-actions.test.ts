@@ -18,10 +18,14 @@ const stubPayload = (
   const updated: Record<string, unknown>[] = []
   const store: Record<string, Doc | undefined> = { jobs: { ...job }, orders: extras.order && { ...extras.order } }
   const payload = {
-    config: { custom: { payloadJobs: extras.allowEndEarly === undefined ? {} : { allowEndEarly: extras.allowEndEarly } } },
+    config: { custom: { payloadJobs: { tenancy: 'multi' } } },
     created,
     findByID: vi.fn(async ({ collection }: { collection: string }) => {
-      if (collection === 'tenants') return tenant
+      if (collection === 'tenants') {
+        return tenant && extras.allowEndEarly !== undefined
+          ? { ...tenant, jobPublication: { allowEndEarly: extras.allowEndEarly } }
+          : tenant
+      }
       return store[collection] ?? null
     }),
     create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
@@ -196,30 +200,30 @@ describe('endJobEarly', () => {
     endJobEarly({
       jobId: publishedJob.id,
       payload,
-      req: { context: {}, user } as unknown as PayloadRequest,
+      req: { context: {}, payload, user } as unknown as PayloadRequest,
       tenantScoped: true,
       tenantsSlug: 'tenants',
       user,
     })
 
-  it('ends a published job early by default, with no setting written @S-044', async () => {
+  it('ends a published job early by default, when the tenant never set it @S-044', async () => {
     const result = await run(stubPayload(publishedJob), staffWithOrganisation)
     expect(result.job.status).toBe('expired')
   })
 
-  it('ends a published job early when allowEndEarly is true @S-044', async () => {
+  it('ends a published job early when the tenant allows it @S-044', async () => {
     const result = await run(stubPayload(publishedJob, undefined, { allowEndEarly: true }), staffWithOrganisation)
     expect(result.job.status).toBe('expired')
   })
 
-  it('refuses a non-super-admin when allowEndEarly is false @S-044', async () => {
+  it('refuses a non-super-admin when the tenant switches it off @S-044', async () => {
     await expect(run(stubPayload(publishedJob, undefined, { allowEndEarly: false }), staffWithOrganisation)).rejects.toMatchObject({
       code: 'end_early_disabled',
       status: 403,
     })
   })
 
-  it('answers a stranger with not-found, not the setting, when allowEndEarly is false @S-044', async () => {
+  it('answers a stranger with not-found, not the setting, when the tenant switches it off @S-044', async () => {
     const stranger: MissionControlUser = { id: 9, organisation: 55, role: 'user', tenants: [] }
     await expect(run(stubPayload(publishedJob, undefined, { allowEndEarly: false }), stranger)).rejects.toMatchObject({
       code: 'not_found',
@@ -227,7 +231,7 @@ describe('endJobEarly', () => {
     })
   })
 
-  it('allows super-admin to end job early even when allowEndEarly is false @S-044', async () => {
+  it('allows super-admin to end job early even when the tenant switches it off @S-044', async () => {
     const superAdminUser = { ...staffWithOrganisation, role: 'super-admin' as const }
     const result = await run(stubPayload(publishedJob, undefined, { allowEndEarly: false }), superAdminUser)
     expect(result.job.status).toBe('expired')
