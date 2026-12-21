@@ -4,11 +4,12 @@ import { hasAnyTenantRole, hasTenantRole, isSeekerOnly, isSuperAdmin, type Missi
 import { tenantIDOf } from './catalog'
 import { JOB_STAFF_ROLES } from './collections/jobs'
 import { withContextKeys } from './approval'
+import { ORDER_SYSTEM_CONTEXT } from './orders'
 import { JOB_LOG_ACTION_CONTEXT, JOB_LOG_NOTE_CONTEXT } from './job-log'
 import { JOB_END_EARLY_CONTEXT, type JobStatus } from './job-status'
 import { DEFAULT_PAYLOAD_JOBS_SLUGS, type PayloadJobsCollectionSlugs } from './slugs'
 
-export type JobActionErrorCode = 'not_found' | 'invalid_status'
+export type JobActionErrorCode = 'end_early_disabled' | 'not_found' | 'invalid_status'
 
 export class JobActionError extends Error {
   readonly code: JobActionErrorCode
@@ -95,56 +96,68 @@ const updateStatus = async ({
 
 /** End a live listing without refunding its credit. The expired lifecycle hook is the cache invalidation point. */
 export const endJobEarly = async (args: JobActionArgs): Promise<{ changed: boolean; job: Doc }> => {
-  const { payload, req } = args
-  const allowEndEarly = (payload.config as any)?.custom?.payloadJobs?.allowEndEarly
-  const isSuper = isSuperAdmin(req.user as MissionControlUser | null | undefined)
-
-  if (!allowEndEarly && !isSuper) {
-    throw new JobActionError('invalid_status', 'Ending jobs early is disabled for this installation', 403)
+  // Authorize the actor first, so a stranger gets a 404 and never learns the setting.
+  const { actor } = await jobOf(args)
+  // Only an explicit `false` turns it off: an unset option is vwok's legacy behaviour (allowed).
+  const config = (args.payload.config as undefined | { custom?: { payloadJobs?: { allowEndEarly?: unknown } } })
+  const allowEndEarly = config?.custom?.payloadJobs?.allowEndEarly !== false
+  if (!allowEndEarly && !isSuperAdmin(actor)) {
+    throw new JobActionError('end_early_disabled', 'Ending jobs early is disabled for this installation', 403)
   }
 
   return updateStatus({ args, from: ['published'], note: 'Ended early by employer', status: 'expired' })
 }
 
-/** Cancel a listing that has not gone live. The job hook refunds any consumed credit once. */
+const CANCELLABLE: readonly JobStatus[] = ['draft', 'pending', 'waiting_for_purchase']
+
+/**
+ * Cancel a listing that has not gone live. The job hook refunds any consumed credit once.
+ * A held job (`waiting_for_purchase`) has an open order: the job is cancelled first, and
+ * `updateStatus` re-checks its status, so a job that moved (say a late payment published it)
+ * is refused with the order untouched. Only then is the still-open order closed.
+ */
 export const cancelJob = async (args: JobActionArgs): Promise<{ changed: boolean; job: Doc }> => {
-  const { payload } = args
   const { job } = await jobOf(args)
+  const heldOrderID = job.status === 'waiting_for_purchase' ? tenantIDOf(job.order) : null
 
-  // Validate job status first, then cancel the linked order and the job together
-  // This ensures consistent behavior if the job moved status between validation and action
-  if (job.status !== 'waiting_for_purchase') {
-    // For non-waiting_for_purchase jobs, just update status directly
-    return updateStatus({
-      args,
-      from: ['draft', 'pending', 'waiting_for_purchase'],
-      note: 'Cancelled before publication',
-      status: 'cancelled',
-    })
-  }
-
-  // If the job is waiting_for_purchase, also cancel its linked order first
-  if (job.status === 'waiting_for_purchase' && job.order) {
-    const orderID = tenantIDOf(job.order)
-    if (orderID !== null) {
-      await payload.update({
-        collection: (args.slugs ?? DEFAULT_PAYLOAD_JOBS_SLUGS).orders as CollectionSlug,
-        data: { status: 'cancelled' } as never,
-        depth: 0,
-        id: orderID,
-        overrideAccess: true,
-        req: args.req,
-      })
-    }
-  }
-
-  // Then update the job status
-  return updateStatus({
+  const result = await updateStatus({
     args,
-    from: ['draft', 'pending', 'waiting_for_purchase'],
+    from: CANCELLABLE,
     note: 'Cancelled before publication',
     status: 'cancelled',
   })
+
+  if (heldOrderID !== null) {
+    const ordersSlug = (args.slugs ?? DEFAULT_PAYLOAD_JOBS_SLUGS).orders as CollectionSlug
+    const order = (await args.payload.findByID({
+      collection: ordersSlug,
+      depth: 0,
+      disableErrors: true,
+      id: heldOrderID,
+      overrideAccess: true,
+      req: args.req,
+    })) as Doc | null
+    // Only close an open order that really belongs to this job's organisation and tenant.
+    const sameOwner =
+      order !== null &&
+      String(tenantIDOf(order.organisation)) === String(tenantIDOf(job.organisation)) &&
+      String(tenantIDOf(order.tenant)) === String(tenantIDOf(job.tenant))
+    if (order && sameOwner && order.status === 'waiting_for_purchase') {
+      // The actor was authorized for this job above; a member may not edit orders themselves,
+      // so the close runs as system code, like checkout's own order moves.
+      await withContextKeys(args.req, { [ORDER_SYSTEM_CONTEXT]: true }, () =>
+        args.payload.update({
+          collection: ordersSlug,
+          data: { status: 'cancelled' } as never,
+          depth: 0,
+          id: heldOrderID,
+          overrideAccess: true,
+          req: args.req,
+        }),
+      )
+    }
+  }
+  return result
 }
 
 const RELIST_FIELDS = [

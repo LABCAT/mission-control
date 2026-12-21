@@ -389,6 +389,40 @@ describe('checkout integration', () => {
       await payload.update({ collection: 'tenants', data: { jobPublication: DEFAULT_PUBLICATION_SETTINGS } as never, id: harness.tenantA.id, ...system })
     })
 
+    it('cancels a held job and its order together, for a member without purchase rights @S-044', async () => {
+      const listing = await job(orgs.brew)
+      const held = await checkout(users.member, { jobId: listing.id })
+      expect(held).toMatchObject({ order: { status: 'waiting_for_purchase' }, waitingForPurchase: true })
+      expect((await read('jobs', listing.id)).status).toBe('waiting_for_purchase')
+
+      const cancelled = await cancelJob(await actionArgs(users.member, await read('jobs', listing.id)))
+      expect(cancelled.job.status).toBe('cancelled')
+      expect((await read('jobs', listing.id)).status).toBe('cancelled')
+      expect((await read('orders', held.order.id as number)).status).toBe('cancelled')
+
+      // A second cancel is refused and leaves both as they are.
+      await expect(cancelJob(await actionArgs(users.member, await read('jobs', listing.id)))).rejects.toMatchObject({ code: 'invalid_status' })
+      expect((await read('orders', held.order.id as number)).status).toBe('cancelled')
+    })
+
+    it('lets staff end a job early only while allowEndEarly is not switched off @S-044', async () => {
+      const custom = payload.config.custom as { payloadJobs: Record<string, unknown> }
+      const original = custom.payloadJobs
+      try {
+        custom.payloadJobs = { ...original, allowEndEarly: false }
+        const listing = await job(orgs.brew, { status: 'published' })
+        await expect(endJobEarly(await actionArgs(users.owner, listing))).rejects.toMatchObject({ code: 'end_early_disabled', status: 403 })
+        // The setting is not a way to probe: a stranger still gets not-found.
+        await expect(endJobEarly(await actionArgs(users.stranger, listing))).rejects.toMatchObject({ code: 'not_found' })
+        expect((await read('jobs', listing.id)).status).toBe('published')
+
+        custom.payloadJobs = { ...original, allowEndEarly: true }
+        expect((await endJobEarly(await actionArgs(users.owner, listing))).job.status).toBe('expired')
+      } finally {
+        custom.payloadJobs = original
+      }
+    })
+
     it('refuses cross-organisation actions, ends of non-live jobs, and relisting non-expired jobs @S-044', async () => {
       const draft = await job(orgs.brew)
       await expect(cancelJob(await actionArgs(users.stranger, draft))).rejects.toMatchObject({ code: 'not_found' })

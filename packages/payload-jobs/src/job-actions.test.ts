@@ -6,40 +6,38 @@ import { cancelJob, endJobEarly, relistJob } from './job-actions'
 
 type Doc = Record<string, unknown> & { id: number }
 
-const stubPayload = (job: Doc, tenant: { slug: string } | null = { slug: 'acme' }): Payload & {
+const stubPayload = (
+  job: Doc,
+  tenant: { slug: string } | null = { slug: 'acme' },
+  extras: { allowEndEarly?: boolean; order?: Doc } = {},
+): Payload & {
   created: Record<string, unknown>[]
   updated: Record<string, unknown>[]
 } => {
   const created: Record<string, unknown>[] = []
   const updated: Record<string, unknown>[] = []
+  const store: Record<string, Doc | undefined> = { jobs: { ...job }, orders: extras.order && { ...extras.order } }
   const payload = {
+    config: { custom: { payloadJobs: extras.allowEndEarly === undefined ? {} : { allowEndEarly: extras.allowEndEarly } } },
     created,
     findByID: vi.fn(async ({ collection }: { collection: string }) => {
-      if (collection === 'jobs') return job
       if (collection === 'tenants') return tenant
-      return null
+      return store[collection] ?? null
     }),
     create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
       created.push(data)
       return { id: 42, ...data }
     }),
-    update: vi.fn(async ({ data, id }: { data: Record<string, unknown>; id: number }) => {
-      updated.push({ id, ...data })
-      return { id, ...data }
+    // Updates mutate the stored doc, so a status change is visible to the next read.
+    update: vi.fn(async ({ collection, data, id }: { collection: string; data: Record<string, unknown>; id: number }) => {
+      updated.push({ collection, id, ...data })
+      const next = { ...(store[collection] ?? { id }), ...data } as Doc
+      store[collection] = next
+      return next
     }),
     updated,
   }
   return payload as unknown as Payload & { created: Record<string, unknown>[]; updated: Record<string, unknown>[] }
-}
-
-// Job statuses
-const JOB_STATUS = {
-  DRAFT: 'draft',
-  PENDING: 'pending',
-  WAITING_FOR_PURCHASE: 'waiting_for_purchase',
-  PUBLISHED: 'published',
-  EXPIRED: 'expired',
-  CANCELLED: 'cancelled'
 }
 
 const expiredJob: Doc = {
@@ -70,6 +68,9 @@ const waitingForPurchaseJob: Doc = {
   title: 'Waiting Job',
   order: 100  // linked order ID
 }
+
+const publishedJob: Doc = { ...expiredJob, id: 7, status: 'published' }
+const heldOrder: Doc = { id: 100, organisation: 1, status: 'waiting_for_purchase', tenant: 10 }
 
 const staffWithoutPurchaseRights: MissionControlUser = {
   id: 8,
@@ -115,7 +116,7 @@ describe('relistJob', () => {
 
 describe('cancelJob', () => {
   it('cancels a waiting_for_purchase job and its linked order @S-044', async () => {
-    const payload = stubPayload(waitingForPurchaseJob)
+    const payload = stubPayload(waitingForPurchaseJob, undefined, { order: heldOrder })
     const result = await cancelJob({
       jobId: waitingForPurchaseJob.id,
       payload,
@@ -125,8 +126,26 @@ describe('cancelJob', () => {
       user: staffWithoutPurchaseRights,
     })
 
-    // Job should be cancelled
     expect(result.job.status).toBe('cancelled')
+    expect(payload.updated).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ collection: 'orders', id: 100, status: 'cancelled' }),
+        expect.objectContaining({ collection: 'jobs', id: 6, status: 'cancelled' }),
+      ]),
+    )
+  })
+
+  it('refuses a held job that moved on and leaves its order open @S-044', async () => {
+    const payload = stubPayload({ ...waitingForPurchaseJob, status: 'published' }, undefined, { order: heldOrder })
+    await expect(cancelJob({
+      jobId: waitingForPurchaseJob.id,
+      payload,
+      req: { context: {}, user: staffWithoutPurchaseRights } as unknown as PayloadRequest,
+      tenantScoped: true,
+      tenantsSlug: 'tenants',
+      user: staffWithoutPurchaseRights,
+    })).rejects.toMatchObject({ code: 'invalid_status' })
+    expect(payload.updated).toEqual([])
   })
 
   it('cancels a draft job', async () => {
@@ -173,83 +192,52 @@ describe('cancelJob', () => {
 })
 
 describe('endJobEarly', () => {
-  it('ends a published job early when allowEndEarly is true', async () => {
-    // Mock payload config with allowEndEarly enabled
-    const payloadWithAllowEndEarly = {
-      ...stubPayload(expiredJob),
-      config: {
-        custom: {
-          payloadJobs: {
-            allowEndEarly: true
-          }
-        }
-      }
-    } as unknown as Payload & { config: any }
-
-    const result = await endJobEarly({
-      jobId: expiredJob.id,
-      payload: payloadWithAllowEndEarly,
-      req: { context: {}, user: staffWithOrganisation } as unknown as PayloadRequest,
+  const run = (payload: Payload, user: MissionControlUser) =>
+    endJobEarly({
+      jobId: publishedJob.id,
+      payload,
+      req: { context: {}, user } as unknown as PayloadRequest,
       tenantScoped: true,
       tenantsSlug: 'tenants',
-      user: staffWithOrganisation,
+      user,
     })
 
-    // Job should be expired
+  it('ends a published job early by default, with no setting written @S-044', async () => {
+    const result = await run(stubPayload(publishedJob), staffWithOrganisation)
     expect(result.job.status).toBe('expired')
   })
 
-  it('throws when allowEndEarly is false and user is not super-admin', async () => {
-    // Mock payload config with allowEndEarly disabled
-    const payloadWithoutAllowEndEarly = {
-      ...stubPayload(expiredJob),
-      config: {
-        custom: {
-          payloadJobs: {
-            allowEndEarly: false
-          }
-        }
-      }
-    } as unknown as Payload & { config: any }
-
-    await expect(endJobEarly({
-      jobId: expiredJob.id,
-      payload: payloadWithoutAllowEndEarly,
-      req: { context: {}, user: staffWithOrganisation } as unknown as PayloadRequest,
-      tenantScoped: true,
-      tenantsSlug: 'tenants',
-      user: staffWithOrganisation,
-    })).rejects.toThrow('Ending jobs early is disabled for this installation')
+  it('ends a published job early when allowEndEarly is true @S-044', async () => {
+    const result = await run(stubPayload(publishedJob, undefined, { allowEndEarly: true }), staffWithOrganisation)
+    expect(result.job.status).toBe('expired')
   })
 
-  it('allows super-admin to end job early even when allowEndEarly is false', async () => {
-    // Mock payload config with allowEndEarly disabled
-    const payloadWithoutAllowEndEarly = {
-      ...stubPayload(expiredJob),
-      config: {
-        custom: {
-          payloadJobs: {
-            allowEndEarly: false
-          }
-        }
-      }
-    } as unknown as Payload & { config: any }
-
-    const superAdminUser = {
-      ...staffWithOrganisation,
-      role: 'super-admin' as const
-    }
-
-    const result = await endJobEarly({
-      jobId: expiredJob.id,
-      payload: payloadWithoutAllowEndEarly,
-      req: { context: {}, user: superAdminUser } as unknown as PayloadRequest,
-      tenantScoped: true,
-      tenantsSlug: 'tenants',
-      user: superAdminUser,
+  it('refuses a non-super-admin when allowEndEarly is false @S-044', async () => {
+    await expect(run(stubPayload(publishedJob, undefined, { allowEndEarly: false }), staffWithOrganisation)).rejects.toMatchObject({
+      code: 'end_early_disabled',
+      status: 403,
     })
+  })
 
-    // Super-admin should be able to end job early
+  it('answers a stranger with not-found, not the setting, when allowEndEarly is false @S-044', async () => {
+    const stranger: MissionControlUser = { id: 9, organisation: 55, role: 'user', tenants: [] }
+    await expect(run(stubPayload(publishedJob, undefined, { allowEndEarly: false }), stranger)).rejects.toMatchObject({
+      code: 'not_found',
+      status: 404,
+    })
+  })
+
+  it('allows super-admin to end job early even when allowEndEarly is false @S-044', async () => {
+    const superAdminUser = { ...staffWithOrganisation, role: 'super-admin' as const }
+    const result = await run(stubPayload(publishedJob, undefined, { allowEndEarly: false }), superAdminUser)
     expect(result.job.status).toBe('expired')
+  })
+
+  it('rejects instead of throwing synchronously @S-044', async () => {
+    let pending: Promise<unknown> | undefined
+    expect(() => {
+      pending = run(stubPayload(publishedJob, undefined, { allowEndEarly: false }), staffWithOrganisation)
+    }).not.toThrow()
+    await expect(pending).rejects.toBeInstanceOf(Error)
   })
 })

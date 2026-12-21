@@ -272,6 +272,12 @@ export type PayloadJobsEmailOptions = {
 
 export type PayloadJobsOptions = {
   /**
+   * Whether employers and site managers may end a live job early (S-044). Defaults to true, the
+   * legacy vwok behaviour; set `false` to leave it to super-admins. A per-tenant switch would
+   * need a tenants schema field, so this stays an installation-wide plugin option.
+   */
+  allowEndEarly?: boolean
+  /**
    * Front-end account auth endpoints for the Astro sites (PJ-81), multi-tenant mode only.
    * The users collection must enable `auth.verify`. Pass `false` to leave them out.
    */
@@ -1104,6 +1110,7 @@ const jobBoardPlugin =
       custom: {
         ...config.custom,
         payloadJobs: {
+          ...(options.allowEndEarly === undefined ? {} : { allowEndEarly: options.allowEndEarly }),
           enabled: true,
           features,
           registry,
