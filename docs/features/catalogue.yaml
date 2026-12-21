@@ -732,6 +732,8 @@ stories:
     status: built
     tests:
       - packages/payload-jobs/src/checkout.integration.test.ts
+      - packages/launchpad/src/account/index.test.ts
+      - apps/vwok/src/account-handlers.test.ts
 
   - id: S-044
     area: Job posting
@@ -747,6 +749,8 @@ stories:
     status: built
     tests:
       - packages/payload-jobs/src/checkout.integration.test.ts
+      - packages/launchpad/src/account/index.test.ts
+      - apps/vwok/src/account-handlers.test.ts
 
   - id: S-045
     area: Job posting
