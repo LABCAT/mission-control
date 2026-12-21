@@ -94,17 +94,45 @@ const updateStatus = async ({
 }
 
 /** End a live listing without refunding its credit. The expired lifecycle hook is the cache invalidation point. */
-export const endJobEarly = (args: JobActionArgs): Promise<{ changed: boolean; job: Doc }> =>
-  updateStatus({ args, from: ['published'], note: 'Ended early by employer', status: 'expired' })
+export const endJobEarly = (args: JobActionArgs): Promise<{ changed: boolean; job: Doc }> => {
+  const { payload, req } = args
+  const allowEndEarly = (payload.config as any)?.custom?.payloadJobs?.allowEndEarly
+  const isSuper = isSuperAdmin(req.user as MissionControlUser | null | undefined)
+
+  if (!allowEndEarly && !isSuper) {
+    throw new JobActionError('invalid_status', 'Ending jobs early is disabled for this installation', 403)
+  }
+
+  return updateStatus({ args, from: ['published'], note: 'Ended early by employer', status: 'expired' })
+}
 
 /** Cancel a listing that has not gone live. The job hook refunds any consumed credit once. */
-export const cancelJob = (args: JobActionArgs): Promise<{ changed: boolean; job: Doc }> =>
-  updateStatus({
+export const cancelJob = async (args: JobActionArgs): Promise<{ changed: boolean; job: Doc }> => {
+  const { payload } = args
+  const { job } = await jobOf(args)
+
+  // If the job is waiting_for_purchase, also cancel its linked order
+  if (job.status === 'waiting_for_purchase' && job.order) {
+    const orderID = tenantIDOf(job.order)
+    if (orderID !== null) {
+      await payload.update({
+        collection: (args.slugs ?? DEFAULT_PAYLOAD_JOBS_SLUGS).orders as CollectionSlug,
+        data: { status: 'cancelled' } as never,
+        depth: 0,
+        id: orderID,
+        overrideAccess: true,
+        req: args.req,
+      })
+    }
+  }
+
+  return updateStatus({
     args,
     from: ['draft', 'pending', 'waiting_for_purchase'],
     note: 'Cancelled before publication',
     status: 'cancelled',
   })
+}
 
 const RELIST_FIELDS = [
   'applicationsRecipient',
