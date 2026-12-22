@@ -12,8 +12,8 @@ A [Payload](https://payloadcms.com) email adapter for the Cloudflare Workers [`s
 ## Install
 
 ```bash
-npm install @mission-control/payload-email-cloudflare payload@4.0.0-beta.7
-# or: pnpm add @mission-control/payload-email-cloudflare payload@4.0.0-beta.7
+npm install @labcat2020/payload-email-cloudflare payload@4.0.0-beta.7
+# or: pnpm add @labcat2020/payload-email-cloudflare payload@4.0.0-beta.7
 ```
 
 ### Workers `send_email` binding
@@ -27,7 +27,7 @@ Add the binding to `wrangler.jsonc`. The name must match `bindingName` (default 
 ## Setup
 
 ```ts
-import { cloudflareEmail } from '@mission-control/payload-email-cloudflare'
+import { cloudflareEmail } from '@labcat2020/payload-email-cloudflare'
 
 export default buildConfig({
   email: cloudflareEmail({
@@ -119,3 +119,7 @@ Failures throw `EmailSendError` with `provider` (`'cloudflare' | 'resend' | 'ada
 ```bash
 pnpm vitest run packages/payload-email-cloudflare
 ```
+
+## License
+
+MIT
