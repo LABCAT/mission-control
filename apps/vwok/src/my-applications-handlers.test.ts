@@ -7,7 +7,7 @@ const page = (headers: Record<string, string> = {}) => new Request('https://vanu
 
 afterEach(() => vi.unstubAllGlobals())
 
-describe('my applications page @S-391', () => {
+describe('my applications page @S-394', () => {
   it('sends a guest to sign in and back, without calling the CMS', async () => {
     const spy = vi.fn()
     vi.stubGlobal('fetch', spy)

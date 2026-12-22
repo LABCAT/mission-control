@@ -23,7 +23,7 @@ const reqFor = (user: unknown, { key, query }: { key?: { aggregate?: boolean; se
 const appFind = (find: ReturnType<typeof reqFor>['find']) =>
   find.mock.calls.map((call) => call[0]).find((args) => args.collection !== 'site-keys')
 
-describe('my applications endpoint @S-391', () => {
+describe('my applications endpoint @S-394', () => {
   it('rejects guests with 401 and non-seekers with 403', async () => {
     expect((await myApplicationsEndpoint().handler(reqFor(null).req)).status).toBe(401)
     expect((await myApplicationsEndpoint().handler(reqFor(employer).req)).status).toBe(403)
