@@ -172,6 +172,12 @@ describe('verifyImport', () => {
     const bad = await run({ alerts: 248 })
     expect(bad.expectations[0]).toMatchObject({ actual: 2, expected: 248, status: 'fail' })
     expect(bad.status).toBe('fail')
+    // A read that aborts leaves the figure unverified: a failure in the report, not an exception.
+    const broken = alertImporters().map((importer) => (importer.name === 'alerts' ? { ...importer, read: () => { throw new Error('boom') } } : importer))
+    const aborted = await verifyImport({ expect: { alerts: 2 }, importers: broken, payload: fake.payload, reader: reader(alertTables), tenant: TENANT })
+    expect(aborted.expectations[0]).toMatchObject({ actual: undefined, expected: 2, status: 'fail' })
+    expect(aborted.status).toBe('fail')
+    expect(formatSummaryMarkdown(aborted)).toContain('not read (the importer aborted)')
     await expect(run({ nonsense: 1 })).rejects.toThrow('Unknown expectation')
     await expect(verifyImport({ expect: { alerts: 1 }, importers: [importerOf()], payload: fake.payload, reader: reader({}), tenant: TENANT })).rejects.toThrow('needs the alerts importer')
   })

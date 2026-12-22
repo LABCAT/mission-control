@@ -70,7 +70,7 @@ export type LegacyMetaCheck = {
   statusValues: Record<string, number>
 }
 
-export type Expectation = { actual: number; expected: number; label: string; status: EntityStatus }
+export type Expectation = { actual?: number; expected: number; label: string; status: EntityStatus }
 
 export type VerifyReport = {
   entities: EntityReport[]
@@ -339,9 +339,10 @@ export const verifyImport = async (options: VerifyOptions): Promise<VerifyReport
     const rule = EXPECTATIONS[name]
     if (!rule) throw new Error(`Unknown expectation "${name}". Known: ${Object.keys(EXPECTATIONS).join(', ')}`)
     const found = entities.find((entity) => entity.name === rule.importer)
-    const actual = found?.report[rule.key]
-    if (actual === undefined) throw new Error(`--expect ${name} needs the ${rule.importer} importer in this run`)
-    return { actual, expected, label: rule.label, status: actual === expected ? 'ok' : 'fail' }
+    if (!found) throw new Error(`--expect ${name} needs the ${rule.importer} importer in this run`)
+    // An aborted read has no source counts: the figure is unverified, which fails, and the report is still written.
+    const actual = found.report[rule.key]
+    return { actual, expected, label: rule.label, status: actual === expected ? 'ok' : 'fail' } satisfies Expectation
   })
 
   const probe = options.probeMeta ?? entities.some((entity) => entity.name === 'alerts' || entity.name === 'saved-jobs')
@@ -454,7 +455,7 @@ export const formatSummaryMarkdown = (report: VerifyReport): string => {
     ),
   ]
   if (report.expectations.length) {
-    lines.push('', '## Stated legacy figures', '', ...table(['Figure', 'Expected', 'Read', 'Result'], report.expectations.map((entry) => [entry.label, entry.expected, entry.actual, MARK[entry.status]])))
+    lines.push('', '## Stated legacy figures', '', ...table(['Figure', 'Expected', 'Read', 'Result'], report.expectations.map((entry) => [entry.label, entry.expected, entry.actual ?? 'not read (the importer aborted)', MARK[entry.status]])))
   }
   if (report.legacyMeta) {
     const bad = report.legacyMeta.keys.filter((entry) => entry.status !== 'ok')
