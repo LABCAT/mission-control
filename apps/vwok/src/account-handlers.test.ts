@@ -45,12 +45,20 @@ describe('dashboard job actions @S-044 @S-043', () => {
     expect(spy).not.toHaveBeenCalled()
   })
 
-  it('does not relist yet, and never asks the CMS to make a draft nobody can pay for', async () => {
-    const spy = mockCMS({})
+  it('relists through the CMS and returns to the jobs list', async () => {
+    const spy = mockCMS({ body: { checkoutInput: { jobId: 31, planId: 4 }, checkoutUrl: '/api/tenants/vwok/account/checkout' } })
     const response = await handleJobAction(post(), env, '12', 'relist')
 
-    expect(response.status).toBe(404)
-    expect(spy).not.toHaveBeenCalled()
+    expect(response.headers.get('location')).toBe('/account?notice=relist')
+    expect(spy.mock.calls[0]![0]).toBe(`https://cms.example/api/${SITE_COLLECTIONS.jobs}/12/relist`)
+  })
+
+  it('shows a view-as refusal as a known notice and keeps the session', async () => {
+    mockCMS({ body: { error: { code: 'view_as_blocked', message: 'x' } }, status: 403 })
+    const response = await handleJobAction(post(), env, '12', 'relist')
+
+    expect(response.headers.get('location')).toBe('/account?notice=view_as_blocked')
+    expect(response.headers.getSetCookie()).toEqual([])
   })
 
   it('sends a visitor with no session to sign-in and back to the dashboard', async () => {

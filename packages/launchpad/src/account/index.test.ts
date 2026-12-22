@@ -18,7 +18,7 @@ describe('job actions on the dashboard @S-044 @S-043', () => {
     const spy = vi.fn()
     const result = await runJobAction(client({ body: { changed: true } }, spy), 'tok', '12', 'end-early')
 
-    expect(result).toEqual({ changed: true, checkoutUrl: null, ok: true })
+    expect(result).toEqual({ changed: true, checkoutInput: null, checkoutUrl: null, ok: true })
     expect(spy.mock.calls[0]![0]).toBe('https://cms.example/api/jobs/12/end-early')
     expect(spy.mock.calls[0]![1]).toMatchObject({
       headers: { authorization: 'Bearer tok', 'x-site-key': 'sk_test' },
@@ -34,9 +34,10 @@ describe('job actions on the dashboard @S-044 @S-043', () => {
   })
 
   it('returns the checkout URL a relist answers with', async () => {
-    const result = await runJobAction(client({ body: { checkoutUrl: '/api/tenants/vwok/account/checkout' } }), 't', '9', 'relist')
+    const body = { checkoutInput: { jobId: 31, planId: 4 }, checkoutUrl: '/api/tenants/vwok/account/checkout' }
+    const result = await runJobAction(client({ body }), 't', '9', 'relist')
 
-    expect(result).toEqual({ changed: true, checkoutUrl: '/api/tenants/vwok/account/checkout', ok: true })
+    expect(result).toEqual({ changed: true, checkoutInput: { jobId: 31, planId: 4 }, checkoutUrl: body.checkoutUrl, ok: true })
   })
 
   it('never sends an id that could change the path', async () => {

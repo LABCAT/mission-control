@@ -12,8 +12,14 @@ export const JOB_ACTIONS: readonly JobAction[] = ['end-early', 'cancel', 'relist
 export const isJobAction = (value: unknown): value is JobAction =>
   typeof value === 'string' && (JOB_ACTIONS as readonly string[]).includes(value)
 
+/** What a relist answers with: the new draft and its plan, ready to send to the checkout endpoint. */
+export type CheckoutInput = { jobId: number | string; planId: number | string }
+
+const idOf = (value: unknown): null | number | string =>
+  typeof value === 'number' || (typeof value === 'string' && value !== '') ? value : null
+
 export type JobActionResult =
-  | { changed: boolean; checkoutUrl: null | string; ok: true }
+  | { changed: boolean; checkoutInput: CheckoutInput | null; checkoutUrl: null | string; ok: true }
   | { code: JobActionFailure; ok: false }
 
 export type JobActionFailure =
@@ -57,6 +63,12 @@ export const runJobAction = async (
   if (response.ok) {
     return {
       changed: body?.changed !== false,
+      checkoutInput: (() => {
+        const jobId = idOf(body?.checkoutInput?.jobId)
+        const planId = idOf(body?.checkoutInput?.planId)
+
+        return jobId !== null && planId !== null ? { jobId, planId } : null
+      })(),
       checkoutUrl: typeof body?.checkoutUrl === 'string' ? body.checkoutUrl : null,
       ok: true,
     }
