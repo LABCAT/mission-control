@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { SITE_COLLECTIONS } from './site'
 import { handleJobAction, noticeText, type AccountEnv } from './account-handlers'
 
 const env: AccountEnv = { CMS_URL: 'https://cms.example', SITE_KEY: 'sk_test' }
@@ -24,7 +25,7 @@ describe('dashboard job actions @S-044 @S-043', () => {
 
     expect(response.status).toBe(303)
     expect(response.headers.get('location')).toBe('/account?notice=end-early')
-    expect(spy.mock.calls[0]![0]).toBe('https://cms.example/api/jobs/12/end-early')
+    expect(spy.mock.calls[0]![0]).toBe(`https://cms.example/api/${SITE_COLLECTIONS.jobs}/12/end-early`)
     expect((spy.mock.calls[0]![1] as RequestInit).headers).toMatchObject({ authorization: 'Bearer tok' })
   })
 
@@ -39,6 +40,14 @@ describe('dashboard job actions @S-044 @S-043', () => {
   it('does not accept an action the CMS has no endpoint for', async () => {
     const spy = mockCMS({})
     const response = await handleJobAction(post(), env, '12', 'approve')
+
+    expect(response.status).toBe(404)
+    expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('does not relist yet, and never asks the CMS to make a draft nobody can pay for', async () => {
+    const spy = mockCMS({})
+    const response = await handleJobAction(post(), env, '12', 'relist')
 
     expect(response.status).toBe(404)
     expect(spy).not.toHaveBeenCalled()

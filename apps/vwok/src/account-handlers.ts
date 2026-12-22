@@ -3,6 +3,7 @@ import { ACCOUNT_PATH, clearSignInCookies, signInUrl } from '@mission-control/la
 import { isSameOriginPost, readCookie, SESSION_COOKIE } from '@mission-control/launchpad/view-as'
 
 import { siteTenant } from './brand'
+import { SITE_COLLECTIONS } from './site'
 
 /**
  * Posts behind the employer dashboard (PJ-82): end, cancel and relist a job. A plain Request to
@@ -40,14 +41,21 @@ export const handleJobAction = async (
   action: string,
 ): Promise<Response> => {
   if (!isSameOriginPost(request)) return refused(403, 'This request is not allowed.')
-  if (!isJobAction(action)) return refused(404, 'Not found.')
+  // Relist is off until the jobs list and the checkout page exist: the CMS would create an unpaid
+  // draft the employer could neither find nor pay for. Re-enable it with that slice.
+  if (!isJobAction(action) || action === 'relist') return refused(404, 'Not found.')
   if (!env.CMS_URL || !env.SITE_KEY || !siteTenant.slug) return refused(503, 'The account area is not configured.')
 
   const token = readCookie(request.headers.get('cookie'), SESSION_COOKIE)
   if (!token) return redirect(signInUrl(ACCOUNT_PATH))
 
   const secure = new URL(request.url).protocol === 'https:'
-  const result = await runJobAction({ cmsUrl: env.CMS_URL, siteKey: env.SITE_KEY }, token, jobId, action)
+  const result = await runJobAction(
+    { cmsUrl: env.CMS_URL, jobsSlug: SITE_COLLECTIONS.jobs, siteKey: env.SITE_KEY },
+    token,
+    jobId,
+    action,
+  )
 
   if (result.ok) return redirect(`${ACCOUNT_PATH}?notice=${action}`)
   // A session the CMS no longer accepts: clear it and sign in again, coming back to the dashboard.

@@ -11,6 +11,9 @@ import type {
 import { accountAuthEndpoints, type AccountAuthOptions } from './account-auth'
 import { accountJobsEndpoints } from './account-jobs'
 import { withApplicationEndpoints } from './application-endpoints'
+import { savedJobsCollection } from './collections/saved-jobs'
+import { withSavedJobsCleanup } from './saved-jobs-cleanup'
+import { withSavedJobsEndpoints } from './saved-jobs-endpoints'
 import { applicationFileDownloadEndpoint, applyEndpoint, type ApplyOptions } from './apply'
 import { signInEndpoints } from './sign-in'
 import {
@@ -128,6 +131,8 @@ export * from './slug-rules'
 export * from './add-ons'
 export * from './collections/jobs'
 export * from './collections/applications'
+export * from './collections/saved-jobs'
+export * from './saved-jobs-endpoints'
 export * from './approval'
 export * from './job-log'
 export * from './job-actions'
@@ -206,6 +211,7 @@ export const payloadJobsTenantCollections = (
   slugs.emailTemplates,
   slugs.emailLog,
   slugs.emailSuppressions,
+  slugs.savedJobs,
 ]
 
 /**
@@ -504,18 +510,22 @@ const jobBoardPlugin =
       ...config,
       collections: config.collections?.map((collection) =>
         collection.slug === usersSlug
-          ? withPersonalDataRemoval(
-              withOrganisationField(
-                withLegacyPasswords(collection),
-                tenancy === 'multi',
-                slugs.organisations,
+          ? withSavedJobsCleanup(
+              withPersonalDataRemoval(
+                withOrganisationField(
+                  withLegacyPasswords(collection),
+                  tenancy === 'multi',
+                  slugs.organisations,
+                ),
+                {
+                  alertSubscriptionsSlug: options.alertSubscriptionsSlug ?? 'alert-subscriptions',
+                  applicationsSlug: APPLICATIONS_SLUG,
+                  filesSlug: APPLICATION_FILES_SLUG,
+                  savedJobsSlug: slugs.savedJobs,
+                  usersSlug,
+                },
               ),
-              {
-                alertSubscriptionsSlug: options.alertSubscriptionsSlug ?? 'alert-subscriptions',
-                applicationsSlug: APPLICATIONS_SLUG,
-                filesSlug: APPLICATION_FILES_SLUG,
-                usersSlug,
-              },
+              { field: 'user', savedJobsSlug: slugs.savedJobs },
             )
           : collection,
       ),
@@ -816,14 +826,14 @@ const jobBoardPlugin =
           ? 'documents'
           : null
         : options.documentsSlug
-    const baseJobs = withOrderDeleteGuard(jobsCollection({
+    const baseJobs = withSavedJobsCleanup(withOrderDeleteGuard(jobsCollection({
       access: collectionOptions.jobs?.access,
       documentsSlug,
       richTextDescription: Boolean(config.editor),
       slugs,
       tenantScoped: tenancy === 'multi',
       withOrder: true,
-    }), 'jobs', 'job', slugs.orders)
+    }), 'jobs', 'job', slugs.orders), { field: 'job', savedJobsSlug: slugs.savedJobs })
 
     // Orders go last, after coupons, so the existing compound index names keep their numbers.
     const paymentProviders = resolvePaymentProviders(options.orders?.paymentProviders ?? [])
@@ -1098,6 +1108,15 @@ const jobBoardPlugin =
               ),
             ]
           : []),
+        // Seekers' saved jobs (PJ-83). Added before orders so no existing compound index name shifts.
+        withSavedJobsEndpoints(
+          savedJobsCollection({
+            jobsSlug: slugs.jobs,
+            slug: slugs.savedJobs,
+            usersSlug,
+          }),
+          { slugs, tenantScoped: tenancy === 'multi' },
+        ),
         // Orders go last (PJ-23), so no existing compound index name shifts.
         grantingOrders,
         // The credit ledger after orders (PJ-24), for the same reason.

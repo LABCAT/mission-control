@@ -152,7 +152,7 @@ describe('cancelJob', () => {
     expect(payload.updated).toEqual([])
   })
 
-  it('cancels a draft job', async () => {
+  it('cancels a draft job @S-044', async () => {
     const draftJob: Doc = {
       ...waitingForPurchaseJob,
       status: 'draft',
@@ -173,7 +173,7 @@ describe('cancelJob', () => {
     expect(result.job.status).toBe('cancelled')
   })
 
-  it('cancels a pending job', async () => {
+  it('cancels a pending job @S-044', async () => {
     const pendingJob: Doc = {
       ...waitingForPurchaseJob,
       status: 'pending',
@@ -243,5 +243,35 @@ describe('endJobEarly', () => {
       pending = run(stubPayload(publishedJob, undefined, { allowEndEarly: false }), staffWithOrganisation)
     }).not.toThrow()
     await expect(pending).rejects.toBeInstanceOf(Error)
+  })
+})
+
+describe('job actions during a view-as session @S-160', () => {
+  const viewing = {
+    ...staffWithOrganisation,
+    _viewAs: { by: 1, expiresAt: Date.now() + 60_000, sid: 's1', tenant: 10 },
+  } as unknown as MissionControlUser
+
+  it.each([
+    ['end-early', endJobEarly, publishedJob],
+    ['cancel', cancelJob, publishedJob],
+    ['relist', relistJob, expiredJob],
+  ] as const)('refuses %s and changes nothing', async (_name, action, job) => {
+    const payload = stubPayload(job)
+    ;(payload as unknown as { logger: unknown }).logger = { error: vi.fn() }
+    await expect(
+      action({
+        jobId: job.id,
+        payload,
+        req: { context: {}, payload, user: viewing } as unknown as PayloadRequest,
+        tenantScoped: true,
+        tenantsSlug: 'tenants',
+        user: viewing,
+      }),
+    ).rejects.toMatchObject({ code: 'view_as_blocked', status: 403 })
+
+    // The job is untouched, no draft is made, and the one write is the audit row for the attempt.
+    expect(payload.updated).toEqual([])
+    expect(payload.created).toEqual([expect.objectContaining({ action: 'view-as.blocked' })])
   })
 })

@@ -23,8 +23,9 @@ export type JobActionFailure =
   | 'not_authenticated'
   | 'not_found'
   | 'unavailable'
+  | 'view_as_blocked'
 
-const KNOWN_FAILURES: readonly string[] = ['end_early_disabled', 'invalid_status', 'not_found']
+const KNOWN_FAILURES: readonly string[] = ['end_early_disabled', 'invalid_status', 'not_found', 'view_as_blocked']
 
 /** A job id is a number or a short token; anything else never reaches the CMS (no path tricks). */
 const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/
@@ -77,8 +78,9 @@ export const JOB_ACTION_NOTICES: Record<string, string> = {
   invalid_request: 'That request was not valid.',
   invalid_status: 'That job cannot be changed from its current status.',
   not_found: 'We could not find that job.',
-  relist: 'The job was copied to a new draft. Finish it from your jobs list.',
+  relist: 'The job was copied to a new draft.',
   unavailable: 'Something went wrong. Try again in a few minutes.',
+  view_as_blocked: 'Jobs cannot be changed while viewing as a user.',
 }
 
 /** One row of the employer's jobs list: only what the page shows. The CMS (PJ-82) filters by organisation and tenant. */

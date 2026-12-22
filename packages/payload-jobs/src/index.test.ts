@@ -56,6 +56,7 @@ describe('payloadJobs', () => {
       'coupons',
       'application-files',
       'applications',
+      'saved-jobs',
       'orders',
       'credit-ledger',
       'email-templates',
@@ -409,6 +410,7 @@ const OVERRIDES = {
   pages: { slug: 'content-pages' },
   plans: { slug: 'packages' },
   salaryBands: { slug: 'salaries' },
+  savedJobs: { slug: 'seeker-saves' },
 } as const
 
 /** Every `relationTo` in a collection, including fields nested in rows, tabs and collapsibles. */
@@ -450,6 +452,7 @@ describe('collection slug overrides', () => {
       'vouchers',
       'application-files',
       'applications',
+      'seeker-saves',
       'purchases',
       'credit-moves',
       'mail-templates',
@@ -514,6 +517,7 @@ describe('collection slug overrides', () => {
       'mail-templates',
       'mail-log',
       'mail-blocks',
+      'seeker-saves',
     ])
   })
 

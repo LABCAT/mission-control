@@ -1,0 +1,45 @@
+---
+/**
+ * The seeker's saved jobs (PJ-83). Closed jobs stay in the list with a marker, so a seeker
+ * can still see what they saved and remove it. Remove is a form post, so there is no JavaScript.
+ */
+import Button from '@labcat2020/rocketship/components/Button'
+
+import type { SavedJobRow } from '../saved-jobs'
+
+type Props = {
+  rows: SavedJobRow[]
+  /** Where the remove form posts. */
+  removeAction: string
+  labels?: Partial<{ closed: string; empty: string; remove: string }>
+}
+
+const { rows, removeAction, labels: overrides } = Astro.props as Props
+const labels = {
+  closed: 'Closed',
+  empty: 'You have not saved any jobs yet. Use "Save this job" on a job page.',
+  remove: 'Remove',
+  ...overrides,
+}
+---
+
+{
+  rows.length === 0 ? (
+    <p>{labels.empty}</p>
+  ) : (
+    <ul class="lp-saved">
+      {rows.map((row) => (
+        <li class="lp-saved__item" data-expired={row.expired ? 'true' : undefined}>
+          {row.href ? <a href={row.href}>{row.title}</a> : <span>{row.title}</span>}
+          {row.expired && <span class="lp-saved__closed"> ({labels.closed})</span>}
+          <form action={removeAction} method="post">
+            <input name="id" type="hidden" value={String(row.id)} />
+            <Button type="submit" variant="ghost">
+              {labels.remove}
+            </Button>
+          </form>
+        </li>
+      ))}
+    </ul>
+  )
+}

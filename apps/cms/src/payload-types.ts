@@ -73,18 +73,18 @@ export type LexicalNodes_FD1CD0FA =
   | SerializedLinkNode<LexicalNodes_FD1CD0FA, LexicalLinkFields>;
 /**
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "LexicalNodes_C085EA83".
+ * via the `definition` "LexicalNodes_B3AD4ABD".
  */
-export type LexicalNodes_C085EA83 =
+export type LexicalNodes_B3AD4ABD =
   | SerializedTextNode
   | SerializedTabNode
   | SerializedLineBreakNode
-  | SerializedParagraphNode<LexicalNodes_C085EA83>
+  | SerializedParagraphNode<LexicalNodes_B3AD4ABD>
   | SerializedHorizontalRuleNode
   | SerializedUploadNode<'media'>
   | SerializedUploadNode<'documents'>
   | SerializedUploadNode<'application-files'>
-  | SerializedQuoteNode<LexicalNodes_C085EA83>
+  | SerializedQuoteNode<LexicalNodes_B3AD4ABD>
   | SerializedRelationshipNode<
       | 'users'
       | 'folders'
@@ -104,6 +104,7 @@ export type LexicalNodes_C085EA83 =
       | 'jobs'
       | 'coupons'
       | 'applications'
+      | 'saved-jobs'
       | 'orders'
       | 'credit-ledger'
       | 'email-templates'
@@ -119,11 +120,11 @@ export type LexicalNodes_C085EA83 =
       | 'payload-preferences'
       | 'payload-migrations'
     >
-  | SerializedAutoLinkNode<LexicalNodes_C085EA83, LexicalLinkFields>
-  | SerializedLinkNode<LexicalNodes_C085EA83, LexicalLinkFields>
-  | SerializedListNode<LexicalNodes_C085EA83>
-  | SerializedListItemNode<LexicalNodes_C085EA83>
-  | SerializedHeadingNode<LexicalNodes_C085EA83>;
+  | SerializedAutoLinkNode<LexicalNodes_B3AD4ABD, LexicalLinkFields>
+  | SerializedLinkNode<LexicalNodes_B3AD4ABD, LexicalLinkFields>
+  | SerializedListNode<LexicalNodes_B3AD4ABD>
+  | SerializedListItemNode<LexicalNodes_B3AD4ABD>
+  | SerializedHeadingNode<LexicalNodes_B3AD4ABD>;
 /**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "LexicalNodes_C0EC2B4B".
@@ -190,6 +191,7 @@ export interface Config {
     coupons: Coupon;
     'application-files': ApplicationFile;
     applications: Application;
+    'saved-jobs': SavedJob;
     orders: Order;
     'credit-ledger': CreditLedger;
     'email-templates': EmailTemplate;
@@ -231,6 +233,7 @@ export interface Config {
     coupons: CouponsSelect<false> | CouponsSelect<true>;
     'application-files': ApplicationFilesSelect<false> | ApplicationFilesSelect<true>;
     applications: ApplicationsSelect<false> | ApplicationsSelect<true>;
+    'saved-jobs': SavedJobsSelect<false> | SavedJobsSelect<true>;
     orders: OrdersSelect<false> | OrdersSelect<true>;
     'credit-ledger': CreditLedgerSelect<false> | CreditLedgerSelect<true>;
     'email-templates': EmailTemplatesSelect<false> | EmailTemplatesSelect<true>;
@@ -970,7 +973,7 @@ export interface FeatureBoxesBlock {
  */
 export interface RichTextBlock {
   heading?: string | null;
-  content: LexicalRichText<LexicalNodes_C085EA83>;
+  content: LexicalRichText<LexicalNodes_B3AD4ABD>;
   id?: string | null;
   blockName?: string | null;
   blockType: 'rich-text';
@@ -1025,7 +1028,7 @@ export interface FaqBlock {
   heading?: string | null;
   items: {
     question: string;
-    answer: LexicalRichText<LexicalNodes_C085EA83>;
+    answer: LexicalRichText<LexicalNodes_B3AD4ABD>;
     id?: string | null;
   }[];
   id?: string | null;
@@ -1085,7 +1088,7 @@ export interface Form {
   fields?: (Checkbox | Country | Email | Message | Number | Select | State | Text | Textarea)[] | null;
   submitButtonLabel?: string | null;
   confirmationType?: ('message' | 'redirect') | null;
-  confirmationMessage?: LexicalRichText<LexicalNodes_C085EA83>;
+  confirmationMessage?: LexicalRichText<LexicalNodes_B3AD4ABD>;
   redirect?: {
     url: string;
   };
@@ -1097,7 +1100,7 @@ export interface Form {
         replyTo?: string | null;
         emailFrom?: string | null;
         subject: string;
-        message?: LexicalRichText<LexicalNodes_C085EA83> | null;
+        message?: LexicalRichText<LexicalNodes_B3AD4ABD> | null;
         id?: string | null;
       }[]
     | null;
@@ -1157,7 +1160,7 @@ export interface Email {
  * via the `definition` "Message".
  */
 export interface Message {
-  message?: LexicalRichText<LexicalNodes_C085EA83> | null;
+  message?: LexicalRichText<LexicalNodes_B3AD4ABD> | null;
   id?: string | null;
   blockName?: string | null;
   blockType: 'message';
@@ -1808,7 +1811,7 @@ export interface Job {
   publishedAt?: string | null;
   expiresAt?: string | null;
   organisation: number | Organisation;
-  description?: LexicalRichText<LexicalNodes_C085EA83> | null;
+  description?: LexicalRichText<LexicalNodes_B3AD4ABD> | null;
   jobType?: (number | null) | JobType;
   categories?: (number | JobCategory)[] | null;
   salaryBand?: (number | null) | SalaryBand;
@@ -2182,6 +2185,27 @@ export interface Application {
    * WordPress post id, for the import.
    */
   legacyId?: number | null;
+  createdBy?: {
+    relationTo: 'users';
+    value: number | User;
+  } | null;
+  updatedBy?: {
+    relationTo: 'users';
+    value: number | User;
+  } | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "saved-jobs".
+ */
+export interface SavedJob {
+  id: number;
+  tenant?: (number | null) | Tenant;
+  user: number | User;
+  job: number | Job;
+  legacyRef?: string | null;
   createdBy?: {
     relationTo: 'users';
     value: number | User;
@@ -2854,6 +2878,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'applications';
         value: number | Application;
+      } | null)
+    | ({
+        relationTo: 'saved-jobs';
+        value: number | SavedJob;
       } | null)
     | ({
         relationTo: 'orders';
@@ -3722,6 +3750,20 @@ export interface ApplicationsSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "saved-jobs_select".
+ */
+export interface SavedJobsSelect<T extends boolean = true> {
+  tenant?: T;
+  user?: T;
+  job?: T;
+  legacyRef?: T;
+  createdBy?: T;
+  updatedBy?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "orders_select".
  */
 export interface OrdersSelect<T extends boolean = true> {
@@ -4336,6 +4378,7 @@ export interface CollectionQueryWidget {
       | 'coupons'
       | 'application-files'
       | 'applications'
+      | 'saved-jobs'
       | 'orders'
       | 'credit-ledger'
       | 'email-templates'
@@ -4391,6 +4434,7 @@ export interface ActivityWidget {
           | 'coupons'
           | 'application-files'
           | 'applications'
+          | 'saved-jobs'
           | 'orders'
           | 'credit-ledger'
           | 'email-templates'

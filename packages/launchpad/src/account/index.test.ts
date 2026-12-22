@@ -51,6 +51,7 @@ describe('job actions on the dashboard @S-044 @S-043', () => {
     [{ body: { error: { code: 'forbidden' } }, status: 403 }, 'not_authenticated'],
     [{ body: { error: { code: 'end_early_disabled' } }, status: 403 }, 'end_early_disabled'],
     [{ body: { error: { code: 'invalid_status' } }, status: 409 }, 'invalid_status'],
+    [{ body: { error: { code: 'view_as_blocked' } }, status: 403 }, 'view_as_blocked'],
     [{ body: { error: { code: 'not_found' } }, status: 404 }, 'not_found'],
     [{ status: 401 }, 'not_authenticated'],
     [{ body: { error: { code: 'server_error' } }, status: 500 }, 'unavailable'],

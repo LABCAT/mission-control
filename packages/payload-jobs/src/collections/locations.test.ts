@@ -59,6 +59,7 @@ describe('locations collection @S-120', () => {
       'coupons',
       'application-files',
       'applications',
+      'saved-jobs',
       'orders',
       'credit-ledger',
       'email-templates',
