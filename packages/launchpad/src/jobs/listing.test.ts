@@ -149,11 +149,11 @@ describe('listingWhere', () => {
     )
   })
 
-  it('searches the job title and the company name for a keyword', () => {
+  it('searches the job title, company name and description for a keyword @S-013', () => {
     const where = listingWhere({ facets, filters: { q: '  chef ' }, now: NOW })
 
     expect(where.and).toContainEqual({
-      or: [{ companyName: { like: 'chef' } }, { title: { like: 'chef' } }],
+      or: [{ companyName: { like: 'chef' } }, { title: { like: 'chef' } }, { descriptionText: { like: 'chef' } }],
     })
   })
 

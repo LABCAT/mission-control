@@ -299,7 +299,15 @@ export const listingWhere = ({
   const keyword = filters.q?.trim()
   if (keyword) {
     // `companyName` defaults to the organisation's name (PJ-19), so this searches company too.
-    and.push({ or: [{ companyName: { like: keyword } }, { title: { like: keyword } }] })
+    // `descriptionText` is the description as plain text, kept by a hook (S-013): the description
+    // itself is Lexical JSON, which Postgres can't match.
+    and.push({
+      or: [
+        { companyName: { like: keyword } },
+        { title: { like: keyword } },
+        { descriptionText: { like: keyword } },
+      ],
+    })
   }
 
   const categoryID = idOfSlug(facets.categories, filters.category)
