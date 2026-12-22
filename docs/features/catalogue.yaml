@@ -42,7 +42,9 @@ stories:
       - jobs.listingOrder
     mvp: true
     status: planned
-    tests: []
+    tests:
+      - packages/payload-jobs/src/index.test.ts
+      - apps/vwok/src/components/JobSearchBlock.test.ts
 
   - id: S-002
     area: Public site

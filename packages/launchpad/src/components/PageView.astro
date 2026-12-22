@@ -89,7 +89,7 @@ const text = (value: unknown): string | undefined =>
           heading={text(segment.block.heading)}
           jobs={latest?.jobs ?? []}
           locale={locale}
-          rssHref={latest?.rssHref}
+          rssHref={segment.block.rssLink === false ? undefined : latest?.rssHref}
           rssLabel={text(segment.block.rssLabel)}
           timezone={tenant.timezone ?? undefined}
         />
