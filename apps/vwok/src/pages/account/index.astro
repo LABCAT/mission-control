@@ -49,6 +49,12 @@ const notice = noticeText(Astro.url.searchParams.get('notice'))
     <h1>My account</h1>
     {name && <p>Signed in as {name}.</p>}
     {notice && <p role="status">{notice}</p>}
+    <nav aria-label="Account">
+      <ul>
+        <li><a href="/account/applications">My applications</a></li>
+        <li><a href="/account/saved">Saved jobs</a></li>
+      </ul>
+    </nav>
     <form action="/account/sign-out" method="post">
       <Button type="submit">Sign out</Button>
     </form>

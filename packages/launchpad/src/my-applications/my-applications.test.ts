@@ -4,7 +4,7 @@ import { applicationRows, listMyApplications } from './index'
 
 const client = (fetchSpy: unknown) => ({ cmsUrl: 'https://cms.example/', fetch: fetchSpy as typeof fetch, siteKey: 'sk_test' })
 
-describe('my applications client @S-053', () => {
+describe('my applications client @S-391', () => {
   it('sends the site key and token, and follows every page', async () => {
     const spy = vi
       .fn()
