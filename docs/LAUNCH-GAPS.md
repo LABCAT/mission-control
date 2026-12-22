@@ -1,6 +1,6 @@
 # Launch gaps: what is really missing from the 97 "planned" stories
 
-Audit of `docs/features/catalogue.yaml` against `main` at `9999609` (22 Dec 2026), plus open PRs #166, #154 and #121. Read from the code and tests only. Nothing was run, so every "built" below is a static finding, not a live check.
+Audit of `docs/features/catalogue.yaml` against `main` at `9999609` (22 Dec 2026), plus open PRs #166, #154 and #121. Corrected after #168 (listing) and #170 (employer applications) merged; only S-052 was re-verdicted from them. Read from the code and tests only. Nothing was run, so every "built" below is a static finding, not a live check.
 
 No story status was changed in this PR.
 
@@ -22,8 +22,9 @@ Ranked by launch impact. Each ticket is independent unless it says otherwise.
 
 ### Blockers
 
-**L-1. Serve the job listing in vwok** (seeker, visitor). Stories: S-012, S-013, S-014, S-015, S-016, S-019, S-020, S-021, S-024, plus the home search box (S-001).
-- Today: the home page's "all jobs" link, the 404 page's search form, the alert pages and every legacy redirect (S-351, S-355, S-356) point at `/jobs` and `/jobs/category/...`, and they all answer 404. The sitemap already lists those URLs.
+**L-1. Serve the job listing in vwok** (*partly addressed: #168 merged 22 Dec, see below*) (seeker, visitor). Stories: S-012, S-013, S-014, S-015, S-016, S-019, S-020, S-021, S-024, plus the home search box (S-001).
+- Update: merged #168 now serves `/jobs`, the clean category/type/location pages and the home `job-search` block (S-014/015/016/020 and the sitemap). Not re-audited here. Still open: keyword search over description and location with full text (S-013), salary and date filters (S-017/S-018) and the 301 on junk parameters (S-024), which should be checked against #168.
+- Before #168: the home page's "all jobs" link, the 404 page's search form, the alert pages and every legacy redirect (S-351, S-355, S-356) point at `/jobs` and `/jobs/category/...`, and they all answer 404. The sitemap already lists those URLs.
 - Work: add `apps/vwok/src/pages/jobs/index.astro` and a `/jobs/{category|type|location}/{slug}` route that call `loadJobListing`/`serveJobListing` from `packages/launchpad/src/jobs/listing.ts`; register a renderer for the home `job-search` block; reuse the existing 5-minute edge cache. Add an `@S-` test per story.
 - Size: about one PR. The demo pages (`packages/launchpad/demo/src/pages/jobs/`) are the template.
 - Decision for the founder: the old site searched with Postgres full text. The new listing uses a title and company `like`.
@@ -36,7 +37,7 @@ Ranked by launch impact. Each ticket is independent unless it says otherwise.
 - Today: listings hide a job at `expiresAt`, but its status never moves to `expired`, so no expired email goes out and there are no reminders.
 - Work: **PR #154**, stacked on #121. Merge #121 first, then retarget #154 to `main`. #154 carries the `migration` label, so the founder merges it.
 
-**L-4. Employer sees applications** (employer). Stories: S-052.
+**L-4. Employer sees applications** (employer). Stories: S-052. *Done: merged #170.*
 - Today: the CMS has the list, CSV and signed CV links (S-385/S-386). The site has no screen for them, so an employer sees an application only in the email.
 - Work: add `/account/jobs/{id}/applications` with a table and CSV link in vwok, using the existing endpoints.
 
@@ -119,10 +120,10 @@ Verdicts: **Built** = the code and a test exist; **Partly** = something real exi
 | S-044 | Built | An employer ends a job early or cancels a draft | `job-actions.ts`, `pages/account/jobs/[id]/[action].ts`; tagged in four test files. Ready to flip. |
 | S-045 | Missing | An agency posts a job for a client, as confidential or for an existing organisation | `agency` is only an organisation-kind flag. No client-on-job fields, no Confidential. |
 | S-046 | Partly | A site manager posts or edits a job for any organisation, and the organisation is invoiced | Staff can create and edit jobs in the Payload admin (jobs access). No verified path that raises the order and invoice for an admin-posted job. |
-| S-047 | Built | A visitor reads a complete job page at a flat /jobs/{slug} URL | S-280: `jobs/[slug].astro`, `launchpad/src/jobs/detail.ts`; `job-route.test.ts`. Print styles are missing (S-058). |
+| S-047 | Partly | A visitor reads a complete job page at a flat /jobs/{slug} URL | S-280: `jobs/[slug].astro`, `launchpad/src/jobs/detail.ts`; `job-route.test.ts`. Print styles are missing, and the story lists them. |
 | S-048 | Built | Search engines read valid JobPosting structured data for every live job | S-284/S-347: `launchpad/src/seo/structured-data.ts`; `structured-data.test.ts`. |
 | S-051 | Built | Applying sends the employer, the applicant and optionally the site admin an email with the CV | S-366/S-367: `payload-jobs/src/apply.ts`; `apply.test.ts`, `application-endpoints.test.ts`. |
-| S-052 | Partly | An employer views applications for its jobs and exports them to CSV | CMS list and CSV endpoints with signed CV links (S-385/S-386; tagged `applications.test.ts`). No employer screen: `/account/applications` is the seeker's. |
+| S-052 | Built | An employer views applications for its jobs and exports them to CSV | Addressed by merged #170: `/account/job-applications` list and CSV export (`apps/vwok/src/job-applications-handlers.ts`), on the CMS endpoints from S-385/S-386. Tagged `applications.test.ts`. |
 | S-053 | Built | A seeker saves a job and returns to the saved list | `pages/account/saved/*`, `saved-jobs-endpoints.ts`; tagged in five test files. Ready to flip. |
 | S-054 | Built | An expired job URL returns 200 with a clear expired notice and similar jobs | S-282: expired page = 200, notice, similar jobs, noindex (`detail.ts`, `job-route.test.ts`). |
 | S-055 | Built | A job that expired more than 12 months ago returns 410 Gone | S-283: 410 after the tenant window (`job-route.test.ts`). |
@@ -174,7 +175,7 @@ Verdicts: **Built** = the code and a test exist; **Partly** = something real exi
 | S-134 | Built | A verification report compares legacy and new counts before cutover | S-397: `payload-wp-import/src/verify`, PR #162 merged. Its entry script has not been run against real data. |
 | S-135 | Built | Every public form is protected by Turnstile and a honeypot | Turnstile on apply, sign-in, employer sign-up, alerts; honeypot in `rocketship-payload/src/form.ts` (S-324, S-372). |
 | S-136 | Partly | Form and API endpoints are rate limited per IP and per email | Rate limits exist on apply, forms, alerts, views, sign-in and checkout. No single policy or Retry-After test across them; only `apply.test.ts` is tagged. |
-| S-137 | Built | Disposable email domains are blocked at sign-up | `employer-signup.ts:513` `blockDisposableEmails`; `employer-signup-rules.test.ts`. Seeker sign-in is not checked. |
+| S-137 | Partly | Disposable email domains are blocked at sign-up | `employer-signup.ts:513` `blockDisposableEmails` (`employer-signup-rules.test.ts`) covers employer sign-up only. Seeker registration through `account-auth.ts` has no disposable-domain check. |
 | S-138 | Partly | Uploaded logos, covers, CVs and PDFs are only reachable by the right people | CV links are signed and expire (`application-endpoints.ts`, S-366). `Media.ts` allows public read, which suits logos and covers; whether job PDFs and other private files need tighter rules was not audited. |
 | S-139 | Partly | No secret is committed, logged or exposed to the public site | Secrets are Worker secrets by convention (`.dev.vars.example`, `dev-vars-example.test.ts`). No log-scrubbing or bundle-scan test. |
 | S-140 | Missing | An hourly job expires jobs that reached their close date | No expiry task on main. PR #154 adds it and is stacked on #121. Listings already hide expired jobs by date. |
