@@ -729,7 +729,7 @@ stories:
     settings:
       - plan.price
     mvp: true
-    status: built
+    status: planned
     tests:
       - packages/payload-jobs/src/checkout.integration.test.ts
       - packages/launchpad/src/account/index.test.ts
@@ -746,7 +746,7 @@ stories:
     settings:
       - jobs.allowEndEarly
     mvp: true
-    status: built
+    status: planned
     tests:
       - packages/payload-jobs/src/checkout.integration.test.ts
       - packages/launchpad/src/account/index.test.ts
