@@ -13,6 +13,7 @@ describe('registry', () => {
   it('offers every entity PJ-61, PJ-62, PJ-64 and PJ-67 import, plus the location audit', () => {
     expect(Object.keys(registry).toSorted()).toEqual(
       [
+        'alerts',
         'coupons',
         'credits',
         'job-categories',
@@ -26,6 +27,7 @@ describe('registry', () => {
         'pages',
         'plans',
         'salary-bands',
+        'saved-jobs',
         'site-settings',
         'users',
       ].toSorted(),

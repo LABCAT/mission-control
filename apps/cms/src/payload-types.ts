@@ -2205,6 +2205,7 @@ export interface SavedJob {
   tenant?: (number | null) | Tenant;
   user: number | User;
   job: number | Job;
+  legacyRef?: string | null;
   createdBy?: {
     relationTo: 'users';
     value: number | User;
@@ -3755,6 +3756,7 @@ export interface SavedJobsSelect<T extends boolean = true> {
   tenant?: T;
   user?: T;
   job?: T;
+  legacyRef?: T;
   createdBy?: T;
   updatedBy?: T;
   updatedAt?: T;
