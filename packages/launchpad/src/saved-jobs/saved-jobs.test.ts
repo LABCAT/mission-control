@@ -33,6 +33,17 @@ describe('saved jobs client @S-053', () => {
     expect(spy).toHaveBeenCalledTimes(2)
   })
 
+  it('does not stop at an arbitrary page, and fails rather than return a partial list', async () => {
+    let page = 0
+    const long = vi.fn(async () => Response.json({ docs: [{ id: (page += 1) }], totalPages: 120 }))
+    const all = await listSavedJobs(clientWith(long), 'tok')
+    expect(all.ok && all.value.length).toBe(120)
+
+    const calls = [Response.json({ docs: [{ id: 1 }], totalPages: 3 }), Response.json({}, { status: 500 })]
+    const broken = vi.fn(async () => calls.shift() as Response)
+    expect(await listSavedJobs(clientWith(broken), 'tok')).toEqual({ ok: false, status: 500 })
+  })
+
   it('saves by job id only', async () => {
     const spy = fakeFetch(201, { id: 9, saved: true })
     const result = await saveJob(clientWith(spy), 'tok', 7)

@@ -75,20 +75,22 @@ const call = async (
   }
 }
 
-/** Pages fetched at most, so a runaway answer cannot loop forever (100 per page). */
-const MAX_PAGES = 50
-
-/** Every saved job of the seeker on this site, following the CMS pages. */
+/**
+ * Every saved job of the seeker on this site, following the CMS pages to the last one. The CMS
+ * has no save cap, so there is no page limit here either: stopping early would return a list
+ * that looks complete and hide jobs the seeker could not remove. An empty page ends the loop
+ * (a CMS that keeps promising pages cannot hold it forever).
+ */
 export const listSavedJobs = async (
   client: SavedJobsClient,
   token: string,
 ): Promise<SavedJobsResult<SavedJobDoc[]>> => {
   const docs: SavedJobDoc[] = []
-  for (let page = 1; page <= MAX_PAGES; page += 1) {
+  for (let page = 1; ; page += 1) {
     const { body, status } = await call(client, token, 'GET', `/?page=${page}`)
     if (status !== 200 || !Array.isArray(body?.docs)) return { ok: false, status }
     docs.push(...(body.docs as SavedJobDoc[]))
-    if (page >= (typeof body.totalPages === 'number' ? body.totalPages : 1)) break
+    if (body.docs.length === 0 || page >= (typeof body.totalPages === 'number' ? body.totalPages : 1)) break
   }
 
   return { ok: true, value: docs }
