@@ -11,7 +11,7 @@ import type { CacheParamRule } from '@mission-control/launchpad/tenant/cache-key
  * `/health` and anything with a file extension (sitemaps, robots, assets) answer for themselves.
  * `/account` and forms are never cached; a form is a POST, which this never touches.
  */
-const UNCACHED_PREFIXES = ['/account', '/api', '/health', '/_'] as const
+const UNCACHED_PREFIXES = ['/account', '/alerts', '/api', '/health', '/_'] as const
 
 const ORGANISATION_DIRECTORY_RULES: readonly CacheParamRule[] = [
   { kind: 'value', name: 'type' },

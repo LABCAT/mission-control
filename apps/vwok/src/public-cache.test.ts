@@ -16,6 +16,7 @@ describe('which paths the public edge cache serves @S-242', () => {
     ['/jobs/chef-vila', true],
     ['/jobseekers', true],
     ['/account', false],
+    ['/alerts/manage', false],
     ['/account/view-as', false],
     ['/api/me', false],
     ['/health', false],
