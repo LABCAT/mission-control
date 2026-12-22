@@ -53,6 +53,14 @@ describe('dashboard job actions @S-044 @S-043', () => {
     expect(spy).not.toHaveBeenCalled()
   })
 
+  it('shows a view-as refusal as a known notice and keeps the session', async () => {
+    mockCMS({ body: { error: { code: 'view_as_blocked', message: 'x' } }, status: 403 })
+    const response = await handleJobAction(post(), env, '12', 'cancel')
+
+    expect(response.headers.get('location')).toBe('/account?notice=view_as_blocked')
+    expect(response.headers.getSetCookie()).toEqual([])
+  })
+
   it('sends a visitor with no session to sign-in and back to the dashboard', async () => {
     const spy = mockCMS({})
     const response = await handleJobAction(post({ origin: ORIGIN }), env, '12', 'cancel')
