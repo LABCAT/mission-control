@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { createMemoryContentVersionStore } from '@mission-control/content-cache'
 
@@ -92,5 +92,37 @@ describe('cache parameter rules by path @S-241', () => {
 
     expect(response?.status).toBe(301)
     expect(response?.headers.get('location')).toBe('/about')
+  })
+})
+
+describe('no CMS call before a redirect @S-241', () => {
+  const env = { CMS_URL: 'https://cms.example.test', CONTENT_CACHE: createMemoryContentVersionStore(), SITE_KEY: 'key' }
+  const stubFetch = () => {
+    const fetcher = vi.fn(async () => new Response('{}', { status: 500 }))
+    vi.stubGlobal('fetch', fetcher)
+    return fetcher
+  }
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('redirects junk on a listing without asking the CMS for its taxonomy', async () => {
+    const fetcher = stubFetch()
+    const response = await servePublic({ env, next: render, request: request('/jobs?category=trades&junk=1') })
+
+    expect(response?.status).toBe(301)
+    expect(fetcher).not.toHaveBeenCalled()
+  })
+
+  it('does not ask for the taxonomy when the listing carries no taxonomy filter', async () => {
+    const fetcher = stubFetch()
+    await servePublic({ env, next: render, request: request('/jobs?utm_source=x&page=2') })
+
+    expect(fetcher).not.toHaveBeenCalled()
+  })
+
+  it('asks for the taxonomy only for a canonical listing request with a taxonomy filter', async () => {
+    const fetcher = stubFetch()
+    await servePublic({ env, next: render, request: request('/jobs?category=trades') })
+
+    expect(fetcher).toHaveBeenCalled()
   })
 })

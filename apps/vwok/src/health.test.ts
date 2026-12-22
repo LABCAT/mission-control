@@ -26,4 +26,17 @@ describe('site /health @S-243', () => {
     expect(response.status).toBe(200)
     expect(fetcher).not.toHaveBeenCalled()
   })
+
+  it('is 503 naming the CMS when the CMS stalls past the timeout', async () => {
+    // A fetch that never answers on its own and rejects only when it is aborted.
+    const fetcher = (_url: URL, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(init.signal?.reason))
+      })
+
+    const response = await siteHealth({ CMS_URL: 'https://cms.example.test' }, fetcher as unknown as typeof fetch, 20)
+
+    expect(response.status).toBe(503)
+    expect(response.headers.get('x-health-detail')).toBe('check "cms" failed')
+  })
 })

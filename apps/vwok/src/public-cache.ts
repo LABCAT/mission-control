@@ -8,6 +8,7 @@ import {
 } from '@mission-control/launchpad/jobs'
 import { organisationDirectoryCacheRules } from '@mission-control/launchpad/organisations'
 import { servePublicPage } from '@mission-control/launchpad/tenant/page-cache'
+import { normaliseCacheRequest, readCacheQuery } from '@mission-control/launchpad/tenant/cache-key'
 import { contentVersionStore } from '@mission-control/launchpad/tenant/store'
 
 import { SITE_SLUG } from './brand'
@@ -56,6 +57,9 @@ const taxonomyFor = async (env: SiteEnv, store: ReturnType<typeof contentVersion
   }
 }
 
+/** The listing parameters whose values must exist in the tenant's taxonomy. */
+const TAXONOMY_PARAMS = ['category', 'location', 'type'] as const
+
 export const isCacheablePath = (pathname: string): boolean =>
   !UNCACHED_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)) &&
   !/\.[a-z0-9]{1,8}$/i.test(pathname)
@@ -80,8 +84,15 @@ export const servePublic = ({
   const store = contentVersionStore(env)
 
   return (async () => {
-    // Only a listing path needs the taxonomy; every other page costs no lookup.
-    const taxonomy = jobListingRoute(url.pathname) ? await taxonomyFor(env, store) : undefined
+    // Junk is dropped by shape alone first, with no CMS call: a request that needs a redirect is
+    // answered before the taxonomy is fetched. Membership is checked only for a listing request
+    // that is already canonical and carries a taxonomy filter.
+    const shapeRules = cacheRulesFor(url.pathname)
+    const canonical = !normaliseCacheRequest({ pathname: url.pathname, rules: shapeRules, search: url.search }).changed
+    const { values } = readCacheQuery(url.search, shapeRules)
+    const needsTaxonomy =
+      canonical && jobListingRoute(url.pathname) !== null && TAXONOMY_PARAMS.some((name) => values[name])
+    const taxonomy = needsTaxonomy ? await taxonomyFor(env, store) : undefined
 
     return servePublicPage({
       normalise: { pathname: url.pathname, rules: cacheRulesFor(url.pathname, taxonomy), search: url.search },
