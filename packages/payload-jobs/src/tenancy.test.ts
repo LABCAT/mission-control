@@ -99,6 +99,8 @@ describe('payloadJobs tenancy modes', () => {
       'get /:slug/account/jobs/:id',
       'post /:slug/account/jobs',
       'post /:slug/account/jobs/:id',
+      'get /:slug/account/organisation',
+      'post /:slug/account/organisation',
       'get /:slug/account/history',
       // The seeker's profile and sign-in options for /account (PJ-83).
       'get /:slug/account/profile',
