@@ -18,10 +18,8 @@ import {
 } from '@mission-control/content-cache'
 
 import { cacheTag, cachedResponse, type CacheLike } from '../cms/cache'
-import { HTML_BROWSER_MAX_AGE_SECONDS, HTML_EDGE_TTL_SECONDS, TIME_DERIVED_HEADER, htmlCacheControl } from '../cms/headers'
+import { HTML_BROWSER_MAX_AGE_SECONDS, HTML_EDGE_TTL_SECONDS, htmlCacheControl } from '../cms/headers'
 import { contentCacheKey, normaliseCacheRequest, type NormaliseOptions } from './cache-key'
-
-export { TIME_DERIVED_HEADER }
 
 export type PublicPageOptions = {
   /** Defaults to `caches.default`; with no cache the page renders on every request. */
@@ -37,8 +35,7 @@ export type PublicPageOptions = {
    * How long the edge holds the HTML. Default seven days once the tenant has a content version,
    * because the version, not the clock, refreshes it; five minutes while it reads the default
    * (no store, or a store the CMS has never written to), because then nothing can invalidate the
-   * entry and the TTL is the only way a change reaches the site. A rendered page that carries
-   * `TIME_DERIVED_HEADER` is held for the short TTL too, whatever the version.
+   * entry and the TTL is the only way a change reaches the site.
    */
   ttl?: number
 }
@@ -77,12 +74,10 @@ export const servePublicPage = async ({
   const version = await readContentVersion(store, site)
   // Long only when a version has actually been written: a store that always reads the default
   // (an empty namespace the CMS never bumps) cannot invalidate anything, so the clock must.
-  const versionTtl = version === DEFAULT_CONTENT_VERSION ? FALLBACK_EDGE_TTL_SECONDS : HTML_EDGE_TTL_SECONDS
-  const edgeTtl = (response: Response): number =>
-    ttl ?? (response.headers.has(TIME_DERIVED_HEADER) ? FALLBACK_EDGE_TTL_SECONDS : versionTtl)
+  const edgeTtl = ttl ?? (version === DEFAULT_CONTENT_VERSION ? FALLBACK_EDGE_TTL_SECONDS : HTML_EDGE_TTL_SECONDS)
 
   return cachedResponse(contentCacheKey({ site, url: keyUrl, version }), edgeTtl, render, {
-    browserCacheControl: htmlCacheControl(versionTtl, HTML_BROWSER_MAX_AGE_SECONDS).browser,
+    browserCacheControl: htmlCacheControl(edgeTtl, HTML_BROWSER_MAX_AGE_SECONDS).browser,
     cache,
     tags: [cacheTag('site', site)],
   })

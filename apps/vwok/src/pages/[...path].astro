@@ -16,7 +16,6 @@ import RichText from '@mission-control/rocketship-payload/astro/rich-text'
 import type { BlockComponentMap } from '@mission-control/rocketship-payload/render'
 import PageView from '@mission-control/launchpad/components/PageView'
 
-import { TIME_DERIVED_HEADER } from '@mission-control/launchpad/tenant/page-cache'
 import BrandHead from '../components/BrandHead.astro'
 import HomeShell from '../components/HomeShell.astro'
 import NotFoundPage from '../components/NotFoundPage.astro'
@@ -57,11 +56,6 @@ if (route.kind === 'not-found') {
   Astro.response.status = legacyGone ? 410 : 404
   // A 404 could gain a page later, so it is not worth a shared cache.
   Astro.response.headers.set('cache-control', 'no-store')
-}
-
-// The latest-jobs block and the organisation directory list live jobs, which depend on the clock.
-if (route.kind === 'page' && (route.view.latestJobs || route.view.directory)) {
-  Astro.response.headers.set(TIME_DERIVED_HEADER, '1')
 }
 
 // Only the home page has a generated share image (PJ-105). Another page keeps its own
