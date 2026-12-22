@@ -99,7 +99,7 @@ const day = (value: null | string): string => (value ? value.slice(0, 10) : '–
                   <td>{job.status ?? '–'}</td>
                   <td>{day(job.expiresAt)}</td>
                   <td>
-                    {job.actions.map((action) => (
+                    {job.actions.filter((action) => action !== 'relist').map((action) => (
                       <form action={`/account/jobs/${encodeURIComponent(String(job.id))}/${action}`} method="post">
                         <Button type="submit" variant="secondary" size="small" aria-label={`${ACTION_LABELS[action]}: ${job.title ?? 'job'}`}>
                           {ACTION_LABELS[action]}

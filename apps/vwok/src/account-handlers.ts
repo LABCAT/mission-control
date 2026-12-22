@@ -41,7 +41,9 @@ export const handleJobAction = async (
   action: string,
 ): Promise<Response> => {
   if (!isSameOriginPost(request)) return refused(403, 'This request is not allowed.')
-  if (!isJobAction(action)) return refused(404, 'Not found.')
+  // Relist is off until the checkout page exists: the CMS would create an unpaid draft the
+  // employer could not pay for. It returns with the checkout slice.
+  if (!isJobAction(action) || action === 'relist') return refused(404, 'Not found.')
   if (!env.CMS_URL || !env.SITE_KEY || !siteTenant.slug) return refused(503, 'The account area is not configured.')
 
   const token = readCookie(request.headers.get('cookie'), SESSION_COOKIE)
