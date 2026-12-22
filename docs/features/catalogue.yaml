@@ -4432,3 +4432,4 @@ stories:
     tests:
       - packages/launchpad/src/tenant/health.test.ts
       - apps/vwok/src/health.test.ts
+      - apps/cms/src/health.test.ts

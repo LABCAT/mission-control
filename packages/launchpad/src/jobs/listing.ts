@@ -466,12 +466,33 @@ export type ListingQuery = { filters: FilterValues; page: number }
 const MAX_LISTING_PAGE = 500
 const MAX_KEYWORD_LENGTH = 100
 
+/** The slugs the tenant's taxonomies have, which are the only values a listing filter can take. */
+export type ListingTaxonomySlugs = { category: string[]; location: string[]; type: string[] }
+
+/**
+ * The tenant's taxonomy slugs, for validating a filter before the cache lookup. Slugs are not
+ * localized, so no locale is asked for. The caller caches this under the content version.
+ */
+export const loadListingTaxonomySlugs = async (
+  cms: Pick<CmsClient, 'findAll'>,
+): Promise<ListingTaxonomySlugs> => {
+  const [categories, types, locations] = await Promise.all([
+    cms.findAll('job-categories', {}),
+    cms.findAll('job-types', {}),
+    cms.findAll('locations', {}),
+  ])
+  const slugs = (docs: { slug?: null | string }[]): string[] =>
+    docs.map(({ slug }) => slug).filter((slug): slug is string => Boolean(slug))
+
+  return { category: slugs(categories), location: slugs(locations), type: slugs(types) }
+}
+
 /** The query parameters the listing owns, as cache-key rules. One list for the key and the query. */
-export const jobListingCacheRules = (): CacheParamRule[] => [
+export const jobListingCacheRules = (taxonomy?: ListingTaxonomySlugs): CacheParamRule[] => [
   { kind: 'keyword', maxLength: MAX_KEYWORD_LENGTH, name: 'q' },
-  { kind: 'value', name: 'category' },
-  { kind: 'value', name: 'type' },
-  { kind: 'value', name: 'location' },
+  { allowed: taxonomy?.category, kind: 'value', name: 'category' },
+  { allowed: taxonomy?.type, kind: 'value', name: 'type' },
+  { allowed: taxonomy?.location, kind: 'value', name: 'location' },
   { kind: 'flag', name: VOLUNTARY_PARAM, value: '1' },
   { kind: 'page', max: MAX_LISTING_PAGE, name: 'page' },
 ]

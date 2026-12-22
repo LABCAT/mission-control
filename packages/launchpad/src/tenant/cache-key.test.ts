@@ -153,3 +153,21 @@ describe('siteContentVersion @S-240', () => {
     expect(await siteContentVersion(undefined, 'vwok')).toBe('0')
   })
 })
+
+describe('values that must exist @S-241', () => {
+  const rules: CacheParamRule[] = [{ allowed: ['business', 'government'], kind: 'value', name: 'type' }]
+
+  it('keeps a value the list has', () => {
+    expect(normaliseCacheRequest({ pathname: '/organisations', rules, search: '?type=business' })).toMatchObject({
+      changed: false,
+      url: '/organisations?type=business',
+    })
+  })
+
+  it('drops a well-formed value that does not exist and redirects before rendering', () => {
+    expect(normaliseCacheRequest({ pathname: '/organisations', rules, search: '?type=asdf123' })).toMatchObject({
+      changed: true,
+      url: '/organisations',
+    })
+  })
+})
