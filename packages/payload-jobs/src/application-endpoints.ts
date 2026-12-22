@@ -12,6 +12,7 @@ import { APPLICATION_FILES_SLUG, APPLICATIONS_SLUG } from './collections/applica
 import { JOB_EMPLOYER_ROLES, JOB_STAFF_ROLES } from './collections/jobs'
 import { tenantIDOf } from './catalog'
 import { fileLinkURL } from './apply'
+import { myApplicationsEndpoint } from './my-applications-endpoint'
 import { DEFAULT_PAYLOAD_JOBS_SLUGS, type PayloadJobsCollectionSlugs } from './slugs'
 
 /**
@@ -364,6 +365,8 @@ export const applicationEndpoints = (options: ApplicationEndpointOptions = {}): 
   jobApplicationsEndpoint(options),
   jobApplicationsCSVEndpoint(options),
   applicationsExportEndpoint(options),
+  // The seeker's own applications (PJ-83). Its path has no parameter, so it cannot shadow the others.
+  myApplicationsEndpoint(options),
 ]
 
 /** Add the endpoints to the applications collection. */
