@@ -1,0 +1,84 @@
+import type { ViewAsClient } from '../view-as'
+
+/**
+ * Job actions on the employer dashboard (PJ-82). The business rules (who may end, cancel or
+ * relist a job, and from which status) live in the CMS (PJ-33); this only forwards the signed-in
+ * session's request and turns the answer into something a page can show.
+ */
+export type JobAction = 'cancel' | 'end-early' | 'relist'
+
+export const JOB_ACTIONS: readonly JobAction[] = ['end-early', 'cancel', 'relist']
+
+export const isJobAction = (value: unknown): value is JobAction =>
+  typeof value === 'string' && (JOB_ACTIONS as readonly string[]).includes(value)
+
+export type JobActionResult =
+  | { changed: boolean; checkoutUrl: null | string; ok: true }
+  | { code: JobActionFailure; ok: false }
+
+export type JobActionFailure =
+  | 'end_early_disabled'
+  | 'invalid_request'
+  | 'invalid_status'
+  | 'not_authenticated'
+  | 'not_found'
+  | 'unavailable'
+  | 'view_as_blocked'
+
+const KNOWN_FAILURES: readonly string[] = ['end_early_disabled', 'invalid_status', 'not_found', 'view_as_blocked']
+
+/** A job id is a number or a short token; anything else never reaches the CMS (no path tricks). */
+const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/
+
+export type JobActionClient = Pick<ViewAsClient, 'cmsUrl' | 'fetch' | 'siteKey'> & {
+  /** The resolved jobs collection slug. The plugin option (PJ-80) is the source; `jobs` is its default. */
+  jobsSlug?: string
+}
+
+export const runJobAction = async (
+  client: JobActionClient,
+  token: string,
+  jobId: string,
+  action: JobAction,
+): Promise<JobActionResult> => {
+  if (!SAFE_ID.test(jobId)) return { code: 'invalid_request', ok: false }
+
+  let response: Response
+  try {
+    response = await (client.fetch ?? fetch)(
+      `${client.cmsUrl.replace(/\/$/, '')}/api/${encodeURIComponent(client.jobsSlug ?? 'jobs')}/${jobId}/${action}`,
+      { headers: { authorization: `Bearer ${token}`, 'x-site-key': client.siteKey }, method: 'POST' },
+    )
+  } catch {
+    return { code: 'unavailable', ok: false }
+  }
+
+  const body = (await response.json().catch(() => null)) as null | Record<string, any>
+  if (response.ok) {
+    return {
+      changed: body?.changed !== false,
+      checkoutUrl: typeof body?.checkoutUrl === 'string' ? body.checkoutUrl : null,
+      ok: true,
+    }
+  }
+  // The CMS answers `end_early_disabled` with a 403, so its own code is read before the status.
+  const code = body?.error?.code
+  if (typeof code === 'string' && KNOWN_FAILURES.includes(code)) return { code: code as JobActionFailure, ok: false }
+  if (response.status === 401 || response.status === 403) return { code: 'not_authenticated', ok: false }
+  if (response.status === 404) return { code: 'not_found', ok: false }
+
+  return { code: response.status === 400 ? 'invalid_request' : 'unavailable', ok: false }
+}
+
+/** What the dashboard says after an action: one place, so the page and the tests agree. */
+export const JOB_ACTION_NOTICES: Record<string, string> = {
+  cancel: 'The job was cancelled.',
+  'end-early': 'The job has ended.',
+  end_early_disabled: 'This site does not allow ending a job early.',
+  invalid_request: 'That request was not valid.',
+  invalid_status: 'That job cannot be changed from its current status.',
+  not_found: 'We could not find that job.',
+  relist: 'The job was copied to a new draft.',
+  unavailable: 'Something went wrong. Try again in a few minutes.',
+  view_as_blocked: 'Jobs cannot be changed while viewing as a user.',
+}

@@ -7,11 +7,12 @@ import { withContextKeys } from './approval'
 import { ORDER_SYSTEM_CONTEXT } from './orders'
 import { tenantAllowsEndEarly } from './publication'
 import { loadTenantDoc } from './tenant-doc'
+import { getViewAs, logBlocked } from './view-as'
 import { JOB_LOG_ACTION_CONTEXT, JOB_LOG_NOTE_CONTEXT } from './job-log'
 import { JOB_END_EARLY_CONTEXT, type JobStatus } from './job-status'
 import { DEFAULT_PAYLOAD_JOBS_SLUGS, type PayloadJobsCollectionSlugs } from './slugs'
 
-export type JobActionErrorCode = 'end_early_disabled' | 'not_found' | 'invalid_status'
+export type JobActionErrorCode = 'end_early_disabled' | 'invalid_status' | 'not_found' | 'view_as_blocked'
 
 export class JobActionError extends Error {
   readonly code: JobActionErrorCode
@@ -39,6 +40,12 @@ type JobActionArgs = {
 }
 
 const jobOf = async (args: JobActionArgs): Promise<{ actor: MissionControlUser; job: Doc }> => {
+  // A "view as user" session is read-only apart from the profile name (S-160): the job actions run
+  // with overrideAccess, so the collection guards never see them. Refuse before anything is read.
+  if (getViewAs(args.req.user)) {
+    await logBlocked(args.req, 'jobs.action', { jobId: String(args.jobId) })
+    throw new JobActionError('view_as_blocked', 'This is not allowed while viewing as a user', 403)
+  }
   const actor = args.user === undefined ? ((args.req.user as MissionControlUser | null) ?? null) : args.user
   const slugs = args.slugs ?? DEFAULT_PAYLOAD_JOBS_SLUGS
   const job = (await args.payload.findByID({

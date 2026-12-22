@@ -6,6 +6,7 @@
  * `/api/jobs/{id}/view`, which keeps the site key on the server.
  */
 import JobDetailPage from '@mission-control/launchpad/components/JobDetailPage'
+import { SAVED_JOBS_SAVE_PATH } from '@mission-control/launchpad/saved-jobs'
 
 import { TIME_DERIVED_HEADER } from '@mission-control/launchpad/tenant/page-cache'
 import BrandHead from '../../components/BrandHead.astro'
@@ -32,6 +33,7 @@ if (route.kind === 'not-found') Astro.response.status = 404
   route.kind === 'job' ? (
     <JobDetailPage
       applyHref={`/jobs/${encodeURIComponent(slug)}/apply`}
+      saveAction={SAVED_JOBS_SAVE_PATH}
       image={`${origin}/og/jobs/${encodeURIComponent(slug)}.png`}
       siteUrl={origin}
       view={route.view}

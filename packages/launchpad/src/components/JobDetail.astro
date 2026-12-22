@@ -30,6 +30,11 @@ type Props = {
   applyHref?: string
   /** Where a guest signs in when the site requires an account; comes back to `applyHref`. */
   signInHref?: string
+  /**
+   * Where the "Save this job" form posts (`/account/saved/save`, PJ-83). A plain form, so the
+   * page ships no extra JavaScript; omit it and the button is left out.
+   */
+  saveAction?: string
   /** URL the view beacon posts to. Rendered only when the tenant counts public views. */
   viewEndpoint?: string
   /** Template for the count, e.g. `{total} views, {today} today`. */
@@ -51,6 +56,8 @@ export type Labels = {
   location: string
   salary: string
   salaryBand: string
+  save: string
+  saved: string
   similar: string
   type: string
   views: string
@@ -61,6 +68,7 @@ const {
   tenant,
   applyHref,
   signInHref = applyHref ? signInPath(applyHref) : undefined,
+  saveAction,
   viewEndpoint,
   labels: overrides,
   locale: requestedLocale,
@@ -81,6 +89,8 @@ const labels: Labels = {
   location: 'Location',
   salary: 'Salary',
   salaryBand: 'Salary band',
+  save: 'Save this job',
+  saved: 'Saved',
   similar: 'Similar live jobs',
   type: 'Job type',
   views: 'views',
@@ -220,6 +230,26 @@ const facts = [
             {labels.signIn}
           </Button>
         </section>
+      )
+    }
+
+    {
+      /* Save for later (PJ-83): a form post, so there is no JavaScript on this public page. A guest
+         is sent to sign in and back; the account page lists what was saved. */
+      !view.expired && saveAction && (
+        <form
+          action={saveAction}
+          class="lp-detail__save"
+          data-saved-label={labels.saved}
+          data-save-job={String(detail.id)}
+          method="post"
+        >
+          <input name="jobId" type="hidden" value={String(detail.id)} />
+          <input name="returnTo" type="hidden" value={detail.url} />
+          <Button type="submit">
+            {labels.save}
+          </Button>
+        </form>
       )
     }
 

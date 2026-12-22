@@ -1,4 +1,5 @@
 ---
+import Button from '@labcat2020/rocketship/components/Button'
 import Card from '@labcat2020/rocketship/components/Card'
 
 import { formatDate } from '../tenant/date'
@@ -17,6 +18,10 @@ type Props = {
   volunteerLabel?: string
   /** Whether the viewed-jobs pill reserves a slot. Off for a page that ships no script. */
   viewedSlot?: boolean
+  /** Where the card's save form posts (PJ-83). Omitted, the card has no save button. */
+  saveAction?: string
+  saveLabel?: string
+  savedLabel?: string
   /**
    * The level of the title. It is `h3` by default (a card under a section heading); a page whose
    * cards sit directly under its `h1` passes `2`, so the outline has no gap.
@@ -32,6 +37,9 @@ const {
   featuredLabel = 'Featured',
   volunteerLabel = 'Voluntary',
   viewedSlot = false,
+  saveAction,
+  saveLabel = 'Save',
+  savedLabel = 'Saved',
   headingLevel = 3,
 } = Astro.props as Props
 
@@ -88,6 +96,23 @@ const closes = job.closes ? formatDate(job.closes, { locale, timezone }) : undef
       </ul>
     )
   }
+  {
+    saveAction && job.id != null && (
+      <form
+        action={saveAction}
+        class="lp-job__save"
+        data-saved-label={savedLabel}
+        data-save-job={String(job.id)}
+        method="post"
+      >
+        <input name="jobId" type="hidden" value={String(job.id)} />
+        <input name="returnTo" type="hidden" value={job.url} />
+        <Button size="small" type="submit" variant="ghost">
+          {saveLabel}
+        </Button>
+      </form>
+    )
+  }
 </Card>
 
 <style>
@@ -109,6 +134,13 @@ const closes = job.closes ? formatDate(job.closes, { locale, timezone }) : undef
     list-style: none;
     margin: 0;
     padding: 0;
+  }
+
+  /* Above the card's stretched title link, so the button is clickable. */
+  .lp-job__save {
+    margin: 0;
+    position: relative;
+    z-index: 1;
   }
 
   .lp-job__tags {
