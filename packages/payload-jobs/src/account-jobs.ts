@@ -402,8 +402,14 @@ export const accountJobsEndpoints = ({
           website: input.website,
         }
         // A request is only ever made here, never withdrawn, and not repeated once made or live.
-        // The collection's hook tells the site manager when it flips.
-        if (input.requestPublicPage && current.listingRequested !== true && current.pageEnabled !== true) {
+        // "Live" is what the site shows, not the bare switch: a page switched on but still
+        // waiting for approval can be asked for. The collection's hook tells the site manager
+        // when it flips.
+        if (
+          input.requestPublicPage &&
+          current.listingRequested !== true &&
+          pageStateOf(current, { needsApproval: needsApproval(tenant) }) !== 'live'
+        ) {
           data.listingRequested = true
         }
 

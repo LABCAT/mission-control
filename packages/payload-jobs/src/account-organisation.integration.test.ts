@@ -197,6 +197,17 @@ describe('account organisation profile endpoint', () => {
     expect((await stored(orgs.brew.id)).listingRequested).toBe(true)
   })
 
+  it('lets the owner ask for review when the page is switched on but not approved @S-065', async () => {
+    const waiting = await org(harness.tenantA.id, 'Waiting', { pageEnabled: true })
+    const owner = await makeUser('waiting-owner', [{ role: 'employer', tenant: harness.tenantA.id }], { organisation: waiting.id, organisationRole: 'owner' })
+    expect((await call('get', { user: owner })).body.organisation.page).toBe('private')
+
+    const asked = await call('post', { body: { name: 'Waiting', requestPublicPage: true }, user: owner })
+    expect(asked.body.organisation.page).toBe('requested')
+    const row = await stored(waiting.id)
+    expect([row.listingRequested, row.pageEnabled, row.approved]).toEqual([true, true, false])
+  })
+
   it('reports a page live only by the tenant’s own approval rule @S-066', async () => {
     // Tenant A requires approval: switched on but not approved is still waiting.
     await harness.payload.update({ collection: 'organisations', data: { pageEnabled: true }, id: orgs.brew.id, ...system })
