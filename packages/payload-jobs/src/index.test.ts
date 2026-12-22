@@ -85,7 +85,7 @@ describe('payloadJobs', () => {
     })
   })
 
-  it('registers the job-search, latest-jobs and organisation-directory blocks once, when pages are on', async () => {
+  it('registers the job-search, latest-jobs and organisation-directory blocks once, when pages are on @S-001', async () => {
     const slugsOf = (config: Config) => (config.blocks ?? []).map((block) => block.slug)
 
     const result = await payloadJobs()(baseConfig)
