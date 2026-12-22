@@ -112,6 +112,7 @@ export type LexicalNodes_B3AD4ABD =
       | 'email-suppressions'
       | 'audit-log'
       | 'alert-subscriptions'
+      | 'alert-runs'
       | 'xero-settings'
       | 'xero-invoices'
       | 'payload-kv'
@@ -199,6 +200,7 @@ export interface Config {
     'email-suppressions': EmailSuppression;
     'audit-log': AuditLog;
     'alert-subscriptions': AlertSubscription;
+    'alert-runs': AlertRun;
     'xero-settings': XeroSetting;
     'xero-invoices': XeroInvoice;
     forms: Form;
@@ -241,6 +243,7 @@ export interface Config {
     'email-suppressions': EmailSuppressionsSelect<false> | EmailSuppressionsSelect<true>;
     'audit-log': AuditLogSelect<false> | AuditLogSelect<true>;
     'alert-subscriptions': AlertSubscriptionsSelect<false> | AlertSubscriptionsSelect<true>;
+    'alert-runs': AlertRunsSelect<false> | AlertRunsSelect<true>;
     'xero-settings': XeroSettingsSelect<false> | XeroSettingsSelect<true>;
     'xero-invoices': XeroInvoicesSelect<false> | XeroInvoicesSelect<true>;
     forms: FormsSelect<false> | FormsSelect<true>;
@@ -280,6 +283,7 @@ export interface Config {
       'delete-expired-applications': TaskDeleteExpiredApplications;
       'email-log-retention': TaskEmailLogRetention;
       'purge-unconfirmed-alerts': TaskPurgeUnconfirmedAlerts;
+      'run-alert-digest': TaskRunAlertDigest;
       'xero-invoice-sync': TaskXeroInvoiceSync;
       inline: {
         input: unknown;
@@ -2286,6 +2290,7 @@ export interface EmailTemplate {
     | 'application-copy'
     | 'application-admin-copy'
     | 'alert-confirm'
+    | 'alert-digest'
     | 'alert-manage-link';
   /**
    * Untick to stop sending this email on this site. Skipped sends are logged.
@@ -2473,6 +2478,34 @@ export interface AlertSubscription {
    * WordPress user id for the alert meta, so the importer can match it.
    */
   legacyId?: number | null;
+  createdBy?: {
+    relationTo: 'users';
+    value: number | User;
+  } | null;
+  updatedBy?: {
+    relationTo: 'users';
+    value: number | User;
+  } | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * One record per alert digest run. Read only.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "alert-runs".
+ */
+export interface AlertRun {
+  id: number;
+  tenant?: (number | null) | Tenant;
+  startedAt: string;
+  finishedAt?: string | null;
+  /**
+   * Alerts that were due.
+   */
+  alertsChecked?: number | null;
+  emailsSent?: number | null;
+  emailsFailed?: number | null;
   createdBy?: {
     relationTo: 'users';
     value: number | User;
@@ -2719,6 +2752,7 @@ export interface PayloadJob {
           | 'delete-expired-applications'
           | 'email-log-retention'
           | 'purge-unconfirmed-alerts'
+          | 'run-alert-digest'
           | 'xero-invoice-sync';
         taskID: string;
         input:
@@ -2758,6 +2792,7 @@ export interface PayloadJob {
                 | 'delete-expired-applications'
                 | 'email-log-retention'
                 | 'purge-unconfirmed-alerts'
+                | 'run-alert-digest'
                 | 'xero-invoice-sync'
               )
             | null;
@@ -2774,6 +2809,7 @@ export interface PayloadJob {
         | 'delete-expired-applications'
         | 'email-log-retention'
         | 'purge-unconfirmed-alerts'
+        | 'run-alert-digest'
         | 'xero-invoice-sync'
       )
     | null;
@@ -2910,6 +2946,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'alert-subscriptions';
         value: number | AlertSubscription;
+      } | null)
+    | ({
+        relationTo: 'alert-runs';
+        value: number | AlertRun;
       } | null)
     | ({
         relationTo: 'xero-settings';
@@ -3949,6 +3989,22 @@ export interface AlertSubscriptionsSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "alert-runs_select".
+ */
+export interface AlertRunsSelect<T extends boolean = true> {
+  tenant?: T;
+  startedAt?: T;
+  finishedAt?: T;
+  alertsChecked?: T;
+  emailsSent?: T;
+  emailsFailed?: T;
+  createdBy?: T;
+  updatedBy?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "xero-settings_select".
  */
 export interface XeroSettingsSelect<T extends boolean = true> {
@@ -4386,6 +4442,7 @@ export interface CollectionQueryWidget {
       | 'email-suppressions'
       | 'audit-log'
       | 'alert-subscriptions'
+      | 'alert-runs'
       | 'xero-settings'
       | 'xero-invoices'
       | 'forms'
@@ -4442,6 +4499,7 @@ export interface ActivityWidget {
           | 'email-suppressions'
           | 'audit-log'
           | 'alert-subscriptions'
+          | 'alert-runs'
           | 'xero-settings'
           | 'xero-invoices'
           | 'forms'
@@ -4515,6 +4573,19 @@ export interface TaskPurgeUnconfirmedAlerts {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskRun-alert-digest".
+ */
+export interface TaskRunAlertDigest {
+  input?: unknown;
+  output: {
+    alertsChecked?: number | null;
+    emailsFailed?: number | null;
+    emailsSent?: number | null;
+    missedRuns?: number | null;
+  };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "TaskXero-invoice-sync".
  */
 export interface TaskXeroInvoiceSync {
@@ -4554,7 +4625,9 @@ export interface Variable {
     | 'alertSummary'
     | 'frequency'
     | 'confirmUrl'
-    | 'manageUrl';
+    | 'manageUrl'
+    | 'jobList'
+    | 'unsubscribeUrl';
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
