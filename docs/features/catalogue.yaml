@@ -306,8 +306,10 @@ stories:
     settings:
       - search.filters.location
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - apps/vwok/src/jobs-listing-route.test.ts
+      - packages/launchpad/src/jobs/listing.test.ts
 
   - id: S-015
     area: Search and listings
@@ -319,8 +321,10 @@ stories:
     settings:
       - search.filters.category
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - apps/vwok/src/jobs-listing-route.test.ts
+      - packages/launchpad/src/jobs/listing.test.ts
 
   - id: S-016
     area: Search and listings
@@ -333,8 +337,10 @@ stories:
       - search.filters.type
       - jobs.typesListedSeparately
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - apps/vwok/src/jobs-listing-route.test.ts
+      - packages/launchpad/src/jobs/listing.test.ts
 
   - id: S-017
     area: Search and listings
@@ -391,8 +397,10 @@ stories:
     settings:
       - search.emptyPages
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - apps/vwok/src/jobs-listing-route.test.ts
+      - packages/launchpad/src/seo/sitemap.test.ts
 
   - id: S-021
     area: Search and listings

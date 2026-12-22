@@ -14,8 +14,10 @@ import Typography from '@labcat2020/rocketship/components/Typography'
 import AlertSignup from './AlertSignup.astro'
 import FilterBar from './FilterBar.astro'
 import JobCard from './JobCard.astro'
+import JobCardBody from './JobCardBody.astro'
 import Pagination from './Pagination.astro'
 import { jobFilterControls, type JobListingView } from '../jobs/listing'
+import { SAVED_JOBS_SAVE_PATH } from '../saved-jobs'
 import { humaniseFilterValue } from '../tenant/filters'
 
 type Props = {
@@ -33,6 +35,12 @@ type Props = {
    * form saves exactly the filters this page shows. Leave it out and no form is drawn.
    */
   alerts?: { action?: string; language?: string; turnstileSiteKey?: string }
+  /**
+   * Whether the cards bring their client script (the viewed pill and the saved state). On by
+   * default; a public page that must ship no client JS passes `false`: the card then draws the
+   * save button as a plain form post and nothing else.
+   */
+  islands?: boolean
 }
 
 const {
@@ -44,6 +52,7 @@ const {
   emptyMessage = 'No jobs are listed yet.',
   noResultsMessage = 'No jobs match these filters.',
   alerts,
+  islands = true,
 } = Astro.props as Props
 
 const { filters: values } = view
@@ -88,7 +97,17 @@ const alertSummary = [
       <Grid as="ul" columns={2}>
         {view.jobs.map((job) => (
           <li>
-            <JobCard headingLevel={2} job={job} locale={view.locale} timezone={timezone ?? undefined} />
+            {islands ? (
+              <JobCard headingLevel={2} job={job} locale={view.locale} timezone={timezone ?? undefined} />
+            ) : (
+              <JobCardBody
+                headingLevel={2}
+                job={job}
+                locale={view.locale}
+                saveAction={SAVED_JOBS_SAVE_PATH}
+                timezone={timezone ?? undefined}
+              />
+            )}
           </li>
         ))}
       </Grid>
