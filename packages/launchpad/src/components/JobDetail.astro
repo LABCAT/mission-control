@@ -238,7 +238,7 @@ const facts = [
         <form action={saveAction} class="lp-detail__save" method="post">
           <input name="jobId" type="hidden" value={String(detail.id)} />
           <input name="returnTo" type="hidden" value={detail.url} />
-          <Button type="submit" variant="secondary">
+          <Button type="submit">
             {labels.save}
           </Button>
         </form>
