@@ -2870,8 +2870,9 @@ stories:
     settings:
       - security.blockDisposableEmails
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/account-auth.test.ts
 
   - id: S-138
     area: Security

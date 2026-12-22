@@ -11,6 +11,8 @@ import {
 
 import { getTenantRole, type MissionControlUser, type TenantRole } from './access'
 import { createTenantEmailSender, type TenantEmailSender } from './email'
+import { isDisposableEmail } from './employer-signup-rules'
+import { readEmployerSignupSettings } from './employer-signup-settings'
 import type { FormTurnstileOptions } from './forms'
 import {
   dropSession,
@@ -122,6 +124,11 @@ type ApiError = { code: string; message: string; status: number }
 
 export const ERRORS = {
   invalidBody: { code: 'invalid_request', message: 'The request body is not valid.', status: 400 },
+  disposableEmail: {
+    code: 'disposable_email',
+    message: 'Use a work or personal email address, not a temporary one.',
+    status: 400,
+  },
   invalidCredentials: {
     code: 'invalid_credentials',
     message: 'The email or password is incorrect.',
@@ -836,6 +843,14 @@ const register: Handler = async ({ options, req, tenant }) => {
   const password = readPassword(body)
 
   await enforceRateLimit({ action: 'register', identifier: email, options, req, tenant })
+
+  // S-137: the same throwaway-domain check as employer sign-up, on the same tenant setting. It
+  // reads only the address, before any account lookup, so the refusal says nothing about whether
+  // an account exists.
+  const signup = readEmployerSignupSettings(tenant as unknown as Record<string, unknown>)
+  if (signup.blockDisposableEmails && isDisposableEmail(email, signup.extraDisposableDomains)) {
+    throw new AccountAuthError(ERRORS.disposableEmail)
+  }
 
   await registerAccountUser({
     email,
