@@ -1,0 +1,40 @@
+---
+/**
+ * `/account/saved` (PJ-83): the seeker's saved jobs on this site, newest first, closed ones
+ * marked. Server-rendered with no JavaScript, never cached and never indexed. A guest is sent to
+ * sign in and back.
+ */
+import Container from '@labcat2020/rocketship/components/Container'
+import SavedJobsList from '@mission-control/launchpad/components/SavedJobsList'
+import { SAVED_JOBS_REMOVE_PATH } from '@mission-control/launchpad/saved-jobs'
+
+import SiteLayout from '../../../layouts/SiteLayout.astro'
+import { siteTenant } from '../../../brand'
+import { siteEnv } from '../../../env'
+import { loadSavedPage } from '../../../saved-jobs-handlers'
+
+export const prerender = false
+
+Astro.response.headers.set('cache-control', 'private, no-store')
+
+const page = await loadSavedPage(Astro.request, await siteEnv())
+if (page.kind === 'redirect') return Astro.redirect(page.location, 303)
+if (page.kind === 'unavailable') Astro.response.status = 503
+
+const notices: Record<string, string> = {
+  not_found: 'That job is no longer open, so it was not saved.',
+  seekers_only: 'Saved jobs are for job seeker accounts.',
+  unavailable: 'Saved jobs are not available right now. Try again in a few minutes.',
+}
+const notice = notices[Astro.url.searchParams.get('error') ?? '']
+---
+
+<SiteLayout noindex path="/account/saved" title={`Saved jobs | ${siteTenant.name}`}>
+  <Container>
+    <h1>Saved jobs</h1>
+    {notice && <p role="alert">{notice}</p>}
+    {page.kind === 'unavailable' && <p role="alert">{notices.unavailable}</p>}
+    {page.kind === 'seekers-only' && <p>{notices.seekers_only}</p>}
+    {page.kind === 'rows' && <SavedJobsList removeAction={SAVED_JOBS_REMOVE_PATH} rows={page.rows} />}
+  </Container>
+</SiteLayout>

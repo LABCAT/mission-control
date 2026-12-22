@@ -56,6 +56,7 @@ describe('payloadJobs', () => {
       'coupons',
       'application-files',
       'applications',
+      'saved-jobs',
       'orders',
       'credit-ledger',
       'email-templates',
@@ -193,10 +194,29 @@ describe('payloadJobs', () => {
       expect(((jobs?.endpoints || []) as { method: string; path: string }[]).map((e) => `${e.method} ${e.path}`)).toContain(
         'post /:id/approve',
       )
+      expect(((jobs?.endpoints || []) as { method: string; path: string }[]).map((e) => `${e.method} ${e.path}`)).toEqual(expect.arrayContaining([
+        'post /:id/end-early',
+        'post /:id/cancel',
+        'post /:id/relist',
+      ]))
       const controls = (jobs?.admin?.components?.edit as { beforeDocumentControls?: { path: string }[] } | undefined)
         ?.beforeDocumentControls
       expect(controls?.map((control) => control.path)).toContain('@mission-control/payload-jobs/client#ApproveJobButton')
+      expect(((jobs?.endpoints || []) as { method: string; path: string }[]).map((e) => `${e.method} ${e.path}`)).toContain(
+        'post /:id/checkout',
+      )
     }
+  })
+
+  it('registers the single-tenant checkout endpoint only when tenancy is single @S-043', async () => {
+    const endpoints = async (config: Config, options: Parameters<typeof payloadJobs>[0]) =>
+      ((await payloadJobs(options)(config)).collections
+        ?.find((collection) => collection.slug === 'jobs')
+        ?.endpoints as { method: string; path: string }[] | undefined)
+        ?.map((endpoint) => `${endpoint.method} ${endpoint.path}`) ?? []
+
+    expect(await endpoints(baseConfig, { tenancy: 'single' })).toContain('post /:id/checkout')
+    expect(await endpoints(multiConfig, { accountAuth: false, tenancy: 'multi' })).not.toContain('post /:id/checkout')
   })
 
   it('releases jobs when their order is invoiced or paid @S-192', async () => {
@@ -390,6 +410,7 @@ const OVERRIDES = {
   pages: { slug: 'content-pages' },
   plans: { slug: 'packages' },
   salaryBands: { slug: 'salaries' },
+  savedJobs: { slug: 'seeker-saves' },
 } as const
 
 /** Every `relationTo` in a collection, including fields nested in rows, tabs and collapsibles. */
@@ -431,6 +452,7 @@ describe('collection slug overrides', () => {
       'vouchers',
       'application-files',
       'applications',
+      'seeker-saves',
       'purchases',
       'credit-moves',
       'mail-templates',
@@ -495,6 +517,7 @@ describe('collection slug overrides', () => {
       'mail-templates',
       'mail-log',
       'mail-blocks',
+      'seeker-saves',
     ])
   })
 

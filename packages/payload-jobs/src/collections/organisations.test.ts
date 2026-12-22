@@ -142,7 +142,7 @@ describe('organisations collection config', () => {
     ])
   })
 
-  it('offers the sign-up kinds, the legacy organisation types and the size bands @S-390', () => {
+  it('offers the sign-up kinds, the legacy organisation types and the size bands @S-391', () => {
     expect(fieldNamed('type')).toMatchObject({ type: 'select', options: organisationTypeOptions })
     expect(ORGANISATION_TYPES).toEqual([
       // PJ-29: the sign-up question is employer or recruitment agency.

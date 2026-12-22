@@ -15,6 +15,7 @@ import {
 import { isSuperAdmin, getUserTenantIDsByRole, type MissionControlUser } from './access'
 import { hasAuditLog, writeAuditLog } from './audit-log'
 import { APPLICATION_FILES_SLUG, APPLICATIONS_SLUG } from './collections/applications'
+import { SAVED_JOBS_SLUG } from './collections/saved-jobs'
 import { REMOVED_FROM_TENANTS_FIELD } from './legacy-password'
 
 /**
@@ -63,6 +64,8 @@ export type AnonymiseUserArgs = {
   alertSubscriptionsSlug?: string
   /** Slug of the applications collection. */
   applicationsSlug?: string
+  /** Slug of the saved jobs collection (PJ-83); skipped when it is not registered. */
+  savedJobsSlug?: string
   /** Tenant id recorded on the audit entry, so it shows in that site's audit view. */
   auditTenantID?: number | string
   /** Slug of the private upload collection holding CVs. */
@@ -87,6 +90,7 @@ export type AnonymiseUserResult = {
   applicationsRemoved: number
   email: string
   filesRemoved: number
+  savedJobsRemoved: number
   subscriptionsRemoved: number
   userID: number | string
 }
@@ -191,6 +195,7 @@ const anonymiseInTransaction = async (
     applicationsSlug = APPLICATIONS_SLUG,
     filesSlug = APPLICATION_FILES_SLUG,
     payload,
+    savedJobsSlug = SAVED_JOBS_SLUG,
     userID,
     usersSlug = 'users',
   } = args
@@ -265,6 +270,13 @@ const anonymiseInTransaction = async (
     }),
   })
 
+  // The seeker's saved jobs (PJ-83) say which jobs they looked at: personal data too.
+  const savedJobsRemoved = await deleteWhere({
+    args,
+    collection: savedJobsSlug,
+    where: withScope({ user: { equals: userID } }),
+  })
+
   const subscriptionsRemoved = email
     ? await deleteWhere({
         args,
@@ -329,6 +341,7 @@ const anonymiseInTransaction = async (
       applicationsRemoved,
       // Never the address that was removed: the audit trail must not keep the data it removed.
       filesRemoved,
+      savedJobsRemoved,
       reason: args.reason ? scrubReason(args.reason) : undefined,
       subscriptionsRemoved,
       tenantID: args.auditTenantID ?? tenantIDs[0] ?? undefined,
@@ -340,6 +353,7 @@ const anonymiseInTransaction = async (
     applicationsRemoved,
     email: removedUserEmail(user.id),
     filesRemoved,
+    savedJobsRemoved,
     subscriptionsRemoved,
     userID: user.id,
   }
@@ -417,6 +431,8 @@ export type PersonalDataRemovalOptions = {
   applicationsSlug?: string
   /** Slug of the private upload collection. */
   filesSlug?: string
+  /** Slug of the saved jobs collection. */
+  savedJobsSlug?: string
   /** Slug of the auth collection. */
   usersSlug?: string
 }

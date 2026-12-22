@@ -56,21 +56,21 @@ describe('organisationSlugOf', () => {
   })
 })
 
-describe('isDisposableEmail @S-390', () => {
-  it('blocks the known throwaway domains and their subdomains @S-390', () => {
+describe('isDisposableEmail @S-391', () => {
+  it('blocks the known throwaway domains and their subdomains @S-391', () => {
     expect(isDisposableEmail('someone@mailinator.com')).toBe(true)
     expect(isDisposableEmail('SOMEONE@Mailinator.COM')).toBe(true)
     expect(isDisposableEmail('someone@box.mailinator.com')).toBe(true)
   })
 
-  it('lets normal and look-alike domains through @S-390', () => {
+  it('lets normal and look-alike domains through @S-391', () => {
     expect(isDisposableEmail('someone@gmail.com')).toBe(false)
     expect(isDisposableEmail('someone@notmailinator.com')).toBe(false)
     expect(isDisposableEmail('someone@mailinator.com.au')).toBe(false)
     expect(isDisposableEmail('no-at-sign')).toBe(false)
   })
 
-  it('adds the tenant’s own list @S-390', () => {
+  it('adds the tenant’s own list @S-391', () => {
     expect(isDisposableEmail('a@spam.example', ['spam.example'])).toBe(true)
     expect(isDisposableEmail('a@spam.example')).toBe(false)
   })

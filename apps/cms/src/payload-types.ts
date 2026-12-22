@@ -73,18 +73,18 @@ export type LexicalNodes_FD1CD0FA =
   | SerializedLinkNode<LexicalNodes_FD1CD0FA, LexicalLinkFields>;
 /**
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "LexicalNodes_C085EA83".
+ * via the `definition` "LexicalNodes_B3AD4ABD".
  */
-export type LexicalNodes_C085EA83 =
+export type LexicalNodes_B3AD4ABD =
   | SerializedTextNode
   | SerializedTabNode
   | SerializedLineBreakNode
-  | SerializedParagraphNode<LexicalNodes_C085EA83>
+  | SerializedParagraphNode<LexicalNodes_B3AD4ABD>
   | SerializedHorizontalRuleNode
   | SerializedUploadNode<'media'>
   | SerializedUploadNode<'documents'>
   | SerializedUploadNode<'application-files'>
-  | SerializedQuoteNode<LexicalNodes_C085EA83>
+  | SerializedQuoteNode<LexicalNodes_B3AD4ABD>
   | SerializedRelationshipNode<
       | 'users'
       | 'folders'
@@ -104,6 +104,7 @@ export type LexicalNodes_C085EA83 =
       | 'jobs'
       | 'coupons'
       | 'applications'
+      | 'saved-jobs'
       | 'orders'
       | 'credit-ledger'
       | 'email-templates'
@@ -111,6 +112,7 @@ export type LexicalNodes_C085EA83 =
       | 'email-suppressions'
       | 'audit-log'
       | 'alert-subscriptions'
+      | 'alert-runs'
       | 'xero-settings'
       | 'xero-invoices'
       | 'payload-kv'
@@ -119,11 +121,11 @@ export type LexicalNodes_C085EA83 =
       | 'payload-preferences'
       | 'payload-migrations'
     >
-  | SerializedAutoLinkNode<LexicalNodes_C085EA83, LexicalLinkFields>
-  | SerializedLinkNode<LexicalNodes_C085EA83, LexicalLinkFields>
-  | SerializedListNode<LexicalNodes_C085EA83>
-  | SerializedListItemNode<LexicalNodes_C085EA83>
-  | SerializedHeadingNode<LexicalNodes_C085EA83>;
+  | SerializedAutoLinkNode<LexicalNodes_B3AD4ABD, LexicalLinkFields>
+  | SerializedLinkNode<LexicalNodes_B3AD4ABD, LexicalLinkFields>
+  | SerializedListNode<LexicalNodes_B3AD4ABD>
+  | SerializedListItemNode<LexicalNodes_B3AD4ABD>
+  | SerializedHeadingNode<LexicalNodes_B3AD4ABD>;
 /**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "LexicalNodes_C0EC2B4B".
@@ -190,6 +192,7 @@ export interface Config {
     coupons: Coupon;
     'application-files': ApplicationFile;
     applications: Application;
+    'saved-jobs': SavedJob;
     orders: Order;
     'credit-ledger': CreditLedger;
     'email-templates': EmailTemplate;
@@ -197,6 +200,7 @@ export interface Config {
     'email-suppressions': EmailSuppression;
     'audit-log': AuditLog;
     'alert-subscriptions': AlertSubscription;
+    'alert-runs': AlertRun;
     'xero-settings': XeroSetting;
     'xero-invoices': XeroInvoice;
     forms: Form;
@@ -231,6 +235,7 @@ export interface Config {
     coupons: CouponsSelect<false> | CouponsSelect<true>;
     'application-files': ApplicationFilesSelect<false> | ApplicationFilesSelect<true>;
     applications: ApplicationsSelect<false> | ApplicationsSelect<true>;
+    'saved-jobs': SavedJobsSelect<false> | SavedJobsSelect<true>;
     orders: OrdersSelect<false> | OrdersSelect<true>;
     'credit-ledger': CreditLedgerSelect<false> | CreditLedgerSelect<true>;
     'email-templates': EmailTemplatesSelect<false> | EmailTemplatesSelect<true>;
@@ -238,6 +243,7 @@ export interface Config {
     'email-suppressions': EmailSuppressionsSelect<false> | EmailSuppressionsSelect<true>;
     'audit-log': AuditLogSelect<false> | AuditLogSelect<true>;
     'alert-subscriptions': AlertSubscriptionsSelect<false> | AlertSubscriptionsSelect<true>;
+    'alert-runs': AlertRunsSelect<false> | AlertRunsSelect<true>;
     'xero-settings': XeroSettingsSelect<false> | XeroSettingsSelect<true>;
     'xero-invoices': XeroInvoicesSelect<false> | XeroInvoicesSelect<true>;
     forms: FormsSelect<false> | FormsSelect<true>;
@@ -277,6 +283,7 @@ export interface Config {
       'delete-expired-applications': TaskDeleteExpiredApplications;
       'email-log-retention': TaskEmailLogRetention;
       'purge-unconfirmed-alerts': TaskPurgeUnconfirmedAlerts;
+      'run-alert-digest': TaskRunAlertDigest;
       'xero-invoice-sync': TaskXeroInvoiceSync;
       inline: {
         input: unknown;
@@ -563,6 +570,10 @@ export interface Tenant {
      * For an organisation that is not trusted yet.
      */
     newEmployerGoLive?: ('after-approval' | 'after-payment' | 'on-submit') | null;
+    /**
+     * On by default (the old site’s rule). When off, employers and site managers cannot end a live job early; only a super admin can.
+     */
+    allowEndEarly?: boolean | null;
     /**
      * Off by default (no automatic trust). When on, a tenant admin approving a job also marks its organisation as trusted, so its later jobs go live before payment.
      */
@@ -1013,7 +1024,7 @@ export interface FeatureBoxesBlock {
  */
 export interface RichTextBlock {
   heading?: string | null;
-  content: LexicalRichText<LexicalNodes_C085EA83>;
+  content: LexicalRichText<LexicalNodes_B3AD4ABD>;
   id?: string | null;
   blockName?: string | null;
   blockType: 'rich-text';
@@ -1068,7 +1079,7 @@ export interface FaqBlock {
   heading?: string | null;
   items: {
     question: string;
-    answer: LexicalRichText<LexicalNodes_C085EA83>;
+    answer: LexicalRichText<LexicalNodes_B3AD4ABD>;
     id?: string | null;
   }[];
   id?: string | null;
@@ -1128,7 +1139,7 @@ export interface Form {
   fields?: (Checkbox | Country | Email | Message | Number | Select | State | Text | Textarea)[] | null;
   submitButtonLabel?: string | null;
   confirmationType?: ('message' | 'redirect') | null;
-  confirmationMessage?: LexicalRichText<LexicalNodes_C085EA83>;
+  confirmationMessage?: LexicalRichText<LexicalNodes_B3AD4ABD>;
   redirect?: {
     url: string;
   };
@@ -1140,7 +1151,7 @@ export interface Form {
         replyTo?: string | null;
         emailFrom?: string | null;
         subject: string;
-        message?: LexicalRichText<LexicalNodes_C085EA83> | null;
+        message?: LexicalRichText<LexicalNodes_B3AD4ABD> | null;
         id?: string | null;
       }[]
     | null;
@@ -1200,7 +1211,7 @@ export interface Email {
  * via the `definition` "Message".
  */
 export interface Message {
-  message?: LexicalRichText<LexicalNodes_C085EA83> | null;
+  message?: LexicalRichText<LexicalNodes_B3AD4ABD> | null;
   id?: string | null;
   blockName?: string | null;
   blockType: 'message';
@@ -1851,7 +1862,7 @@ export interface Job {
   publishedAt?: string | null;
   expiresAt?: string | null;
   organisation: number | Organisation;
-  description?: LexicalRichText<LexicalNodes_C085EA83> | null;
+  description?: LexicalRichText<LexicalNodes_B3AD4ABD> | null;
   jobType?: (number | null) | JobType;
   categories?: (number | JobCategory)[] | null;
   salaryBand?: (number | null) | SalaryBand;
@@ -2237,6 +2248,27 @@ export interface Application {
   createdAt: string;
 }
 /**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "saved-jobs".
+ */
+export interface SavedJob {
+  id: number;
+  tenant?: (number | null) | Tenant;
+  user: number | User;
+  job: number | Job;
+  legacyRef?: string | null;
+  createdBy?: {
+    relationTo: 'users';
+    value: number | User;
+  } | null;
+  updatedBy?: {
+    relationTo: 'users';
+    value: number | User;
+  } | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * Every credit movement, oldest to newest. Rows never change: correct a mistake with an adjustment. The balance is the sum of an organisation’s rows.
  *
  * This interface was referenced by `Config`'s JSON-Schema
@@ -2308,6 +2340,7 @@ export interface EmailTemplate {
     | 'organisation-join-request'
     | 'organisation-possible-duplicate'
     | 'alert-confirm'
+    | 'alert-digest'
     | 'alert-manage-link';
   /**
    * Untick to stop sending this email on this site. Skipped sends are logged.
@@ -2495,6 +2528,34 @@ export interface AlertSubscription {
    * WordPress user id for the alert meta, so the importer can match it.
    */
   legacyId?: number | null;
+  createdBy?: {
+    relationTo: 'users';
+    value: number | User;
+  } | null;
+  updatedBy?: {
+    relationTo: 'users';
+    value: number | User;
+  } | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * One record per alert digest run. Read only.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "alert-runs".
+ */
+export interface AlertRun {
+  id: number;
+  tenant?: (number | null) | Tenant;
+  startedAt: string;
+  finishedAt?: string | null;
+  /**
+   * Alerts that were due.
+   */
+  alertsChecked?: number | null;
+  emailsSent?: number | null;
+  emailsFailed?: number | null;
   createdBy?: {
     relationTo: 'users';
     value: number | User;
@@ -2741,6 +2802,7 @@ export interface PayloadJob {
           | 'delete-expired-applications'
           | 'email-log-retention'
           | 'purge-unconfirmed-alerts'
+          | 'run-alert-digest'
           | 'xero-invoice-sync';
         taskID: string;
         input:
@@ -2780,6 +2842,7 @@ export interface PayloadJob {
                 | 'delete-expired-applications'
                 | 'email-log-retention'
                 | 'purge-unconfirmed-alerts'
+                | 'run-alert-digest'
                 | 'xero-invoice-sync'
               )
             | null;
@@ -2796,6 +2859,7 @@ export interface PayloadJob {
         | 'delete-expired-applications'
         | 'email-log-retention'
         | 'purge-unconfirmed-alerts'
+        | 'run-alert-digest'
         | 'xero-invoice-sync'
       )
     | null;
@@ -2902,6 +2966,10 @@ export interface PayloadLockedDocument {
         value: number | Application;
       } | null)
     | ({
+        relationTo: 'saved-jobs';
+        value: number | SavedJob;
+      } | null)
+    | ({
         relationTo: 'orders';
         value: number | Order;
       } | null)
@@ -2928,6 +2996,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'alert-subscriptions';
         value: number | AlertSubscription;
+      } | null)
+    | ({
+        relationTo: 'alert-runs';
+        value: number | AlertRun;
       } | null)
     | ({
         relationTo: 'xero-settings';
@@ -3288,6 +3360,7 @@ export interface TenantsSelect<T extends boolean = true> {
         moderation?: T;
         trustedGoLive?: T;
         newEmployerGoLive?: T;
+        allowEndEarly?: T;
         trustOnApproval?: T;
       };
   employerSignup?:
@@ -3781,6 +3854,20 @@ export interface ApplicationsSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "saved-jobs_select".
+ */
+export interface SavedJobsSelect<T extends boolean = true> {
+  tenant?: T;
+  user?: T;
+  job?: T;
+  legacyRef?: T;
+  createdBy?: T;
+  updatedBy?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "orders_select".
  */
 export interface OrdersSelect<T extends boolean = true> {
@@ -3959,6 +4046,22 @@ export interface AlertSubscriptionsSelect<T extends boolean = true> {
   locations?: T;
   lastSentAt?: T;
   legacyId?: T;
+  createdBy?: T;
+  updatedBy?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "alert-runs_select".
+ */
+export interface AlertRunsSelect<T extends boolean = true> {
+  tenant?: T;
+  startedAt?: T;
+  finishedAt?: T;
+  alertsChecked?: T;
+  emailsSent?: T;
+  emailsFailed?: T;
   createdBy?: T;
   updatedBy?: T;
   updatedAt?: T;
@@ -4395,6 +4498,7 @@ export interface CollectionQueryWidget {
       | 'coupons'
       | 'application-files'
       | 'applications'
+      | 'saved-jobs'
       | 'orders'
       | 'credit-ledger'
       | 'email-templates'
@@ -4402,6 +4506,7 @@ export interface CollectionQueryWidget {
       | 'email-suppressions'
       | 'audit-log'
       | 'alert-subscriptions'
+      | 'alert-runs'
       | 'xero-settings'
       | 'xero-invoices'
       | 'forms'
@@ -4450,6 +4555,7 @@ export interface ActivityWidget {
           | 'coupons'
           | 'application-files'
           | 'applications'
+          | 'saved-jobs'
           | 'orders'
           | 'credit-ledger'
           | 'email-templates'
@@ -4457,6 +4563,7 @@ export interface ActivityWidget {
           | 'email-suppressions'
           | 'audit-log'
           | 'alert-subscriptions'
+          | 'alert-runs'
           | 'xero-settings'
           | 'xero-invoices'
           | 'forms'
@@ -4530,6 +4637,19 @@ export interface TaskPurgeUnconfirmedAlerts {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskRun-alert-digest".
+ */
+export interface TaskRunAlertDigest {
+  input?: unknown;
+  output: {
+    alertsChecked?: number | null;
+    emailsFailed?: number | null;
+    emailsSent?: number | null;
+    missedRuns?: number | null;
+  };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "TaskXero-invoice-sync".
  */
 export interface TaskXeroInvoiceSync {
@@ -4578,7 +4698,9 @@ export interface Variable {
     | 'alertSummary'
     | 'frequency'
     | 'confirmUrl'
-    | 'manageUrl';
+    | 'manageUrl'
+    | 'jobList'
+    | 'unsubscribeUrl';
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

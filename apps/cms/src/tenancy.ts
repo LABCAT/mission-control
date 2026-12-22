@@ -68,11 +68,16 @@ export const multiTenantOptionsFor = (
       // mission-control: alert subscribers are personal data (PJ-26). The collection's own access
       // already denies site keys, seekers and anonymous callers, so no override is needed here.
       [alertSubscriptionsSlug]: {},
+      // mission-control: the alert digest run log (PJ-48), read only and private to tenant members.
+      'alert-runs': {},
       // mission-control: applications and their CV files are personal data (PJ-25). Their own
       // access allows only super admins, site managers, the job's organisation and the applicant,
       // and denies site keys and anonymous callers, so no override is needed here.
       applications: {},
       'application-files': {},
+      // mission-control: saved jobs (PJ-83) are a seeker's own list. Their own access allows the
+      // seeker and super admins only, and denies site keys and anonymous callers.
+      [slugs.savedJobs]: {},
       // mission-control: jobs read site keys themselves (published and expired only) (PJ-19).
       [slugs.jobs]: { accessResultOverride: privateToTenant },
       // mission-control: orders are private to the organisation and site managers, never readable

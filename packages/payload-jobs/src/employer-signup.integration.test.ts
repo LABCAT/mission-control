@@ -296,7 +296,7 @@ describe('employer sign-up (PJ-29)', () => {
   })
 
   describe('the sign-up', () => {
-    it('creates the user and the organisation together, with the user as owner @S-390', async () => {
+    it('creates the user and the organisation together, with the user as owner @S-391', async () => {
       const email = newEmail('owner')
       const organisationName = newName('Brewing')
       const result = await signUp(tenantA, { email, kind: 'agency', organisationName })
@@ -315,7 +315,7 @@ describe('employer sign-up (PJ-29)', () => {
       expect(user).toMatchObject({ canBuy: false, useCredits: true })
     })
 
-    it('asks the one question and defaults to employer @S-390', async () => {
+    it('asks the one question and defaults to employer @S-391', async () => {
       const organisationName = newName('Default')
       await signUp(tenantA, { organisationName })
 
@@ -335,7 +335,7 @@ describe('employer sign-up (PJ-29)', () => {
       expect(bad.status).toBe(400)
     })
 
-    it('sends one sign-in code that verifies the address and signs the owner in @S-390', async () => {
+    it('sends one sign-in code that verifies the address and signs the owner in @S-391', async () => {
       const email = newEmail('owner')
       await signUp(tenantA, { email })
 
@@ -354,7 +354,7 @@ describe('employer sign-up (PJ-29)', () => {
       expect(me.status).toBe(200)
     })
 
-    it('answers the same for an address that already has an account, and creates nothing @S-390', async () => {
+    it('answers the same for an address that already has an account, and creates nothing @S-391', async () => {
       const first = await ownerOf(tenantA)
       codes.length = 0
 
@@ -376,7 +376,7 @@ describe('employer sign-up (PJ-29)', () => {
       expect(await orgByName(organisationName)).toBeUndefined()
     })
 
-    it('answers a bot like a person and creates nothing @S-390', async () => {
+    it('answers a bot like a person and creates nothing @S-391', async () => {
       const email = newEmail('bot')
       const organisationName = newName('Bot')
       const result = await signUp(tenantA, { email, organisationName, 'rp-website': 'http://spam.example' })
@@ -387,7 +387,7 @@ describe('employer sign-up (PJ-29)', () => {
       expect(codes).toHaveLength(0)
     })
 
-    it('needs Turnstile @S-390', async () => {
+    it('needs Turnstile @S-391', async () => {
       const email = newEmail('owner')
       const missing = await post(tenantA, 'employer-signup', { email, organisationName: newName('T') })
       expect(missing.status).toBe(400)
@@ -406,7 +406,7 @@ describe('employer sign-up (PJ-29)', () => {
       expect(none.status).toBe(401)
     })
 
-    it('limits sign-ups per address and per visitor IP with Retry-After @S-390', async () => {
+    it('limits sign-ups per address and per visitor IP with Retry-After @S-391', async () => {
       limiter = createMemoryRateLimiter({ limit: 2, windowMs: 60_000 })
       const email = newEmail('limited')
 
@@ -423,7 +423,7 @@ describe('employer sign-up (PJ-29)', () => {
       expect((await signUp(tenantA, {}, { ip: '198.51.100.1' })).status).toBe(429)
     })
 
-    it('refuses disposable domains, and the tenant can add its own @S-390', async () => {
+    it('refuses disposable domains, and the tenant can add its own @S-391', async () => {
       const email = `someone-${runId}@mailinator.com`
       const refused = await signUp(tenantA, { email })
 
@@ -451,7 +451,7 @@ describe('employer sign-up (PJ-29)', () => {
       expect((await signUp(tenantA, { email: `z-${runId}@mailinator.com` })).status).toBe(202)
     })
 
-    it('keeps the same name on another tenant as a separate organisation, with no flag @S-390', async () => {
+    it('keeps the same name on another tenant as a separate organisation, with no flag @S-391', async () => {
       const organisationName = newName('Shared')
       await signUp(tenantA, { organisationName })
       await signUp(tenantB, { organisationName })
@@ -577,7 +577,7 @@ describe('employer sign-up (PJ-29)', () => {
         return { duplicate, existing, job, link, newJob, newcomer }
       }
 
-      it('approving moves the user and their jobs in, clears the flag, and works once @S-392', async () => {
+      it('approving moves the user and their jobs in, clears the flag, and works once @S-393', async () => {
         const { duplicate, existing, job, link, newJob, newcomer } = await setup()
         const token = tokenOf(link.approveLink)
 
@@ -610,7 +610,7 @@ describe('employer sign-up (PJ-29)', () => {
         expect(again.body.error.code).toBe('invalid_token')
       })
 
-      it('denying changes nothing but keeps the flag for a site manager @S-392', async () => {
+      it('denying changes nothing but keeps the flag for a site manager @S-393', async () => {
         const { duplicate, link, newcomer } = await setup()
 
         const denied = await post(tenantA, 'organisation/join-requests/respond', {
@@ -631,7 +631,7 @@ describe('employer sign-up (PJ-29)', () => {
         expect(late.status).toBe(400)
       })
 
-      it('refuses a token from another tenant without spending it @S-392', async () => {
+      it('refuses a token from another tenant without spending it @S-393', async () => {
         const { link, newcomer, duplicate } = await setup()
         const token = tokenOf(link.approveLink)
 
@@ -643,7 +643,7 @@ describe('employer sign-up (PJ-29)', () => {
         expect(right.status).toBe(200)
       })
 
-      it('refuses an expired request, an unknown token and a bad decision @S-392', async () => {
+      it('refuses an expired request, an unknown token and a bad decision @S-393', async () => {
         const { link } = await setup()
         const token = tokenOf(link.approveLink)
 
@@ -664,7 +664,7 @@ describe('employer sign-up (PJ-29)', () => {
     const invite = (tenant: Tenant, token: string, body: Record<string, unknown>) =>
       post(tenant, 'organisation/invites', body, { token })
 
-    it('lets an owner invite a colleague, who joins as a member of that organisation only @S-391', async () => {
+    it('lets an owner invite a colleague, who joins as a member of that organisation only @S-392', async () => {
       const owner = await ownerOf(tenantA)
       const email = newEmail('colleague')
 
@@ -708,7 +708,7 @@ describe('employer sign-up (PJ-29)', () => {
       expect(again.status).toBe(400)
     })
 
-    it('is for owners only, never for a member or a signed-out visitor @S-391', async () => {
+    it('is for owners only, never for a member or a signed-out visitor @S-392', async () => {
       const owner = await ownerOf(tenantA)
       await invite(tenantA, owner.token, { email: newEmail('member') })
       const member = await acceptAs(tenantA, owner.token)
@@ -718,7 +718,7 @@ describe('employer sign-up (PJ-29)', () => {
       expect((await post(tenantA, 'organisation/invites', { email: newEmail('x') })).status).toBe(401)
     })
 
-    it('sets the member’s purchase switches at invite time and later @S-391', async () => {
+    it('sets the member’s purchase switches at invite time and later @S-392', async () => {
       const owner = await ownerOf(tenantA)
       const email = newEmail('buyer')
       await invite(tenantA, owner.token, { canBuy: true, email, useCredits: false })
@@ -736,7 +736,7 @@ describe('employer sign-up (PJ-29)', () => {
       expect(empty.status).toBe(400)
     })
 
-    it('lists the members and removes one, who keeps no access to the organisation @S-391', async () => {
+    it('lists the members and removes one, who keeps no access to the organisation @S-392', async () => {
       const owner = await ownerOf(tenantA)
       const colleague = await acceptAs(tenantA, owner.token)
 
@@ -750,7 +750,7 @@ describe('employer sign-up (PJ-29)', () => {
       expect((await get(tenantA, 'organisation/members', { token: owner.token })).body.members).toHaveLength(1)
     })
 
-    it('never lets an owner touch themselves, another owner or another organisation’s members @S-391', async () => {
+    it('never lets an owner touch themselves, another owner or another organisation’s members @S-392', async () => {
       const owner = await ownerOf(tenantA)
       const stranger = await ownerOf(tenantA)
       const strangerMember = await acceptAs(tenantA, stranger.token)
@@ -765,7 +765,7 @@ describe('employer sign-up (PJ-29)', () => {
       expect(await userByEmail(strangerMember.email)).toMatchObject({ organisation: stranger.organisation.id })
     })
 
-    it('revokes an invite so its link stops working, and lists the open ones @S-391', async () => {
+    it('revokes an invite so its link stops working, and lists the open ones @S-392', async () => {
       const owner = await ownerOf(tenantA)
       const email = newEmail('revoked')
       await invite(tenantA, owner.token, { email })
@@ -786,7 +786,7 @@ describe('employer sign-up (PJ-29)', () => {
       expect(missing.status).toBe(404)
     })
 
-    it('does not let one organisation revoke another’s invite @S-391', async () => {
+    it('does not let one organisation revoke another’s invite @S-392', async () => {
       const first = await ownerOf(tenantA)
       const second = await ownerOf(tenantA)
       await invite(tenantA, first.token, { email: newEmail('x') })
@@ -796,7 +796,7 @@ describe('employer sign-up (PJ-29)', () => {
       expect((await get(tenantA, 'organisation/invites', { token: first.token })).body.invites).toHaveLength(1)
     })
 
-    it('replaces an earlier invite to the same address, so only the newest link works @S-391', async () => {
+    it('replaces an earlier invite to the same address, so only the newest link works @S-392', async () => {
       const owner = await ownerOf(tenantA)
       const email = newEmail('twice')
       await invite(tenantA, owner.token, { email })
@@ -808,7 +808,7 @@ describe('employer sign-up (PJ-29)', () => {
       expect((await post(tenantA, 'organisation/invites/accept', { token: tokenOf(second) })).status).toBe(200)
     })
 
-    it('caps the open invites and refuses a person already in the organisation @S-391', async () => {
+    it('caps the open invites and refuses a person already in the organisation @S-392', async () => {
       const owner = await ownerOf(tenantA)
 
       for (let index = 0; index < MAX_OPEN_INVITES; index++) {
@@ -820,7 +820,7 @@ describe('employer sign-up (PJ-29)', () => {
       expect(self.status).toBe(409)
     })
 
-    it('can be switched off per tenant @S-391', async () => {
+    it('can be switched off per tenant @S-392', async () => {
       const owner = await ownerOf(tenantA)
       await payload.update({
         collection: 'tenants',
@@ -834,7 +834,7 @@ describe('employer sign-up (PJ-29)', () => {
       expect(refused.body.error.code).toBe('members_disabled')
     })
 
-    it('refuses an expired link, another tenant’s link and a dead organisation @S-391', async () => {
+    it('refuses an expired link, another tenant’s link and a dead organisation @S-392', async () => {
       const owner = await ownerOf(tenantA)
       await invite(tenantA, owner.token, { email: newEmail('late') })
       const token = tokenOf(lastMail('organisation-invite').doc.inviteLink)
@@ -847,7 +847,7 @@ describe('employer sign-up (PJ-29)', () => {
       expect((await post(tenantA, 'organisation/invites/accept', { token })).status).toBe(400)
     })
 
-    it('does not move a person who already belongs to another organisation @S-391', async () => {
+    it('does not move a person who already belongs to another organisation @S-392', async () => {
       const first = await ownerOf(tenantA)
       const second = await ownerOf(tenantA)
       await invite(tenantA, first.token, { email: second.email })
@@ -858,7 +858,7 @@ describe('employer sign-up (PJ-29)', () => {
       expect(await userByEmail(second.email)).toMatchObject({ organisation: second.organisation.id, organisationRole: 'owner' })
     })
 
-    it('sets the invitee’s seeker or other-site account aside rather than changing it @S-391', async () => {
+    it('sets the invitee’s seeker or other-site account aside rather than changing it @S-392', async () => {
       const owner = await ownerOf(tenantA)
       const email = newEmail('seeker')
       await payload.create({
@@ -873,7 +873,7 @@ describe('employer sign-up (PJ-29)', () => {
       expect((await userByEmail(email))!.tenants).toEqual([expect.objectContaining({ role: 'seeker' })])
     })
 
-    it('puts the invite back when the person could not be added, so it can be tried again @S-391', async () => {
+    it('puts the invite back when the person could not be added, so it can be tried again @S-392', async () => {
       const owner = await ownerOf(tenantA)
       await invite(tenantA, owner.token, { email: newEmail('retry') })
       const token = tokenOf(lastMail('organisation-invite').doc.inviteLink)

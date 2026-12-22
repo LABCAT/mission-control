@@ -94,6 +94,10 @@ describe('createAlertTemplateSender @S-375', () => {
 
     // The tenant switched this email off, or a preview has no redirect inbox: nothing to report.
     const skipped = createAlertTemplateSender((async () => sendResult('skipped')) as never)
-    await expect(skipped('alert-confirm', confirmDoc, { alertsSlug: 'a', payload })).resolves.toBeUndefined()
+    await expect(skipped('alert-confirm', confirmDoc, { alertsSlug: 'a', payload })).resolves.toBe('skipped')
+
+    // The digest tells a send from a skip by the returned status.
+    const sent = createAlertTemplateSender((async () => sendResult('sent')) as never)
+    await expect(sent('alert-confirm', confirmDoc, { alertsSlug: 'a', payload })).resolves.toBe('sent')
   })
 })

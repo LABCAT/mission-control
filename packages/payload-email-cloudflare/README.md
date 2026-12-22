@@ -7,15 +7,18 @@ A [Payload](https://payloadcms.com) email adapter for the Cloudflare Workers [`s
 - Console transport for dev: logs that a send happened, never recipients, subject or body.
 - Optional [Resend](https://resend.com) fallback over `fetch`, used when the binding is missing or `provider: 'resend'` is set.
 
-> Currently published inside a monorepo as `@mission-control/payload-email-cloudflare`; the name will change if it goes to npm. Payload `4.0.0-beta.7` is the tested version.
+> **Beta.** Requires Payload **`4.0.0-beta.7`** (Payload 4 beta) as a peer dependency, the only version tested. ESM only; it needs a runtime with `fetch` (Cloudflare Workers, Node 18+).
 
 ## Install
 
 ```bash
-pnpm add @mission-control/payload-email-cloudflare
+npm install @labcat2020/payload-email-cloudflare payload@4.0.0-beta.7
+# or: pnpm add @labcat2020/payload-email-cloudflare payload@4.0.0-beta.7
 ```
 
-Add the binding to `wrangler.jsonc`:
+### Workers `send_email` binding
+
+Add the binding to `wrangler.jsonc`. The name must match `bindingName` (default `EMAIL`):
 
 ```jsonc
 { "send_email": [{ "name": "EMAIL" }] }
@@ -24,7 +27,7 @@ Add the binding to `wrangler.jsonc`:
 ## Setup
 
 ```ts
-import { cloudflareEmail } from '@mission-control/payload-email-cloudflare'
+import { cloudflareEmail } from '@labcat2020/payload-email-cloudflare'
 
 export default buildConfig({
   email: cloudflareEmail({
@@ -73,6 +76,36 @@ cloudflareEmail({ defaultFromAddress: 'noreply@example.com', resend: {} }) // fa
 cloudflareEmail({ provider: 'resend', resend: {} }) // Resend only
 ```
 
+### Console transport (local dev)
+
+Force it, or run without a binding outside Workers (Node, tests): nothing is delivered, and the log says only that a send happened, never recipients, subject or body.
+
+```ts
+cloudflareEmail({
+  defaultFromAddress: 'noreply@example.com',
+  transport: process.env.NODE_ENV === 'production' ? undefined : 'console',
+})
+```
+
+### Redirect (previews and staging)
+
+Send every message to one inbox instead of the real recipients. To/cc/bcc are replaced and the subject is prefixed with `[label → original recipients]`:
+
+```ts
+cloudflareEmail({
+  defaultFromAddress: 'noreply@example.com',
+  redirect: { to: 'qa@example.com', label: 'staging' },
+})
+
+// or decide per environment; return undefined to deliver normally
+cloudflareEmail({
+  defaultFromAddress: 'noreply@example.com',
+  redirect: () => (isProduction ? undefined : { to: 'qa@example.com', label: 'preview' }),
+})
+```
+
+A redirect with no `to` delivers nothing, so a misconfigured preview can't email real people.
+
 ## Attachments
 
 The binding supports attachments, and so does the Resend path. Supply them inline as `content` (string, `ArrayBuffer`, or typed array; `encoding: 'base64'` for base64 strings), with `filename` and `contentType`. A `cid` makes the attachment inline. `path`/`href` attachments aren't supported and throw rather than being dropped.
@@ -86,3 +119,7 @@ Failures throw `EmailSendError` with `provider` (`'cloudflare' | 'resend' | 'ada
 ```bash
 pnpm vitest run packages/payload-email-cloudflare
 ```
+
+## License
+
+MIT

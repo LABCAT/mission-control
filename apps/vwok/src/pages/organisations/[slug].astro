@@ -12,6 +12,7 @@ import { resolveLocale } from '@mission-control/launchpad/tenant/locale'
 import NotFoundPage from '../../components/NotFoundPage.astro'
 import SiteLayout from '../../layouts/SiteLayout.astro'
 import { siteTenant } from '../../brand'
+import { ogImagePath } from '../../og-route'
 import { siteEnv } from '../../env'
 import { organisationRoute } from '../../organisation-route'
 import { cmsFromEnv } from '../../site'
@@ -23,6 +24,10 @@ const route = await organisationRoute({
 })
 
 if (route.kind === 'not-found') Astro.response.status = 404
+const image =
+  route.kind === 'found'
+    ? `${Astro.site?.origin ?? Astro.url.origin}${ogImagePath({ kind: 'organisation', slug: route.profile.slug })}`
+    : undefined
 const primary = menuFor(route.menus, 'primary')
 const footer = menuFor(route.menus, 'footer')
 const siteUrl = Astro.site ? Astro.site.origin : undefined
@@ -36,6 +41,7 @@ const jsonLd =
   route.kind === 'found' ? (
     <SiteLayout
       description={route.profile.seoDescription ?? route.profile.about}
+      image={image}
       jsonLd={jsonLd ?? undefined}
       noindex={route.profile.seoNoIndex}
       path={pathname}

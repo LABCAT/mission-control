@@ -1,4 +1,4 @@
-import type { RedirectConfig } from '@mission-control/payload-email-cloudflare'
+import type { RedirectConfig } from '@labcat2020/payload-email-cloudflare'
 
 type EmailEnv = { ENVIRONMENT?: string; EMAIL_REDIRECT_TO?: string }
 
