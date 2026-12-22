@@ -468,6 +468,29 @@ describe('employer sign-up (PJ-29)', () => {
   })
 
   describe('duplicates', () => {
+    it('accepts a name in a non-Latin script, and flags only the same name @S-062', async () => {
+      await ownerOf(tenantA, { organisationName: '日本' })
+      mails.length = 0
+
+      const other = await signUp(tenantA, { email: newEmail('other'), organisationName: '中国' })
+      expect(other.status).toBe(202)
+      expect((await orgByName('中国'))!.possibleDuplicate).toBeFalsy()
+      expect(mailsOf('organisation-possible-duplicate')).toHaveLength(0)
+
+      const same = await signUp(tenantA, { email: newEmail('same'), organisationName: '日 本' })
+      expect(same.status).toBe(202)
+      expect((await orgByName('日 本'))!.possibleDuplicate).toBe(true)
+    })
+
+    it('accepts a name of only symbols and never calls two of them duplicates @S-062', async () => {
+      for (const name of ['!!!', '???']) {
+        const result = await signUp(tenantA, { email: newEmail('sym'), organisationName: name })
+        expect(result.status).toBe(202)
+      }
+
+      expect((await orgByName('???'))!.possibleDuplicate).toBeFalsy()
+    })
+
     it('never blocks: a name match creates the organisation, flagged, and asks the existing owner @S-062', async () => {
       const existing = await ownerOf(tenantA, { organisationName: 'Vanuatu Brewing Ltd' })
       mails.length = 0

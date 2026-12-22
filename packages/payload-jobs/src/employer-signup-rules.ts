@@ -23,7 +23,7 @@ const LEGAL_SUFFIXES = new Set([
  * The comparison key of an organisation name: lower case, accents removed, `&` as "and",
  * punctuation and spaces gone, and legal suffixes (Ltd, Pty Ltd, Limited, Inc, Co.) dropped, so
  * "Vanuatu Brewing Ltd.", "vanuatu  brewing" and "VANUATU BREWING (PTY) LIMITED" all match.
- * An empty key (a name of nothing but suffixes or symbols) matches nothing.
+ * An empty key (a name of nothing but symbols) matches nothing.
  */
 export const normaliseOrganisationName = (name: unknown): string => {
   if (typeof name !== 'string') return ''
@@ -31,9 +31,12 @@ export const normaliseOrganisationName = (name: unknown): string => {
   const words = name
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
+    // Recompose, so kana with a voicing mark (が) stay distinct from the plain kana (か).
+    .normalize('NFC')
     .toLowerCase()
     .replace(/&/g, ' and ')
-    .replace(/[^a-z0-9]+/g, ' ')
+    // Letters and digits of any script count, so a name in Japanese, Arabic or Bislama keys on itself.
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim()
     .split(' ')
     .filter(Boolean)

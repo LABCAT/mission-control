@@ -47,6 +47,22 @@ describe('normaliseOrganisationName @S-062', () => {
   })
 })
 
+describe('normaliseOrganisationName in other scripts @S-062', () => {
+  it('keys a name in any script on itself, so it is never empty @S-062', () => {
+    expect(normaliseOrganisationName('日本')).toBe('日本')
+    expect(normaliseOrganisationName('شركة النور')).not.toBe('')
+    expect(normaliseOrganisationName('Ελλάδα Ltd')).toBe(normaliseOrganisationName('ελλαδα'))
+  })
+
+  it('tells different non-Latin names apart, and matches the same one @S-062', () => {
+    expect(sameOrganisationName('日本', '日本')).toBe(true)
+    expect(sameOrganisationName('日本', '日 本')).toBe(true)
+    expect(sameOrganisationName('日本', '中国')).toBe(false)
+    // A voiced kana is a different letter from the plain one.
+    expect(sameOrganisationName('かい', 'がい')).toBe(false)
+  })
+})
+
 describe('organisationSlugOf', () => {
   it('makes a slug the organisation validator accepts', () => {
     expect(organisationSlugOf('Vanuatu Brewing Ltd.')).toBe('vanuatu-brewing-ltd')

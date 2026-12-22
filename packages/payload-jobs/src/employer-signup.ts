@@ -503,7 +503,7 @@ const signUp = async ({ options, req, tenant }: HandlerArgs): Promise<Response> 
   const asked = body.kind === undefined || body.kind === null || body.kind === '' ? settings.defaultKind : body.kind
   const kind: OrganisationKind | undefined = ORGANISATION_KINDS.find((entry) => entry === asked)
 
-  if (!email || !organisationName || !normaliseOrganisationName(organisationName) || !kind) {
+  if (!email || !organisationName || !kind) {
     throw new AccountAuthError(ERRORS.invalidBody)
   }
 
