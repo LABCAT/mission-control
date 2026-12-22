@@ -22,7 +22,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@mission-control/payload-email-cloudflare": "workspace:*",
+    "@labcat2020/payload-email-cloudflare": "workspace:*",
     "@mission-control/payload-jobs": "workspace:*",
     "@mission-control/payload-jobs-alerts": "workspace:*",
     "@mission-control/payload-jobs-reports": "workspace:*",
