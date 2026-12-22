@@ -1,0 +1,28 @@
+---
+/**
+ * A listing page for this site: the theme's `JobsPage` with this site's head and no client
+ * script. Every listing route renders it, so `/jobs`, `/jobs/{category}` and
+ * `/jobs/{location}/{category}` cannot drift apart.
+ */
+import JobsPage from '@mission-control/launchpad/components/JobsPage'
+
+import { siteTenant } from '../brand'
+import type { JobsListingRoute } from '../jobs-listing-route'
+import BrandHead from './BrandHead.astro'
+
+type Props = { route: Extract<JobsListingRoute, { kind: 'listing' }> }
+
+const { route } = Astro.props as Props
+---
+
+<JobsPage
+  description={route.description}
+  islands={false}
+  path={route.path}
+  siteUrl={Astro.site?.origin ?? Astro.url.origin}
+  tenant={siteTenant}
+  title={route.title}
+  view={route.view}
+>
+  <BrandHead slot="head" />
+</JobsPage>

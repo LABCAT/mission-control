@@ -1,6 +1,10 @@
 ---
 /**
- * `/jobs/{slug}` (PJ-37). The job page is built from `jobRoute`: a live job renders in full, an
+ * `/jobs/{slug}` is a job page, or, when no job has the slug, a filter page: `/jobs/{category}`,
+ * `/jobs/{type}` or `/jobs/{location}` (PJ-42, the legacy-shaped clean URLs). A job wins a clash,
+ * so a job URL that is already indexed never turns into a listing.
+ *
+ * The job page (PJ-37). The job page is built from `jobRoute`: a live job renders in full, an
  * expired one answers 200 with the closed notice and `noindex`, one past the tenant's window
  * answers 410, and an unknown slug answers 404. The view count loads from the proxy at
  * `/api/jobs/{id}/view`, which keeps the site key on the server.
@@ -9,21 +13,26 @@ import JobDetailPage from '@mission-control/launchpad/components/JobDetailPage'
 import { SAVED_JOBS_SAVE_PATH } from '@mission-control/launchpad/saved-jobs'
 
 import BrandHead from '../../components/BrandHead.astro'
+import JobsListingView from '../../components/JobsListingView.astro'
 import NotFoundPage from '../../components/NotFoundPage.astro'
 import { siteEnv } from '../../env'
 import { jobRoute } from '../../job-route'
+import { jobsListingRoute } from '../../jobs-listing-route'
 import { cmsFromEnv } from '../../site'
 
 const slug = Astro.params.slug ?? ''
 const origin = Astro.site?.origin ?? Astro.url.origin
-const route = await jobRoute({
-  cms: cmsFromEnv(await siteEnv()),
-  siteUrl: origin,
-  slug,
-})
+const cms = cmsFromEnv(await siteEnv())
+const route = await jobRoute({ cms, siteUrl: origin, slug })
+
+// No such job: it may be a filter page. Only then are the taxonomies read.
+const listing =
+  route.kind === 'not-found'
+    ? await jobsListingRoute({ cms, search: Astro.url.searchParams, segments: [slug] })
+    : null
 
 if (route.kind === 'gone') Astro.response.status = 410
-if (route.kind === 'not-found') Astro.response.status = 404
+if (route.kind === 'not-found' && listing?.kind !== 'listing') Astro.response.status = 404
 ---
 
 {
@@ -38,6 +47,8 @@ if (route.kind === 'not-found') Astro.response.status = 404
     >
       <BrandHead slot="head" />
     </JobDetailPage>
+  ) : listing?.kind === 'listing' ? (
+    <JobsListingView route={listing} />
   ) : (
     <NotFoundPage gone={route.kind === 'gone'} path={Astro.url.pathname} />
   )

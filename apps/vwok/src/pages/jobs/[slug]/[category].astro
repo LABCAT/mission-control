@@ -1,0 +1,21 @@
+---
+/**
+ * `/jobs/{location}/{category}`: the legacy-shaped clean URL (PJ-42) for one category in one
+ * place, sub-locations included. `/jobs/{slug}/apply` is a static route, so it wins over this.
+ */
+import JobsListingView from '../../../components/JobsListingView.astro'
+import NotFoundPage from '../../../components/NotFoundPage.astro'
+import { siteEnv } from '../../../env'
+import { jobsListingRoute } from '../../../jobs-listing-route'
+import { cmsFromEnv } from '../../../site'
+
+const route = await jobsListingRoute({
+  cms: cmsFromEnv(await siteEnv()),
+  search: Astro.url.searchParams,
+  segments: [Astro.params.slug ?? '', Astro.params.category ?? ''],
+})
+
+if (route.kind === 'not-found') Astro.response.status = 404
+---
+
+{route.kind === 'listing' ? <JobsListingView route={route} /> : <NotFoundPage path={Astro.url.pathname} />}

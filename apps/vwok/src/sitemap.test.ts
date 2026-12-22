@@ -59,7 +59,7 @@ describe('siteSitemap @S-123', () => {
     expect(response.status).toBe(200)
     expect(response.headers.get('content-type')).toBe('application/xml; charset=utf-8')
     expect(xml).toContain(`<loc>${SITE}/jobs/head-chef/</loc>`)
-    expect(xml).toContain(`<loc>${SITE}/jobs/category/hospitality/</loc>`)
+    expect(xml).toContain(`<loc>${SITE}/jobs/hospitality/</loc>`)
   })
 
   it('answers 404 rather than an empty sitemap when the CMS is not configured', async () => {
