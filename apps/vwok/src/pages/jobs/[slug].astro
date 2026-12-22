@@ -7,6 +7,7 @@
  */
 import JobDetailPage from '@mission-control/launchpad/components/JobDetailPage'
 
+import { TIME_DERIVED_HEADER } from '@mission-control/launchpad/tenant/page-cache'
 import BrandHead from '../../components/BrandHead.astro'
 import NotFoundPage from '../../components/NotFoundPage.astro'
 import { siteEnv } from '../../env'
@@ -21,6 +22,8 @@ const route = await jobRoute({
   slug,
 })
 
+// Whether a job is live depends on the clock, and nothing writes when it expires.
+if (route.kind === 'job') Astro.response.headers.set(TIME_DERIVED_HEADER, '1')
 if (route.kind === 'gone') Astro.response.status = 410
 if (route.kind === 'not-found') Astro.response.status = 404
 ---

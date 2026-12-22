@@ -11,6 +11,7 @@ import {
   NO_STORE_CACHE_CONTROL,
   htmlCacheControl,
 } from '../cms/headers'
+import { TIME_DERIVED_HEADER } from '../cms/headers'
 import { servePublicPage } from './page-cache'
 import type { CacheParamRule } from './cache-key'
 
@@ -100,6 +101,25 @@ describe('servePublicPage @S-242', () => {
     entries.clear()
     await serve(bumped)
     expect([...entries.values()].map((entry) => entry.headers.get('cache-control'))).toEqual(['public, max-age=604800'])
+  })
+
+  it('holds a time-derived page for five minutes even under a written version, and others for seven days', async () => {
+    const { cache, store: entries } = pageCache()
+    const store = createMemoryContentVersionStore({ vwok: 'v1' })
+    const serve = (pathname: string, headers: Record<string, string>) =>
+      servePublicPage({
+        cache,
+        normalise: { pathname, rules: [], search: '' },
+        render: async () => new Response('<html></html>', { headers: { 'content-type': 'text/html', ...headers } }),
+        site: 'vwok',
+        store,
+      })
+
+    await serve('/jobs/chef', { [TIME_DERIVED_HEADER]: '1' })
+    await serve('/about', {})
+
+    const ttls = Object.fromEntries([...entries].map(([url, entry]) => [new URL(url).pathname, entry.headers.get('cache-control')]))
+    expect(Object.values(ttls).sort()).toEqual(['public, max-age=300', 'public, max-age=604800'])
   })
 
   it('stores the edge lifetime but answers the browser with the short one, even on a hit', async () => {
