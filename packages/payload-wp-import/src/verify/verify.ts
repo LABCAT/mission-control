@@ -363,9 +363,14 @@ export const formatEntityMarkdown = (entity: EntityReport, context: { generatedA
   if (entity.notes.length) lines.push('', ...entity.notes.map((note) => `- ${note}`))
   lines.push(...counts('Skipped, by reason', entity.skipReasons), ...counts('Source counts', entity.report))
   if (entity.errors.length) {
+    // Importer messages can quote a legacy value, so only the legacy ids are listed. The messages
+    // are in `pnpm wp-import <entity> --dry-run`, on the operator's own terminal.
+    const ids = entity.errors.flatMap((error) => (error.legacyId === undefined ? [] : [error.legacyId]))
     lines.push('', `## Errors (${entity.errors.length})`, '')
-    for (const error of entity.errors.slice(0, 50)) lines.push(`- ${error.legacyId === undefined ? '' : `#${error.legacyId}: `}${error.message}`)
-    if (entity.errors.length > 50) lines.push(`- …and ${entity.errors.length - 50} more`)
+    if (ids.length) lines.push(`Legacy ids: ${ids.slice(0, 50).join(', ')}${ids.length > 50 ? `, …and ${ids.length - 50} more` : ''}`)
+    const withoutId = entity.errors.length - ids.length
+    if (withoutId) lines.push(`${withoutId} error(s) not tied to a row (a read or dependency failure).`)
+    lines.push('', `Error messages are left out of this report because they can quote legacy values. Run \`pnpm wp-import ${entity.name} --tenant ${context.tenant} --dry-run\` to read them.`)
   }
   return `${lines.join('\n')}\n`
 }

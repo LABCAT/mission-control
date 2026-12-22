@@ -194,6 +194,21 @@ describe('probeLegacyMeta', () => {
 })
 
 describe('markdown', () => {
+  it('lists failed rows by legacy id and never prints an error message @S-395', () => {
+    const entity = evaluateEntity({
+      errors: [
+        { importer: 'orders', legacyId: 12, message: 'Order total "SECRET-AMOUNT" is not a number' },
+        { importer: 'orders', message: 'read failed: SECRET-HOST' },
+      ],
+      importer: { collection: 'orders', name: 'orders' },
+      result: { created: 0, failed: 1, skipped: 0, updated: 0 },
+    })
+    const text = formatEntityMarkdown(entity, CONTEXT)
+    expect(text).toContain('Legacy ids: 12')
+    expect(text).toContain('1 error(s) not tied to a row')
+    expect(text).not.toContain('SECRET')
+  })
+
   it('writes one report per entity and a summary, with counts and no personal data @S-395', async () => {
     const fake = createFakePayload({ 'alert-subscriptions': [], 'saved-jobs': [], users: [], jobs: [] })
     const report = await verifyImport({ importers: alertImporters(), now: () => NOW, payload: fake.payload, reader: reader(alertTables), tenant: TENANT, tenantSlug: 'vwok' })

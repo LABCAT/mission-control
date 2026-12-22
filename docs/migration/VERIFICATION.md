@@ -16,8 +16,9 @@ pnpm wp-verify --tenant vwok --expect alerts=248 --expect saved-job-users=240
 ```
 
 Files are written to `wp-verify-report/` (`--out <dir>` to change): `summary.md`, one `<entity>.md` per importer, and
-`legacy-meta-keys.md`. The reports hold counts, skip reasons and legacy ids only (importer errors have emails
-removed); no names, emails or meta values. Keep them out of git unless that has been checked.
+`legacy-meta-keys.md`. The reports hold counts, skip reasons and legacy ids only. Importer error messages are left
+out (they can quote a legacy value): a failed row is listed by legacy id, and the message is in
+`pnpm wp-import <entity> --dry-run`. No names, emails or meta values. Keep them out of git unless that has been checked.
 
 Exit code `0`: every entity matches (warnings are allowed). `1`: something does not match. `2`: bad usage, unknown
 tenant, or the run could not start.
