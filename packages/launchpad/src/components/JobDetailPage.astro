@@ -23,6 +23,8 @@ type Props = {
   /** Absolute URL of the share image (PJ-105); omitted until that route exists. */
   image?: string
   applyHref?: string
+  /** Where the save form posts (PJ-83); omitted, the save button is left out. */
+  saveAction?: string
   /** URL the view beacon posts to. Live jobs always count; the number shows only if the tenant allows. */
   viewEndpoint?: string
   labels?: Partial<Labels>
@@ -35,6 +37,7 @@ const {
   siteUrl,
   image,
   applyHref,
+  saveAction,
   viewEndpoint,
   labels,
 } = Astro.props as Props
@@ -69,6 +72,7 @@ const jsonLd = jobStructuredData({ siteUrl, view })
   <slot name="head" slot="head" />
   <JobDetail
     applyHref={applyHref}
+    saveAction={saveAction}
     labels={labels}
     locale={locale}
     tenant={tenant}

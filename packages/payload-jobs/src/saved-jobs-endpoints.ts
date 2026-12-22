@@ -1,9 +1,10 @@
-import type { CollectionConfig, CollectionSlug, Endpoint, PayloadRequest } from 'payload'
+import type { CollectionConfig, CollectionSlug, Endpoint, PayloadRequest, Where } from 'payload'
 
 import { getUserTenantIDs, isSeekerOnly, type MissionControlUser } from './access'
 import { SAVED_JOBS_MAX_ITEMS } from './collections/saved-jobs'
 import { tenantIDOf } from './catalog'
 import { isLiveJob } from './job-status'
+import { resolveSiteKey } from './site-keys'
 import { DEFAULT_PAYLOAD_JOBS_SLUGS, type PayloadJobsCollectionSlugs } from './slugs'
 
 /**
@@ -15,6 +16,11 @@ import { DEFAULT_PAYLOAD_JOBS_SLUGS, type PayloadJobsCollectionSlugs } from './s
  * - `POST /api/saved-jobs`                save a job: `{ "jobId": … }`
  * - `DELETE /api/saved-jobs/:id`          remove one of the seeker's saved jobs
  * - `GET /api/saved-jobs/:jobId/is-saved` `{ "saved": boolean }`
+ *
+ * Tenancy: a site calls these with its site key, and then every handler only sees and writes the
+ * saved jobs of that site's tenant. A seeker who belongs to two sites sees one site's list on that
+ * site, never the other's. Without a site key (a direct call), the seeker's own tenants apply.
+ * An aggregate site key is not a tenant, so it narrows nothing.
  */
 
 export const SAVED_JOBS_PATH = '/'
@@ -46,6 +52,25 @@ const seekerOf = (
   return { tenantIDs: getUserTenantIDs(user), userID: user.id }
 }
 
+/**
+ * The tenants this request may touch: the site key's tenant when the seeker belongs to it, else
+ * nothing. With no site key (or an aggregate one), the seeker's own tenants.
+ */
+const scopeOf = async (
+  req: PayloadRequest,
+  seekerTenantIDs: (number | string)[],
+  tenantScoped: boolean,
+): Promise<(number | string)[] | null> => {
+  if (!tenantScoped) return null
+  const key = await resolveSiteKey(req)
+  if (!key || key.isAggregate) return seekerTenantIDs
+
+  return seekerTenantIDs.map(String).includes(String(key.tenantID)) ? [key.tenantID] : []
+}
+
+const inScope = (scope: (number | string)[] | null): Where[] =>
+  scope ? [{ tenant: { in: scope } }] : []
+
 const routeParam = (req: PayloadRequest, name: string): null | number | string => {
   const value = req.routeParams?.[name]
 
@@ -54,11 +79,15 @@ const routeParam = (req: PayloadRequest, name: string): null | number | string =
 
 export const listSavedJobsEndpoint = (options: SavedJobsEndpointOptions = {}): Endpoint => {
   const slugs = options.slugs ?? DEFAULT_PAYLOAD_JOBS_SLUGS
+  const tenantScoped = options.tenantScoped ?? true
 
   return {
     handler: async (req) => {
       const seeker = seekerOf(req)
       if ('response' in seeker) return seeker.response
+
+      const scope = await scopeOf(req, seeker.tenantIDs, tenantScoped)
+      if (scope && scope.length === 0) return json({ docs: [], totalDocs: 0 })
 
       const result = await req.payload.find({
         collection: slugs.savedJobs as CollectionSlug,
@@ -66,7 +95,7 @@ export const listSavedJobsEndpoint = (options: SavedJobsEndpointOptions = {}): E
         limit: SAVED_JOBS_MAX_ITEMS,
         overrideAccess: true,
         sort: '-createdAt',
-        where: { user: { equals: seeker.userID } },
+        where: { and: [{ user: { equals: seeker.userID } }, ...inScope(scope)] },
       })
 
       return json({
@@ -104,9 +133,11 @@ export const saveJobEndpoint = (options: SavedJobsEndpointOptions = {}): Endpoin
       // else is a 404, like a job that does not exist.
       if (!job || !isLiveJob(job)) return json({ error: 'not_found' }, 404)
       // A job of another site is a 404 too: a seeker saves jobs of the sites they belong to.
-      if (tenantScoped) {
+      // On a site (site key), only that site's jobs.
+      const scope = await scopeOf(req, seeker.tenantIDs, tenantScoped)
+      if (scope) {
         const jobTenant = tenantIDOf(job.tenant)
-        if (jobTenant === null || !seeker.tenantIDs.map(String).includes(String(jobTenant))) {
+        if (jobTenant === null || !scope.map(String).includes(String(jobTenant))) {
           return json({ error: 'not_found' }, 404)
         }
       }
@@ -152,6 +183,7 @@ export const saveJobEndpoint = (options: SavedJobsEndpointOptions = {}): Endpoin
 
 export const unsaveJobEndpoint = (options: SavedJobsEndpointOptions = {}): Endpoint => {
   const slugs = options.slugs ?? DEFAULT_PAYLOAD_JOBS_SLUGS
+  const tenantScoped = options.tenantScoped ?? true
 
   return {
     handler: async (req) => {
@@ -161,11 +193,15 @@ export const unsaveJobEndpoint = (options: SavedJobsEndpointOptions = {}): Endpo
       const id = routeParam(req, 'id')
       if (id === null) return json({ error: 'not_found' }, 404)
 
-      // Filtered by user, so another seeker's saved job is a 404.
+      // Filtered by user (and by the site's tenant), so another seeker's saved job, or one saved
+      // on another site, is a 404.
+      const scope = await scopeOf(req, seeker.tenantIDs, tenantScoped)
+      if (scope && scope.length === 0) return json({ error: 'not_found' }, 404)
+
       const result = await req.payload.delete({
         collection: slugs.savedJobs as CollectionSlug,
         overrideAccess: true,
-        where: { and: [{ id: { equals: id } }, { user: { equals: seeker.userID } }] },
+        where: { and: [{ id: { equals: id } }, { user: { equals: seeker.userID } }, ...inScope(scope)] },
       })
 
       return result.docs.length === 0 ? json({ error: 'not_found' }, 404) : json({ saved: false })
@@ -177,6 +213,7 @@ export const unsaveJobEndpoint = (options: SavedJobsEndpointOptions = {}): Endpo
 
 export const isJobSavedEndpoint = (options: SavedJobsEndpointOptions = {}): Endpoint => {
   const slugs = options.slugs ?? DEFAULT_PAYLOAD_JOBS_SLUGS
+  const tenantScoped = options.tenantScoped ?? true
 
   return {
     handler: async (req) => {
@@ -187,12 +224,15 @@ export const isJobSavedEndpoint = (options: SavedJobsEndpointOptions = {}): Endp
       const jobId = routeParam(req, 'jobId')
       if (jobId === null) return json({ saved: false })
 
+      const scope = await scopeOf(req, getUserTenantIDs(user), tenantScoped)
+      if (scope && scope.length === 0) return json({ saved: false })
+
       const result = await req.payload.find({
         collection: slugs.savedJobs as CollectionSlug,
         depth: 0,
         limit: 1,
         overrideAccess: true,
-        where: { and: [{ user: { equals: user.id } }, { job: { equals: jobId } }] },
+        where: { and: [{ user: { equals: user.id } }, { job: { equals: jobId } }, ...inScope(scope)] },
       })
 
       return json({ saved: result.docs.length > 0 })

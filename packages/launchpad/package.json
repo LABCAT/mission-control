@@ -15,6 +15,7 @@
     "./pages": "./src/pages/index.ts",
     "./redirects": "./src/redirects/index.ts",
     "./redirects/*": "./src/redirects/*.ts",
+    "./saved-jobs": "./src/saved-jobs/index.ts",
     "./seo": "./src/seo/index.ts",
     "./sign-in": "./src/sign-in/index.ts",
     "./seo/*": "./src/seo/*.ts",
