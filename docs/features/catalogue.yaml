@@ -725,15 +725,17 @@ stories:
     steps:
       - "Choose Relist on an expired job."
       - "Complete the plan and close date."
-    expected: "The expired job stays in history, a draft duplicates its listing fields, and the endpoint returns the tenant checkout URL and the original plan id. Checkout and its price/payment flow are PJ-82/PJ-32."
+    expected: "The expired job stays in history, a draft duplicates its listing fields, and the endpoint returns the tenant checkout URL and the original plan id. The checkout page (PJ-82) prices it with the CMS and places the order; publishing is PJ-32."
     settings:
       - plan.price
     mvp: true
-    status: planned
+    status: built
     tests:
       - packages/payload-jobs/src/checkout.integration.test.ts
       - packages/launchpad/src/account/index.test.ts
       - apps/vwok/src/account-handlers.test.ts
+      - apps/vwok/src/checkout-handlers.test.ts
+      - packages/launchpad/src/account/checkout.test.ts
 
   - id: S-044
     area: Job posting
