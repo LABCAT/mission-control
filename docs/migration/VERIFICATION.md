@@ -64,4 +64,5 @@ Written without access to the legacy database or Neon. Only fixtures were run, s
   API (`pagination: false`, depth 0). Fine for the tenant's volumes expected here; unchecked on a full import.
 - **Real Payload counts**: the unit tests use the in-memory stand-in of the local API. The `exists` and nested
   `tenants.tenant` queries are the ones the import runner already uses, but this report was not run against Postgres.
+- **The `pnpm wp-verify` entry script** (`apps/cms/src/wp-verify.ts`) has not been run against a running CMS: it needs Postgres and a legacy MySQL copy, neither available here. Its logic is covered by `runVerifyCli` tests with fakes; it mirrors `wp-import.ts`. Run it once against Neon dev with `--only locations` or a small tenant before trusting it.
 - **Applications are not imported or counted** (decision 1), so there is no applications row.

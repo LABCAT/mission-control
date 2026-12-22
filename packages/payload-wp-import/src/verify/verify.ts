@@ -196,6 +196,8 @@ export const evaluateEntity = (args: {
 // Legacy meta keys (unverified guesses from PJ-66)
 // ---------------------------------------------------------------------------------------------
 
+const KNOWN_STATUS_VALUES = new Set(['active', 'inactive', 'paused', ''])
+
 const metaUsers = async (reader: MysqlReader, where: string, param: string): Promise<Map<string, Set<number>>> => {
   const keys = new Map<string, Set<number>>()
   for await (const row of reader.rows<Record<string, unknown>>('usermeta', { key: 'umeta_id', params: [param], where })) {
@@ -222,7 +224,11 @@ export const probeLegacyMeta = async (reader: MysqlReader, wanted: Record<string
   for await (const row of reader.rows<Record<string, unknown>>('usermeta', { key: 'umeta_id', params: [ALERT_STATUS_META], where: 'meta_key = ?' })) {
     statusUsers.set(Number(row.user_id), String(row.meta_value ?? '').trim()) // the last row wins
   }
-  for (const value of statusUsers.values()) statusValues[value || '(empty)'] = (statusValues[value || '(empty)'] ?? 0) + 1
+  // Only the known flags are named; anything else is one bucket, so no stray value reaches a report.
+  for (const value of statusUsers.values()) {
+    const label = KNOWN_STATUS_VALUES.has(value) ? value || '(empty)' : '(other)'
+    statusValues[label] = (statusValues[label] ?? 0) + 1
+  }
 
   const used = new Set<string>([ALERT_STATUS_META, ...Object.values(wanted)])
   const otherAlertKeys = [...alertKeys]

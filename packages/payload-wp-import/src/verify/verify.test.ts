@@ -178,6 +178,14 @@ describe('probeLegacyMeta', () => {
     expect(meta.notes.join(' ')).toContain('no alert would be imported')
   })
 
+  it('buckets unexpected status values so none reaches the report @S-395', async () => {
+    const meta = await probeLegacyMeta(
+      reader({ wp_usermeta: [um(1, 7, 'jr_alert_status', 'active'), um(2, 8, 'jr_alert_status', 'Jane Citizen jane@example.com'), um(3, 9, 'jr_alert_status', 'other thing')] }),
+    )
+    expect(meta.statusValues).toEqual({ '(other)': 2, active: 1 })
+    expect(JSON.stringify(meta)).not.toContain('Jane')
+  })
+
   it('reads a key list and values without keeping any value in the report @S-395', async () => {
     const meta = await probeLegacyMeta(reader(alertTables))
     expect(JSON.stringify(meta)).not.toContain('front desk')
