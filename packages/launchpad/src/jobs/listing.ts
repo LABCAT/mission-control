@@ -33,8 +33,38 @@ export const JOB_LISTING_HTML_TTL_SECONDS = 5 * 60
  */
 export const VOLUNTARY_PARAM = 'voluntary'
 
+/**
+ * `salary={band slug}` keeps the jobs in one of the tenant's salary bands (S-017). The bands are
+ * the tenant's own `salary-bands` taxonomy, which a job already points at, so this needs no new
+ * data: a job with no band simply never matches.
+ */
+export const SALARY_PARAM = 'salary'
+
+/** `posted=today|week|month` keeps the jobs published inside that window (S-018). */
+export const POSTED_PARAM = 'posted'
+
+/**
+ * The date-posted windows, as whole days back from the request's clock. They roll rather than
+ * snap to a calendar day, week or month, so "today" is never empty five minutes after midnight and
+ * the same URL means the same thing in every timezone a visitor reads it from.
+ */
+export const POSTED_WINDOWS = { month: 30, today: 1, week: 7 } as const
+export type PostedWindow = keyof typeof POSTED_WINDOWS
+
+const isPostedWindow = (value: string | undefined): value is PostedWindow =>
+  value !== undefined && Object.hasOwn(POSTED_WINDOWS, value)
+
 /** Filters the listing owns, in the order the form shows them; `page` last so URLs stay stable. */
-export const JOB_LISTING_FILTER_NAMES = ['q', 'category', 'type', 'location', VOLUNTARY_PARAM, 'page'] as const
+export const JOB_LISTING_FILTER_NAMES = [
+  'q',
+  'category',
+  'type',
+  'location',
+  SALARY_PARAM,
+  POSTED_PARAM,
+  VOLUNTARY_PARAM,
+  'page',
+] as const
 
 /**
  * The controls `/jobs` shows, in order. A page renders `FilterBar` from this, so the form and the
@@ -64,6 +94,29 @@ export const jobFilterControls = (facets: ListingFacets): FilterControl[] => [
     options: facets.locations.map(({ name, slug }) => ({ label: name, value: slug })),
     type: 'select',
   },
+  // A tenant with no salary bands has nothing to choose between, so the control is not drawn.
+  ...(facets.salaryBands.length > 0
+    ? [
+        {
+          anyLabel: 'Any salary',
+          label: 'Salary',
+          name: SALARY_PARAM,
+          options: facets.salaryBands.map(({ name, slug }) => ({ label: name, value: slug })),
+          type: 'select',
+        } satisfies FilterControl,
+      ]
+    : []),
+  {
+    anyLabel: 'Any time',
+    label: 'Date posted',
+    name: POSTED_PARAM,
+    options: [
+      { label: 'Today', value: 'today' },
+      { label: 'This week', value: 'week' },
+      { label: 'This month', value: 'month' },
+    ],
+    type: 'select',
+  },
   { label: 'Include voluntary jobs', name: VOLUNTARY_PARAM, type: 'checkbox', value: '1' },
 ]
 
@@ -76,6 +129,7 @@ export type ListingLocationRef = ListingRef & { parentID: null | number }
 export type ListingFacets = {
   categories: ListingRef[]
   locations: ListingLocationRef[]
+  salaryBands: ListingRef[]
   types: ListingTypeRef[]
 }
 
@@ -171,6 +225,8 @@ export const jobFilterDefinitions = (facets: ListingFacets): FilterDefinition[] 
   const allowed: Partial<Record<(typeof JOB_LISTING_FILTER_NAMES)[number], readonly string[]>> = {
     category: facets.categories.map((category) => category.slug),
     location: facets.locations.map((location) => location.slug),
+    [POSTED_PARAM]: Object.keys(POSTED_WINDOWS),
+    [SALARY_PARAM]: facets.salaryBands.map((band) => band.slug),
     type: facets.types.map((type) => type.slug),
     [VOLUNTARY_PARAM]: ['1'],
   }
@@ -251,6 +307,21 @@ export const listingWhere = ({
 
   const typeID = idOfSlug(facets.types, filters.type)
   if (typeID !== null) and.push({ jobType: { equals: typeID } })
+
+  const salaryID = idOfSlug(facets.salaryBands, filters[SALARY_PARAM])
+  if (salaryID !== null) and.push({ salaryBand: { equals: salaryID } })
+
+  const posted = filters[POSTED_PARAM]
+  if (isPostedWindow(posted)) {
+    const since = new Date(now.getTime() - POSTED_WINDOWS[posted] * 24 * 60 * 60 * 1000)
+    // Bounded above as well: a job dated in the future is not "posted today" yet.
+    and.push({
+      and: [
+        { publishedAt: { greater_than_equal: since.toISOString() } },
+        { publishedAt: { less_than_equal: now.toISOString() } },
+      ],
+    })
+  }
 
   const locationIDs = filters.location ? locationDescendantIDs(facets.locations, filters.location) : []
   if (locationIDs.length > 0) and.push({ location: { in: locationIDs } })
@@ -521,11 +592,18 @@ export const readListingQuery = (search: null | string | URLSearchParams): Listi
 
     if (name === 'page') continue // read below, it is not a filter
     if (name === 'q') {
-      filters[name] = value.slice(0, MAX_KEYWORD_LENGTH)
+      // Trim again after the cut: a space left at the end would make the canonical URL differ from
+      // the one it is read back from, and S-024 would redirect it to itself.
+      const keyword = value.slice(0, MAX_KEYWORD_LENGTH).trim()
+      if (keyword) filters[name] = keyword
       continue
     }
     if (name === VOLUNTARY_PARAM) {
       if (value === '1') filters[name] = value
+      continue
+    }
+    if (name === POSTED_PARAM) {
+      if (isPostedWindow(value)) filters[name] = value
       continue
     }
     if (SLUG_PATTERN.test(value)) filters[name] = value
@@ -536,6 +614,67 @@ export const readListingQuery = (search: null | string | URLSearchParams): Listi
   const page = Math.min(Math.max(1, requested), MAX_LISTING_PAGE)
 
   return { filters, page }
+}
+
+/** The query string of a listing request in its one canonical form: filters in form order, `page` last. */
+const canonicalSearch = ({ filters, page }: ListingQuery, lockedKeys: readonly string[] = []): string => {
+  const params = new URLSearchParams()
+  for (const name of JOB_LISTING_FILTER_NAMES) {
+    const value = filters[name]
+    if (value && !lockedKeys.includes(name)) params.set(name, value)
+  }
+  if (page > 1) params.set('page', String(page))
+
+  return params.toString()
+}
+
+/**
+ * Parameters that only say where a visitor came from. They never change what a listing shows, so
+ * they are not a reason to redirect (the link a campaign shared keeps its tags) and the edge cache
+ * never sees them.
+ */
+const TRACKING_PARAMETER = /^(?:utm_[\w-]*|gclid|dclid|fbclid|msclkid|yclid|twclid|ttclid|igshid|mc_cid|mc_eid|_ga|_gl)$/i
+
+const parameterName = (pair: string): string => {
+  const raw = (pair.split('=', 1)[0] ?? '').replace(/\+/g, ' ')
+  try {
+    return decodeURIComponent(raw)
+  } catch {
+    return raw
+  }
+}
+
+export type ListingRedirectOptions = {
+  basePath: string
+  /** Filters the path already fixes; repeating one in the query is a duplicate of the path. */
+  lockedKeys?: readonly string[]
+  search: null | string | URLSearchParams
+}
+
+/**
+ * Where a listing URL should redirect (S-024), or `null` when it already is the canonical URL.
+ *
+ * One listing has one URL. A parameter the listing does not own, a filter listed out of form order
+ * or twice, an empty or malformed value, `page=1`, a different encoding of the same keyword and a
+ * filter the path already fixes all name a page that exists under a cleaner URL, so each is a 301
+ * to it instead of a second copy search engines would have to choose between. Every rule here
+ * depends on the URL alone, never on the tenant's data, so the redirect cannot go stale in a
+ * browser that remembers it. (A well-formed slug the tenant does not have is not one of them: a
+ * taxonomy gaining that slug must not find visitors already sent away.)
+ *
+ * Tracking parameters are neither judged nor dropped: they follow the canonical query unchanged.
+ */
+export const listingRedirect = ({ basePath, lockedKeys = [], search }: ListingRedirectOptions): null | string => {
+  const raw = (typeof search === 'string' ? search : (search?.toString() ?? '')).replace(/^\?/, '')
+  const pairs = raw.split('&').filter(Boolean)
+  const tracking = pairs.filter((pair) => TRACKING_PARAMETER.test(parameterName(pair)))
+  const rest = pairs.filter((pair) => !tracking.includes(pair)).join('&')
+
+  const canonical = canonicalSearch(readListingQuery(rest), lockedKeys)
+  if (rest === canonical) return null
+
+  const query = [canonical, ...tracking].filter(Boolean).join('&')
+  return query ? `${basePath}?${query}` : basePath
 }
 
 /**
@@ -550,16 +689,7 @@ export const listingCache = ({
   search,
   site,
 }: ListingCacheOptions): ListingCache => {
-  const { filters, page } = readListingQuery(search)
-
-  const params = new URLSearchParams()
-  for (const name of JOB_LISTING_FILTER_NAMES) {
-    const value = filters[name]
-    if (value && !lockedKeys.includes(name)) params.set(name, value)
-  }
-  if (page > 1) params.set('page', String(page))
-
-  const query = params.toString()
+  const query = canonicalSearch(readListingQuery(search), lockedKeys)
 
   return {
     key: `${site}:html:${query ? `${basePath}?${query}` : basePath}`,
@@ -646,10 +776,11 @@ export type LoadJobListingOptions = {
  */
 const facetsOf = async (cms: LoadJobListingOptions['cms'], locale: string): Promise<ListingFacets> => {
   const query = { locale, sort: 'name' }
-  const [categories, types, locations] = await Promise.all([
+  const [categories, types, locations, salaryBands] = await Promise.all([
     cms.findAll('job-categories', query),
     cms.findAll('job-types', query),
     cms.findAll('locations', query),
+    cms.findAll('salary-bands', query),
   ])
 
   return {
@@ -660,6 +791,7 @@ const facetsOf = async (cms: LoadJobListingOptions['cms'], locale: string): Prom
       parentID: refID(parent),
       slug,
     })),
+    salaryBands: salaryBands.map(({ id, name, slug }) => ({ id, name, slug })),
     types: types.map(({ id, isVolunteer, name, slug }) => ({
       id,
       isVolunteer: isVolunteer === true,
@@ -780,13 +912,21 @@ export type ServeJobListingOptions = LoadJobListingOptions & {
  */
 export const serveJobListing = async (options: ServeJobListingOptions): Promise<Response> => {
   const { cache, render, ...loadOptions } = options
+  // A clean path is its own cache identity; the loader works the locked filters out from it.
+  const basePath = loadOptions.segments
+    ? `/jobs/${loadOptions.segments.map((segment) => encodeURIComponent(segment)).join('/')}`
+    : (loadOptions.basePath ?? '/jobs')
+  const lockedKeys = Object.keys(loadOptions.locked ?? {})
+
+  // Before the cache, because a junk URL and its canonical one share a cache key: without this the
+  // cache would answer `?foo=1` with the page that belongs to the bare URL.
+  const redirect = listingRedirect({ basePath, lockedKeys, search: loadOptions.search })
+  if (redirect) return movedPermanently(redirect)
+
   // The key comes from the request, so a hit is answered without touching the CMS.
   const { key, tags, ttl } = listingCache({
-    // A clean path is its own cache identity; the loader works the locked filters out from it.
-    basePath: loadOptions.segments
-      ? `/jobs/${loadOptions.segments.map((segment) => encodeURIComponent(segment)).join('/')}`
-      : (loadOptions.basePath ?? '/jobs'),
-    lockedKeys: Object.keys(loadOptions.locked ?? {}),
+    basePath,
+    lockedKeys,
     search: loadOptions.search,
     site: loadOptions.site,
   })
@@ -804,6 +944,14 @@ export const serveJobListing = async (options: ServeJobListingOptions): Promise<
         })
       }
 
+      // A path such as `/jobs/trades` fixes its filter, which is only known now the taxonomies are
+      // read: `/jobs/trades?category=trades` is a copy of it.
+      const locked = loadOptions.segments
+        ? (resolveFilterPath(loadOptions.segments, result.view.facets)?.locked ?? {})
+        : (loadOptions.locked ?? {})
+      const pathRedirect = listingRedirect({ basePath, lockedKeys: Object.keys(locked), search: loadOptions.search })
+      if (pathRedirect) return movedPermanently(pathRedirect)
+
       const response = await render(result.view)
       if (!result.view.inexact) return response
 
@@ -817,6 +965,8 @@ export const serveJobListing = async (options: ServeJobListingOptions): Promise<
     { cache, tags },
   )
 }
+
+const movedPermanently = (location: string): Response => new Response(null, { headers: { location }, status: 301 })
 
 /** A section slug the tenant does not have is a URL that does not exist, not an empty listing. */
 const NOT_FOUND_REASONS: Record<Extract<JobListingResult, { found: false }>['reason'], string> = {
