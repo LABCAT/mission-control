@@ -2,7 +2,7 @@
 /**
  * `/account/applications` (PJ-83): the seeker's own applications on this site, newest first.
  * Server-rendered with no JavaScript, never cached and never indexed. A guest is sent to sign in
- * and back. The CMS keeps no application status yet, so this lists what was sent and when.
+ * and back. The status is derived from the job (still open, closed or removed): employers do not set one yet.
  */
 import Container from '@labcat2020/rocketship/components/Container'
 
@@ -39,8 +39,8 @@ const sent = (value: null | string) =>
             {page.rows.map((row) => (
               <li>
                 {row.href ? <a href={row.href}>{row.title}</a> : <span>{row.title}</span>}
-                {row.closed && <span> (Closed)</span>}
                 {row.sentAt && <span> · Sent {sent(row.sentAt)}</span>}
+                <span> · {row.statusLabel}</span>
               </li>
             ))}
           </ul>

@@ -41,4 +41,18 @@ describe('my applications client @S-394', () => {
       ['Job no longer available', true, null],
     ])
   })
+
+  it('says whether the job is still open, from the CMS status or the job itself @S-394', () => {
+    const rows = applicationRows([
+      { id: 1, job: { slug: 'a', status: 'published', title: 'A' }, status: 'open' },
+      { id: 2, job: { slug: 'b', status: 'expired', title: 'B' } },
+      { id: 3, job: null, status: 'unavailable' },
+    ])
+
+    expect(rows.map((row) => row.statusLabel)).toEqual([
+      'Sent. The job is still open',
+      'Sent. The job has closed',
+      'Sent. The job was removed',
+    ])
+  })
 })

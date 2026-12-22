@@ -1,0 +1,76 @@
+---
+/**
+ * `/account/accept-invite?token=…` (PJ-82, S-060): where an invite email lands. Opening the link
+ * changes nothing: the invitee presses a button, and the form posts the token. Never cached,
+ * never indexed, and the token never leaves the page in a Referer.
+ */
+import Button from '@labcat2020/rocketship/components/Button'
+import Container from '@labcat2020/rocketship/components/Container'
+import Field from '@labcat2020/rocketship/components/Field'
+import Input from '@labcat2020/rocketship/components/Input'
+import Label from '@labcat2020/rocketship/components/Label'
+import { SIGN_IN_PATH } from '@mission-control/launchpad/sign-in'
+
+import SiteLayout from '../../../layouts/SiteLayout.astro'
+import { siteTenant } from '../../../brand'
+
+export const prerender = false
+
+Astro.response.headers.set('cache-control', 'private, no-store')
+Astro.response.headers.set('referrer-policy', 'no-referrer')
+
+// The token is only ever put back into the form, never printed.
+const token = (Astro.url.searchParams.get('token') ?? '').slice(0, 200)
+const error = Astro.url.searchParams.get('error')
+const messages: Record<string, string> = {
+  account_unavailable: 'This address already has an account that cannot join this organisation. Ask the owner to invite a different address.',
+  invalid_password: 'Use a password of 8 to 128 characters.',
+  invalid_request: 'That request was not valid. Open the link in your invite email again.',
+  invalid_token: 'This invite link is invalid, has expired or was already used. Ask the organisation owner to send a new one.',
+  members_disabled: 'This site is not accepting new team members right now.',
+  password_mismatch: 'The two passwords are not the same.',
+  rate_limited: 'Too many attempts. Wait a minute and try again.',
+  unavailable: 'Something went wrong. Try again in a few minutes.',
+}
+// With no token and no error there is nothing to accept.
+const usable = token !== ''
+---
+
+<SiteLayout noindex path="/account/accept-invite" title={`Join your team | ${siteTenant.name}`}>
+  <Container>
+    <h1>Join your team</h1>
+    {error && messages[error] && <p role="alert">{messages[error]}</p>}
+    {
+      usable ? (
+        <>
+          <p>
+            You have been invited to join an organisation on {siteTenant.name}. If you are new here, choose a password. If you
+            already have an account with this address, leave the password empty and press the button.
+          </p>
+          <form action="/account/accept-invite/submit" method="post">
+            <input type="hidden" name="token" value={token} />
+            <Field>
+              <Label for="invite-first-name">First name</Label>
+              <Input autocomplete="given-name" id="invite-first-name" maxlength={100} name="firstName" type="text" />
+            </Field>
+            <Field>
+              <Label for="invite-last-name">Last name</Label>
+              <Input autocomplete="family-name" id="invite-last-name" maxlength={100} name="lastName" type="text" />
+            </Field>
+            <Field>
+              <Label for="invite-password">Password (8 to 128 characters)</Label>
+              <Input autocomplete="new-password" id="invite-password" maxlength={128} minlength={8} name="password" type="password" />
+            </Field>
+            <Field>
+              <Label for="invite-password-again">Password again</Label>
+              <Input autocomplete="new-password" id="invite-password-again" maxlength={128} minlength={8} name="passwordAgain" type="password" />
+            </Field>
+            <Button type="submit">Join the team</Button>
+          </form>
+        </>
+      ) : (
+        !error && <p>Open the link in your invite email to join. <a href={SIGN_IN_PATH}>Sign in</a> if you already have an account.</p>
+      )
+    }
+  </Container>
+</SiteLayout>

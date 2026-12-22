@@ -97,6 +97,11 @@ describe('payloadJobs tenancy modes', () => {
       // The employer's jobs and history for /account (PJ-82).
       'get /:slug/account/jobs',
       'get /:slug/account/history',
+      // The seeker's profile and sign-in options for /account (PJ-83).
+      'get /:slug/account/profile',
+      'post /:slug/account/profile',
+      'post /:slug/account/password',
+      'post /:slug/account/sign-out-others',
       // Email sign-in: magic link + code (PJ-109).
       'post /:slug/account/sign-in/request',
       'post /:slug/account/sign-in/verify',

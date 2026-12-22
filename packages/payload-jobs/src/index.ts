@@ -10,6 +10,7 @@ import type {
 
 import { accountAuthEndpoints } from './account-auth'
 import { accountJobsEndpoints } from './account-jobs'
+import { seekerAccountEndpoints } from './seeker-account'
 import { withApplicationEndpoints } from './application-endpoints'
 import { savedJobsCollection } from './collections/saved-jobs'
 import { withSavedJobsCleanup } from './saved-jobs-cleanup'
@@ -103,6 +104,7 @@ import { jobViewEndpoint, type JobViewOptions } from './views'
 export * from './access'
 export * from './admin'
 export * from './account-auth'
+export * from './seeker-account'
 export * from './account-jobs'
 export * from './anonymise-user'
 export * from './apply'
@@ -664,6 +666,8 @@ const jobBoardPlugin =
           ...accountAuthEndpoints(accountAuth),
           // The employer's organisation, jobs and history for /account (PJ-82).
           ...accountJobsEndpoints({ slugs, tenantsSlug, usersSlug: accountUsersSlug }),
+          // The seeker's own profile and sign-in options for /account (PJ-83).
+          ...seekerAccountEndpoints({ rateLimiter: accountAuth.rateLimiter, tenantsSlug, usersSlug: accountUsersSlug }),
           // Email sign-in: magic link + code (PJ-109).
           ...signInEndpoints(accountAuth),
           // Employer sign-up, invites, join requests and member management (PJ-29).

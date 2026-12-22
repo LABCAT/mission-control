@@ -65,12 +65,12 @@ const alertImporters = (): Importer[] => {
 describe('evaluateEntity', () => {
   const importer = { collection: 'widgets', name: 'widgets' }
 
-  it('passes when every legacy row is imported or skipped @S-395', () => {
+  it('passes when every legacy row is imported or skipped @S-397', () => {
     const entity = evaluateEntity({ actual: 8, errors: [], importer, result: { created: 0, failed: 0, skipped: 2, skipReasons: { 'no-title': 2 }, updated: 8 } })
     expect(entity).toMatchObject({ actual: 8, difference: 2, extra: 0, legacy: 10, pending: 0, present: 8, skipped: 2, status: 'ok' })
   })
 
-  it('fails when legacy and new differ by more than the skipped total, and when the new side has more @S-395', () => {
+  it('fails when legacy and new differ by more than the skipped total, and when the new side has more @S-397', () => {
     const short = evaluateEntity({ actual: 5, errors: [], importer, result: { created: 0, failed: 0, skipped: 1, updated: 9 } })
     expect(short.status).toBe('fail')
     expect(short.notes.join(' ')).toContain('differ by 5, more than the 1 skipped')
@@ -79,7 +79,7 @@ describe('evaluateEntity', () => {
     expect(over.extra).toBe(5)
   })
 
-  it('fails on rows still to create, failed rows and an aborted read, even inside the skipped total @S-395', () => {
+  it('fails on rows still to create, failed rows and an aborted read, even inside the skipped total @S-397', () => {
     expect(evaluateEntity({ actual: 9, errors: [], importer, result: { created: 1, failed: 0, skipped: 5, updated: 9 } }).status).toBe('fail')
     expect(evaluateEntity({ actual: 9, errors: [], importer, result: { created: 0, failed: 1, skipped: 5, updated: 9 } }).status).toBe('fail')
     const aborted = evaluateEntity({ errors: [], importer, result: { aborted: 'read failed: boom', created: 0, failed: 0, skipped: 0, updated: 0 } })
@@ -87,12 +87,12 @@ describe('evaluateEntity', () => {
     expect(aborted.notes[0]).toContain('Not verified')
   })
 
-  it('warns, without failing, about documents whose legacy row was not read @S-395', () => {
+  it('warns, without failing, about documents whose legacy row was not read @S-397', () => {
     const entity = evaluateEntity({ actual: 11, errors: [], importer, result: { created: 0, failed: 0, skipped: 2, updated: 10 } })
     expect(entity).toMatchObject({ extra: 1, status: 'warn' })
   })
 
-  it('counts an already-imported ledger row as present, not as skipped @S-395', () => {
+  it('counts an already-imported ledger row as present, not as skipped @S-397', () => {
     const entity = evaluateEntity({
       actual: 3,
       errors: [],
@@ -103,7 +103,7 @@ describe('evaluateEntity', () => {
     expect(entity.skipReasons).toEqual({ 'empty-pack': 1 })
   })
 
-  it('treats the locations audit as a list of gaps, with no count to compare @S-395', () => {
+  it('treats the locations audit as a list of gaps, with no count to compare @S-397', () => {
     const audit = { collection: 'locations', name: 'locations' }
     expect(evaluateEntity({ errors: [], importer: audit, result: { created: 0, failed: 0, skipped: 4, updated: 0 } })).toMatchObject({ kind: 'audit', status: 'ok' })
     expect(evaluateEntity({ errors: [], importer: audit, result: { created: 0, failed: 2, skipped: 4, updated: 0 } }).status).toBe('fail')
@@ -114,7 +114,7 @@ describe('verifyImport', () => {
   const rows = [{ id: 1 }, { id: 2 }, { id: 3 }]
   const importerOf = (): Importer => rowsImporter('widgets', rows, { map: (row: any) => (row.id === 3 ? { skip: 'draft' } : { data: {}, legacyId: row.id }) })
 
-  it('matches a finished import: counts agree, the skip is explained, nothing is written @S-395', async () => {
+  it('matches a finished import: counts agree, the skip is explained, nothing is written @S-397', async () => {
     const fake = createFakePayload({ widgets: [{ id: 1, legacyId: 1, tenant: TENANT }, { id: 2, legacyId: 2, tenant: TENANT }] })
     const report = await verifyImport({ importers: [importerOf()], now: () => NOW, payload: fake.payload, reader: reader({}), tenant: TENANT, tenantSlug: 'vwok' })
     expect(report.status).toBe('ok')
@@ -122,7 +122,7 @@ describe('verifyImport', () => {
     expect(fake.writes).toEqual([])
   })
 
-  it('fails an import that is half done, and only counts this tenant @S-395', async () => {
+  it('fails an import that is half done, and only counts this tenant @S-397', async () => {
     const fake = createFakePayload({ widgets: [{ id: 1, legacyId: 1, tenant: TENANT }, { id: 9, legacyId: 2, tenant: 2 }] })
     const report = await verifyImport({ importers: [importerOf()], payload: fake.payload, reader: reader({}), tenant: TENANT })
     expect(report.status).toBe('fail')
@@ -130,7 +130,7 @@ describe('verifyImport', () => {
     expect(fake.writes).toEqual([])
   })
 
-  it('counts a ledger importer by its match field and a user importer by its tenant path @S-395', async () => {
+  it('counts a ledger importer by its match field and a user importer by its tenant path @S-397', async () => {
     const fake = createFakePayload({
       ledger: [{ id: 1, legacyRef: 'a', tenant: TENANT }, { id: 2, tenant: TENANT }],
       users: [{ id: 1, legacyId: 5, tenants: [{ tenant: TENANT }] }, { id: 2, legacyId: 6, tenants: [{ tenant: 2 }] }],
@@ -141,7 +141,7 @@ describe('verifyImport', () => {
     expect(Object.fromEntries(report.entities.map((entity) => [entity.name, entity.actual]))).toEqual({ ledger: 1, users: 1 })
   })
 
-  it('judges importers that share a collection together, not one against the other\'s documents @S-395', async () => {
+  it('judges importers that share a collection together, not one against the other\'s documents @S-397', async () => {
     const fake = createFakePayload({
       orgs: [{ id: 1, legacyId: 1, tenant: TENANT }, { id: 2, legacyId: 2, tenant: TENANT }, { id: 3, legacyId: 900, tenant: TENANT }],
     })
@@ -159,7 +159,7 @@ describe('verifyImport', () => {
     expect((await verifyImport({ importers: [first, second], payload: short.payload, reader: reader({}), tenant: TENANT })).status).toBe('fail')
   })
 
-  it('checks stated legacy figures against the source counts @S-395', async () => {
+  it('checks stated legacy figures against the source counts @S-397', async () => {
     const fake = createFakePayload({ 'alert-subscriptions': [], 'saved-jobs': [], users: [], jobs: [] })
     const run = (expectation: Record<string, number>) =>
       verifyImport({ expect: expectation, importers: alertImporters(), payload: fake.payload, reader: reader(alertTables), tenant: TENANT })
@@ -178,7 +178,7 @@ describe('verifyImport', () => {
 })
 
 describe('probeLegacyMeta', () => {
-  it('finds the keys that exist, names the ones that do not, and lists the other jr_alert keys @S-395', async () => {
+  it('finds the keys that exist, names the ones that do not, and lists the other jr_alert keys @S-397', async () => {
     const meta = await probeLegacyMeta(reader(alertTables))
     const byKey = Object.fromEntries(meta.keys.map((entry) => [entry.key, entry]))
     expect(byKey.jr_alert_status).toMatchObject({ status: 'ok', users: 3 })
@@ -190,13 +190,13 @@ describe('probeLegacyMeta', () => {
     expect(meta.notes.join(' ')).toContain('`jr_alert_jobtypes`')
   })
 
-  it('fails when the status key or the saved jobs key is missing, and reports it @S-395', async () => {
+  it('fails when the status key or the saved jobs key is missing, and reports it @S-397', async () => {
     const meta = await probeLegacyMeta(reader({ wp_usermeta: [um(1, 7, 'jr_alert_keywords', 'x')] }))
     expect(meta.keys.filter((entry) => entry.status === 'fail').map((entry) => entry.key)).toEqual(['jr_alert_status', '_starred_jobs'])
     expect(meta.notes.join(' ')).toContain('no alert would be imported')
   })
 
-  it('buckets unexpected status values so none reaches the report @S-395', async () => {
+  it('buckets unexpected status values so none reaches the report @S-397', async () => {
     const meta = await probeLegacyMeta(
       reader({ wp_usermeta: [um(1, 7, 'jr_alert_status', 'active'), um(2, 8, 'jr_alert_status', 'Jane Citizen jane@example.com'), um(3, 9, 'jr_alert_status', 'other thing')] }),
     )
@@ -204,7 +204,7 @@ describe('probeLegacyMeta', () => {
     expect(JSON.stringify(meta)).not.toContain('Jane')
   })
 
-  it('reads a key list and values without keeping any value in the report @S-395', async () => {
+  it('reads a key list and values without keeping any value in the report @S-397', async () => {
     const meta = await probeLegacyMeta(reader(alertTables))
     expect(JSON.stringify(meta)).not.toContain('front desk')
     expect(JSON.stringify(meta)).not.toContain('example.com')
@@ -212,7 +212,7 @@ describe('probeLegacyMeta', () => {
 })
 
 describe('markdown', () => {
-  it('lists failed rows by legacy id and never prints an error message @S-395', () => {
+  it('lists failed rows by legacy id and never prints an error message @S-397', () => {
     const entity = evaluateEntity({
       errors: [
         { importer: 'orders', legacyId: 12, message: 'Order total "SECRET-AMOUNT" is not a number' },
@@ -227,7 +227,7 @@ describe('markdown', () => {
     expect(text).not.toContain('SECRET')
   })
 
-  it('writes one report per entity and a summary, with counts and no personal data @S-395', async () => {
+  it('writes one report per entity and a summary, with counts and no personal data @S-397', async () => {
     const fake = createFakePayload({ 'alert-subscriptions': [], 'saved-jobs': [], users: [], jobs: [] })
     const report = await verifyImport({ importers: alertImporters(), now: () => NOW, payload: fake.payload, reader: reader(alertTables), tenant: TENANT, tenantSlug: 'vwok' })
     const summary = formatSummaryMarkdown(report)
@@ -254,7 +254,7 @@ describe('markdown', () => {
 })
 
 describe('command line', () => {
-  it('parses the options and rejects bad ones @S-395', () => {
+  it('parses the options and rejects bad ones @S-397', () => {
     expect(parseVerifyArgs(['--tenant', 'vwok', '--only', 'alerts, jobs', '--expect', 'alerts=248', '--expect=saved-job-users=240', '--out', 'x'])).toEqual({
       expect: { alerts: 248, 'saved-job-users': 240 },
       only: ['alerts', 'jobs'],
@@ -269,14 +269,14 @@ describe('command line', () => {
     expect(() => parseVerifyArgs(['--tenant', 'a', 'alerts'])).toThrow('Unexpected argument')
   })
 
-  it('selects the named importers with their dependencies @S-395', () => {
+  it('selects the named importers with their dependencies @S-397', () => {
     const registry = { a: rowsImporter('a', []), b: rowsImporter('b', [], { dependsOn: ['a'] }), c: rowsImporter('c', []) }
     expect(selectVerifyImporters(registry).map((importer) => importer.name)).toEqual(['a', 'b', 'c'])
     expect(selectVerifyImporters(registry, ['b']).map((importer) => importer.name)).toEqual(['b', 'a'])
     expect(() => selectVerifyImporters(registry, ['zzz'])).toThrow('Unknown entity')
   })
 
-  it('exits 0 when the import matches, 1 when it does not, 2 on bad usage @S-395', async () => {
+  it('exits 0 when the import matches, 1 when it does not, 2 on bad usage @S-397', async () => {
     const tenants = { tenants: [{ id: TENANT, slug: 'vwok' }] }
     const registry = { widgets: rowsImporter('widgets', [{ id: 1 }, { id: 2 }]) }
     const lines: string[] = []

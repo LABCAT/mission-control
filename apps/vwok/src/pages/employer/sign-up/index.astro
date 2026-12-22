@@ -1,0 +1,88 @@
+---
+/**
+ * `/employer/sign-up` (PJ-82, S-025): "Post a job" while signed out. A plain form that posts to
+ * `/employer/sign-up/submit`, so it works with JavaScript off (Turnstile needs its widget and
+ * says so). One request creates the user and their organisation; the CMS emails a sign-in code,
+ * and the next page is the same code page sign-in uses. Never cached and never indexed.
+ */
+import Button from '@labcat2020/rocketship/components/Button'
+import Checkbox from '@labcat2020/rocketship/components/Checkbox'
+import Container from '@labcat2020/rocketship/components/Container'
+import Field from '@labcat2020/rocketship/components/Field'
+import Input from '@labcat2020/rocketship/components/Input'
+import Label from '@labcat2020/rocketship/components/Label'
+import Select from '@labcat2020/rocketship/components/Select'
+import { HONEYPOT_FIELD } from '@mission-control/launchpad/employer'
+import Turnstile from '@mission-control/launchpad/components/Turnstile'
+import { SIGN_IN_PATH, safeReturnPath } from '@mission-control/launchpad/sign-in'
+
+import SiteLayout from '../../../layouts/SiteLayout.astro'
+import { siteTenant } from '../../../brand'
+import { siteEnv, turnstileSiteKey } from '../../../env'
+
+export const prerender = false
+
+Astro.response.headers.set('cache-control', 'private, no-store')
+
+const returnTo = safeReturnPath(Astro.url.searchParams.get('returnTo'))
+const error = Astro.url.searchParams.get('error')
+const messages: Record<string, string> = {
+  disposable_email: 'Use a work or personal email address, not a temporary one.',
+  invalid_request: 'Enter your email address and your organisation name.',
+  rate_limited: 'Too many attempts. Wait a minute and try again.',
+  turnstile_failed: 'Complete the verification and try again.',
+  unavailable: 'Sign-up is not available right now. Try again in a few minutes.',
+}
+const siteKey = turnstileSiteKey(await siteEnv())
+---
+
+<SiteLayout noindex path="/employer/sign-up" title={`Post a job | ${siteTenant.name}`}>
+  <Container>
+    <h1>Post a job</h1>
+    <p>
+      Create your employer account to post a job. We will email you a code to confirm your address.
+      There is no password to remember.
+    </p>
+    {error && messages[error] && <p role="alert">{messages[error]}</p>}
+    <form action="/employer/sign-up/submit" method="post">
+      {returnTo && <input type="hidden" name="returnTo" value={returnTo} />}
+      <Field>
+        <Label for="signup-kind">I am posting as</Label>
+        <Select id="signup-kind" name="kind" required>
+          <option value="employer" selected>An employer</option>
+          <option value="agency">A recruitment agency</option>
+        </Select>
+      </Field>
+      <Field>
+        <Label for="signup-organisation">Organisation name</Label>
+        <Input autocomplete="organization" id="signup-organisation" maxlength={200} name="organisationName" required type="text" />
+      </Field>
+      <Field>
+        <Label for="signup-first-name">First name</Label>
+        <Input autocomplete="given-name" id="signup-first-name" maxlength={100} name="firstName" type="text" />
+      </Field>
+      <Field>
+        <Label for="signup-last-name">Last name</Label>
+        <Input autocomplete="family-name" id="signup-last-name" maxlength={100} name="lastName" type="text" />
+      </Field>
+      <Field>
+        <Label for="signup-email">Email address</Label>
+        <Input autocomplete="email" id="signup-email" inputmode="email" name="email" required type="email" />
+      </Field>
+      <Field inline>
+        <Checkbox id="signup-keep" name="keepSignedIn" />
+        <Label for="signup-keep">Keep me signed in</Label>
+      </Field>
+
+      <!-- A bot trap: people never see it, so any value means a bot. -->
+      <div aria-hidden="true" style="position:absolute;left:-10000px">
+        <label for="signup-website">Leave this empty</label>
+        <input autocomplete="off" id="signup-website" name={HONEYPOT_FIELD} tabindex="-1" type="text" />
+      </div>
+
+      {siteKey && <Turnstile action="employer-signup" siteKey={siteKey} />}
+      <Button type="submit">Create account and send code</Button>
+    </form>
+    <p>Already have an account? <a href={SIGN_IN_PATH}>Sign in</a>.</p>
+  </Container>
+</SiteLayout>
