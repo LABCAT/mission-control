@@ -1,0 +1,106 @@
+---
+/**
+ * `/account/job-applications` (PJ-82, S-052): the applications for one of the organisation's jobs,
+ * and their CSV. The CMS allows only the job's own organisation (and site staff). Server-rendered
+ * with no JavaScript, never cached and never indexed. The CV links are signed by the CMS and expire.
+ */
+import Button from '@labcat2020/rocketship/components/Button'
+import Container from '@labcat2020/rocketship/components/Container'
+import Table from '@labcat2020/rocketship/components/Table'
+import { ACCOUNT_PATH } from '@mission-control/launchpad/sign-in'
+
+import { siteTenant } from '../../../brand'
+import { siteEnv } from '../../../env'
+import { loadJobApplicationsPage } from '../../../job-applications-handlers'
+import SiteLayout from '../../../layouts/SiteLayout.astro'
+
+export const prerender = false
+
+Astro.response.headers.set('cache-control', 'private, no-store')
+Astro.response.headers.set('referrer-policy', 'no-referrer')
+
+const page = await loadJobApplicationsPage(Astro.request, await siteEnv())
+if (page.kind === 'redirect') {
+  for (const cookie of page.cookies) Astro.response.headers.append('set-cookie', cookie)
+  return Astro.redirect(page.location, 303)
+}
+if (page.kind === 'unavailable') Astro.response.status = 503
+
+const day = (value: string): string => value.slice(0, 10)
+const selected = page.kind === 'ready' ? page.jobId : ''
+---
+
+<SiteLayout noindex path="/account/job-applications" title={`Applications | ${siteTenant.name}`}>
+  <Container>
+    <h1>Applications</h1>
+    <p><a href={ACCOUNT_PATH}>Back to your jobs</a></p>
+    {page.kind === 'unavailable' && <p role="alert">We could not load this just now. Try again in a few minutes.</p>}
+    {page.kind === 'pick' && page.notice && <p role="alert">{page.notice}</p>}
+
+    {
+      page.kind !== 'unavailable' && page.jobs.length > 0 && (
+        <form action="/account/job-applications" method="get">
+          <label for="job">Job</label>
+          <select id="job" name="job">
+            {page.jobs.map((job) => (
+              <option value={String(job.id)} selected={String(job.id) === selected}>{job.title ?? 'Untitled job'}</option>
+            ))}
+          </select>
+          <Button type="submit">Show applications</Button>
+        </form>
+      )
+    }
+    {page.kind === 'pick' && page.jobs.length === 0 && !page.notice && <p>You have no jobs yet.</p>}
+    {page.kind === 'pick' && page.truncated && <p>Showing your most recent jobs.</p>}
+
+    {
+      page.kind === 'ready' && (
+        <section aria-labelledby="applications-heading">
+          <h2 id="applications-heading">{page.data.job.title || 'Applications'}</h2>
+          {page.data.applications.length === 0 ? (
+            <p>No one has applied yet.</p>
+          ) : (
+            <>
+              <p>
+                {page.data.totalDocs} {page.data.totalDocs === 1 ? 'application' : 'applications'}.{' '}
+                <a href={`/account/job-applications/export?job=${encodeURIComponent(page.jobId)}`} download>Export all as CSV</a>
+              </p>
+              <p>CV and cover letter links stop working on {day(page.data.linksExpireAt) || 'a set date'}. Open this page again for new ones.</p>
+              <Table striped>
+                <caption slot="caption">Applications, newest first</caption>
+                <thead>
+                  <tr><th scope="col">Applied</th><th scope="col">Applicant</th><th scope="col">Message</th><th scope="col">Files</th></tr>
+                </thead>
+                <tbody>
+                  {page.data.applications.map((application) => (
+                    <tr>
+                      <td>{day(application.appliedAt)}</td>
+                      <th scope="row">
+                        {application.name || application.email}
+                        <br />{application.email}
+                        {application.phone && <><br />{application.phone}</>}
+                      </th>
+                      <td>{application.message}</td>
+                      <td>
+                        {application.cv && <a href={application.cv.url} rel="noreferrer noopener" target="_blank">CV</a>}
+                        {application.cv && application.coverLetter && ' · '}
+                        {application.coverLetter && <a href={application.coverLetter.url} rel="noreferrer noopener" target="_blank">Cover letter</a>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </Table>
+              {page.data.totalPages > 1 && (
+                <nav aria-label="Pages">
+                  {page.data.page > 1 && <a href={`/account/job-applications?job=${encodeURIComponent(page.jobId)}&page=${page.data.page - 1}`}>Newer</a>}
+                  {' '}Page {page.data.page} of {page.data.totalPages}{' '}
+                  {page.data.page < page.data.totalPages && <a href={`/account/job-applications?job=${encodeURIComponent(page.jobId)}&page=${page.data.page + 1}`}>Older</a>}
+                </nav>
+              )}
+            </>
+          )}
+        </section>
+      )
+    }
+  </Container>
+</SiteLayout>

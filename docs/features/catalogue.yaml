@@ -874,9 +874,11 @@ stories:
     settings:
       - applications.dashboard
     mvp: true
-    status: planned
+    status: built
     tests:
       - packages/payload-jobs/src/collections/applications.test.ts
+      - packages/payload-jobs/src/application-endpoints.test.ts
+      - apps/vwok/src/job-applications-handlers.test.ts
 
   - id: S-053
     area: Applications
