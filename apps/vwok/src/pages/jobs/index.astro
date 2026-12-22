@@ -1,21 +1,23 @@
 ---
 /**
  * `/jobs`: every live job, newest first (S-012). The filter form is a plain GET form, so the
- * page works with no client JavaScript.
+ * page works with no client JavaScript, and the HTML is held at the edge for five minutes (PJ-36).
  */
-import JobsListingView from '../../components/JobsListingView.astro'
 import NotFoundPage from '../../components/NotFoundPage.astro'
 import { siteEnv } from '../../env'
-import { jobsListingRoute } from '../../jobs-listing-route'
+import { listingResponse } from '../../listing-response'
 import { cmsFromEnv } from '../../site'
 
-const route = await jobsListingRoute({
+const response = await listingResponse({
   cms: cmsFromEnv(await siteEnv()),
-  search: Astro.url.searchParams,
+  origin: Astro.site?.origin ?? Astro.url.origin,
+  request: Astro.request,
   segments: [],
 })
 
-if (route.kind === 'not-found') Astro.response.status = 404
+// A listing is a finished response; only "no such listing" falls through to the site's 404 page.
+if (response.status !== 404) return response
+Astro.response.status = 404
 ---
 
-{route.kind === 'listing' ? <JobsListingView route={route} /> : <NotFoundPage path={Astro.url.pathname} />}
+<NotFoundPage path={Astro.url.pathname} />

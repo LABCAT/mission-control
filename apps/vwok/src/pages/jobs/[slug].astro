@@ -13,11 +13,10 @@ import JobDetailPage from '@mission-control/launchpad/components/JobDetailPage'
 import { SAVED_JOBS_SAVE_PATH } from '@mission-control/launchpad/saved-jobs'
 
 import BrandHead from '../../components/BrandHead.astro'
-import JobsListingView from '../../components/JobsListingView.astro'
 import NotFoundPage from '../../components/NotFoundPage.astro'
 import { siteEnv } from '../../env'
 import { jobRoute } from '../../job-route'
-import { jobsListingRoute } from '../../jobs-listing-route'
+import { listingResponse } from '../../listing-response'
 import { cmsFromEnv } from '../../site'
 
 const slug = Astro.params.slug ?? ''
@@ -25,14 +24,15 @@ const origin = Astro.site?.origin ?? Astro.url.origin
 const cms = cmsFromEnv(await siteEnv())
 const route = await jobRoute({ cms, siteUrl: origin, slug })
 
-// No such job: it may be a filter page. Only then are the taxonomies read.
-const listing =
-  route.kind === 'not-found'
-    ? await jobsListingRoute({ cms, search: Astro.url.searchParams, segments: [slug] })
-    : null
+// No such job: it may be a filter page, served from the edge cache. Only then are the
+// taxonomies read, and only a listing's own 404 means the slug is nothing at all.
+if (route.kind === 'not-found') {
+  const listing = await listingResponse({ cms, origin, request: Astro.request, segments: [slug] })
+  if (listing.status !== 404) return listing
+}
 
 if (route.kind === 'gone') Astro.response.status = 410
-if (route.kind === 'not-found' && listing?.kind !== 'listing') Astro.response.status = 404
+if (route.kind === 'not-found') Astro.response.status = 404
 ---
 
 {
@@ -47,8 +47,6 @@ if (route.kind === 'not-found' && listing?.kind !== 'listing') Astro.response.st
     >
       <BrandHead slot="head" />
     </JobDetailPage>
-  ) : listing?.kind === 'listing' ? (
-    <JobsListingView route={listing} />
   ) : (
     <NotFoundPage gone={route.kind === 'gone'} path={Astro.url.pathname} />
   )

@@ -10,16 +10,20 @@ import { siteTenant } from '../brand'
 import type { JobsListingRoute } from '../jobs-listing-route'
 import BrandHead from './BrandHead.astro'
 
-type Props = { route: Extract<JobsListingRoute, { kind: 'listing' }> }
+type Props = {
+  /** The canonical origin; a page rendered through the container has no `Astro.site`. */
+  origin?: string
+  route: Extract<JobsListingRoute, { kind: 'listing' }>
+}
 
-const { route } = Astro.props as Props
+const { origin, route } = Astro.props as Props
 ---
 
 <JobsPage
   description={route.description}
   islands={false}
   path={route.path}
-  siteUrl={Astro.site?.origin ?? Astro.url.origin}
+  siteUrl={origin ?? Astro.site?.origin ?? Astro.url.origin}
   tenant={siteTenant}
   title={route.title}
   view={route.view}

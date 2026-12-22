@@ -2,7 +2,7 @@ import { experimental_AstroContainer as AstroContainer } from 'astro/container'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 
 import JobsListingView from './components/JobsListingView.astro'
-import { jobsListingRoute, sectionCopy } from './jobs-listing-route'
+import { jobsListingRoute, sectionCopy, serveJobsListing } from './jobs-listing-route'
 
 const NOW = new Date('2026-11-23T00:00:00Z')
 
@@ -200,5 +200,49 @@ describe('vwok jobs listing page', () => {
 
     expect(html).toContain('No jobs match these filters.')
     expect(html).toMatch(/<meta name="robots" content="noindex/)
+  })
+})
+
+const memoryCache = () => {
+  const store = new Map<string, Response>()
+  return {
+    match: async (request: Request) => store.get(request.url)?.clone(),
+    put: async (request: Request, response: Response) => {
+      store.set(request.url, response.clone())
+    },
+  }
+}
+
+const draw = async (route: Parameters<Parameters<typeof serveJobsListing>[0]['render']>[0]) =>
+  new Response(await container.renderToString(JobsListingView, { props: { route } }), {
+    headers: { 'content-type': 'text/html' },
+  })
+
+describe('vwok jobs listing edge cache @S-012', () => {
+  it('serves the second request from the cache without reading the CMS again', async () => {
+    const { cms, find, findAll } = fakeCms()
+    const cache = memoryCache()
+    const run = () => serveJobsListing({ cache, cms, now: NOW, render: draw, search: '', segments: ['trades'] })
+
+    const first = await run()
+    expect(first.status).toBe(200)
+    expect(await first.text()).toContain('Trades jobs')
+    const reads = find.mock.calls.length + findAll.mock.calls.length
+
+    const second = await run()
+    expect(await second.text()).toContain('Trades jobs')
+    expect(find.mock.calls.length + findAll.mock.calls.length).toBe(reads)
+    // Purgeable by the site's tags (PJ-41).
+    expect(first.headers.get('cache-tag')).toContain('site:vwok')
+  })
+
+  it('answers 404 for no section and never stores it', async () => {
+    const { cms } = fakeCms()
+    const cache = memoryCache()
+
+    const response = await serveJobsListing({ cache, cms, now: NOW, render: draw, search: '', segments: ['nope'] })
+    expect(response.status).toBe(404)
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    expect((await serveJobsListing({ cms: null, render: draw, search: '', segments: [] })).status).toBe(404)
   })
 })
