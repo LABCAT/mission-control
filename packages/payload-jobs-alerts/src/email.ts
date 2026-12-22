@@ -33,6 +33,11 @@ export type AlertEmailDoc = {
 /** What a sender needs besides the record: the Payload instance and the alerts collection. */
 export type AlertEmailContext = { alertsSlug: string; payload: Payload }
 
+/**
+ * A sender returns `'skipped'` when it chose not to send (the template is switched off, the
+ * address is suppressed, a preview has nowhere to redirect it). Anything else counts as sent;
+ * a failure throws.
+ */
 export type AlertEmailSender = (
   event: AlertEmailEvent,
   doc: AlertEmailDoc,
@@ -131,4 +136,7 @@ export const createAlertTemplateSender =
     )
 
     if (result.status === 'failed') throw new Error(result.error ?? 'the alert email was not sent')
+
+    // The digest needs to know when nothing was sent, so it does not count the alert as sent.
+    return result.status
   }

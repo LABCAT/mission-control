@@ -142,6 +142,8 @@ export type DigestTenantResult = {
   alertsChecked: number
   emailsFailed: number
   emailsSent: number
+  /** Due alerts whose email was skipped (template off, address suppressed). They stay due. */
+  emailsSkipped: number
   missedRun: boolean
   tenantID: number | string
 }
@@ -215,10 +217,11 @@ export const runTenantDigest = async (
     oldestAlertAt: oldest,
   })
 
-  if (due.length === 0) return oldest ? { alertsChecked: 0, emailsFailed: 0, emailsSent: 0, missedRun, tenantID } : null
+  if (due.length === 0) return oldest ? { alertsChecked: 0, emailsFailed: 0, emailsSent: 0, emailsSkipped: 0, missedRun, tenantID } : null
 
   let emailsSent = 0
   let emailsFailed = 0
+  let emailsSkipped = 0
   const linkContext = { now, secret: options.secret, tenant }
 
   for (const alert of due) {
@@ -246,7 +249,7 @@ export const runTenantDigest = async (
 
       // Nothing new is not a failure and sends nothing, but the window still moves on.
       if (jobs.length > 0 && base) {
-        await sendEmail(
+        const outcome = await sendEmail(
           'alert-digest',
           {
             email: alert.email,
@@ -263,6 +266,11 @@ export const runTenantDigest = async (
           },
           { alertsSlug, payload },
         )
+        // Skipped is not sent: leave `lastSentAt` so the jobs go out once the email can.
+        if (outcome === 'skipped') {
+          emailsSkipped += 1
+          continue
+        }
         emailsSent += 1
       }
 
@@ -279,6 +287,11 @@ export const runTenantDigest = async (
     }
   }
 
+  // A run where every email was skipped did nothing worth a log row, and would repeat hourly.
+  if (emailsSkipped === due.length) {
+    return { alertsChecked: due.length, emailsFailed, emailsSent, emailsSkipped, missedRun, tenantID }
+  }
+
   await payload.create({
     collection: runsSlug as CollectionSlug,
     data: {
@@ -292,7 +305,7 @@ export const runTenantDigest = async (
     overrideAccess: true,
   })
 
-  return { alertsChecked: due.length, emailsFailed, emailsSent, missedRun, tenantID }
+  return { alertsChecked: due.length, emailsFailed, emailsSent, emailsSkipped, missedRun, tenantID }
 }
 
 /** Run the digest for every tenant, one after another. Multi-tenant sites only. */
@@ -330,6 +343,7 @@ export const runAlertDigestTask = ({
         alertsChecked: results.reduce((sum, r) => sum + r.alertsChecked, 0),
         emailsFailed: results.reduce((sum, r) => sum + r.emailsFailed, 0),
         emailsSent: results.reduce((sum, r) => sum + r.emailsSent, 0),
+        emailsSkipped: results.reduce((sum, r) => sum + r.emailsSkipped, 0),
         missedRuns: results.filter((r) => r.missedRun).length,
       },
     }
@@ -338,6 +352,7 @@ export const runAlertDigestTask = ({
     { name: 'alertsChecked', type: 'number' },
     { name: 'emailsFailed', type: 'number' },
     { name: 'emailsSent', type: 'number' },
+    { name: 'emailsSkipped', type: 'number' },
     { name: 'missedRuns', type: 'number' },
   ],
   schedule: [{ cron, queue }],

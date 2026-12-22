@@ -39,6 +39,7 @@ describe('alert digest run @S-088', () => {
   let harness: TestHarness
   let sent: Sent[]
   let failFor: null | string
+  let skipAll = false
   let categoryA: { id: number | string }
   let nursing: { id: number | string }
 
@@ -50,6 +51,7 @@ describe('alert digest run @S-088', () => {
     secret: 'test-secret',
     sendEmail: (event, doc) => {
       if (failFor && doc.email === failFor) throw new Error('smtp down')
+      if (skipAll) return 'skipped'
       sent.push({ doc, event })
     },
     slugs: undefined,
@@ -85,6 +87,7 @@ describe('alert digest run @S-088', () => {
   beforeEach(async () => {
     sent = []
     failFor = null
+    skipAll = false
     harness = await bootTestPayload({
       collections: [
         alertSubscriptionCollection(),
@@ -300,5 +303,30 @@ describe('alert digest run @S-088', () => {
     })
     await run(new Date('2026-12-20T23:30:00Z'))
     expect(sent).toHaveLength(1)
+  })
+
+  it('does not count a skipped email as sent or move the window, and sends once it can', async () => {
+    const a = await alert(harness.tenantA.id, { lastSentAt: '2026-12-19T00:00:00Z' })
+    await job(harness.tenantA.id, { title: 'Held back' })
+    skipAll = true
+
+    const [first] = await run(MONDAY_RUN)
+
+    expect(first).toMatchObject({ alertsChecked: 1, emailsFailed: 0, emailsSent: 0, emailsSkipped: 1 })
+    expect(sent).toHaveLength(0)
+    const after = (await harness.payload.findByID({
+      collection: ALERT_SUBSCRIPTIONS_SLUG,
+      depth: 0,
+      id: a.id,
+      overrideAccess: true,
+    })) as unknown as { lastSentAt: string }
+    expect(new Date(after.lastSentAt).toISOString()).toBe('2026-12-19T00:00:00.000Z')
+    // Nothing was done, so there is no run row to repeat every hour.
+    expect((await harness.payload.count({ collection: ALERT_RUNS_SLUG, overrideAccess: true })).totalDocs).toBe(0)
+
+    skipAll = false
+    const [second] = await run(new Date('2026-12-20T23:30:00Z'))
+    expect(second).toMatchObject({ emailsSent: 1, emailsSkipped: 0 })
+    expect(sent[0].doc.variables.jobList).toContain('Held back')
   })
 })
