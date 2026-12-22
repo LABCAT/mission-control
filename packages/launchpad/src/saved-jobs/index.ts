@@ -75,15 +75,23 @@ const call = async (
   }
 }
 
+/** Pages fetched at most, so a runaway answer cannot loop forever (100 per page). */
+const MAX_PAGES = 50
+
+/** Every saved job of the seeker on this site, following the CMS pages. */
 export const listSavedJobs = async (
   client: SavedJobsClient,
   token: string,
 ): Promise<SavedJobsResult<SavedJobDoc[]>> => {
-  const { body, status } = await call(client, token, 'GET', '/')
+  const docs: SavedJobDoc[] = []
+  for (let page = 1; page <= MAX_PAGES; page += 1) {
+    const { body, status } = await call(client, token, 'GET', `/?page=${page}`)
+    if (status !== 200 || !Array.isArray(body?.docs)) return { ok: false, status }
+    docs.push(...(body.docs as SavedJobDoc[]))
+    if (page >= (typeof body.totalPages === 'number' ? body.totalPages : 1)) break
+  }
 
-  return status === 200 && Array.isArray(body?.docs)
-    ? { ok: true, value: body.docs as SavedJobDoc[] }
-    : { ok: false, status }
+  return { ok: true, value: docs }
 }
 
 /** Saves a job. Saving one that is already saved is fine (the CMS answers with the existing row). */

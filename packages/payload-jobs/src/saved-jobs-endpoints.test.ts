@@ -81,16 +81,16 @@ describe('saved jobs endpoints @S-053', () => {
     expect(create).not.toHaveBeenCalled()
   })
 
-  it('stops saving at the list limit, so every saved job stays listed', async () => {
-    const full = reqFor({ body: { jobId: 7 }, user: seeker })
-    full.find.mockImplementation(async (query: Record<string, unknown>) =>
-      (query.where as { and?: unknown[] }).and?.length === 1 || !(query.where as { and?: unknown[] }).and?.some((c) => 'job' in (c as object))
-        ? { docs: [{ id: 1 }], totalDocs: 100 }
-        : { docs: [], totalDocs: 0 },
-    )
+  it('pages the list so every saved job is reachable', async () => {
+    const { find, req } = reqFor({ existing: [{ id: 1, job: publishedJob, tenant: 1 }], user: seeker })
+    Object.assign(req, { query: { page: '3' } })
+    await listSavedJobsEndpoint().handler(req)
+    expect(find.mock.calls[0]?.[0]).toMatchObject({ page: 3 })
 
-    expect((await saveJobEndpoint().handler(full.req)).status).toBe(409)
-    expect(full.create).not.toHaveBeenCalled()
+    const bad = reqFor({ user: seeker })
+    Object.assign(bad.req, { query: { page: '-1' } })
+    await listSavedJobsEndpoint().handler(bad.req)
+    expect(bad.find.mock.calls[0]?.[0]).toMatchObject({ page: 1 })
   })
 
   it('answers 404 for a missing job and 400 without a job id', async () => {
@@ -151,7 +151,7 @@ describe('saved jobs endpoints @S-053', () => {
       const { req, savedFind } = withSiteKey({ user: seeker }, { id: 9 })
       const response = await listSavedJobsEndpoint().handler(req)
 
-      expect(await response.json()).toEqual({ docs: [], totalDocs: 0 })
+      expect(await response.json()).toEqual({ docs: [], totalDocs: 0, totalPages: 0 })
       expect(savedFind).not.toHaveBeenCalled()
     })
 
@@ -194,7 +194,7 @@ describe('saved jobs endpoints @S-053', () => {
       })
       harness.req.headers.set('x-site-key', 'sk_revoked')
 
-      expect(await (await listSavedJobsEndpoint().handler(harness.req)).json()).toEqual({ docs: [], totalDocs: 0 })
+      expect(await (await listSavedJobsEndpoint().handler(harness.req)).json()).toEqual({ docs: [], totalDocs: 0, totalPages: 0 })
       expect(savedFind).not.toHaveBeenCalled()
     })
 

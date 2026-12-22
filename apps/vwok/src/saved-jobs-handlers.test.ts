@@ -92,7 +92,7 @@ describe('remove and list @S-053', () => {
   })
 })
 
-describe('saved ids and limit @S-053', () => {
+describe('saved ids @S-053', () => {
   it('answers a guest with no ids and calls nothing', async () => {
     const spy = mockCMS(200, { docs: [] })
     expect(await (await handleSavedIds(new Request(`${ORIGIN}/account/saved/ids`), env)).json()).toEqual({ ids: [] })
@@ -105,10 +105,5 @@ describe('saved ids and limit @S-053', () => {
 
     expect(await response.json()).toEqual({ ids: ['7', '9'] })
     expect(response.headers.get('cache-control')).toBe('private, no-store')
-  })
-
-  it('shows a notice when the list is full', async () => {
-    mockCMS(409)
-    expect((await handleSave(post('/x', { jobId: '7' }, signedIn), env)).headers.get('location')).toBe('/account/saved?error=limit_reached')
   })
 })

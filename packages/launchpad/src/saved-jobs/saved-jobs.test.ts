@@ -17,9 +17,20 @@ describe('saved jobs client @S-053', () => {
     await listSavedJobs(clientWith(spy), 'tok')
 
     const [url, init] = spy.mock.calls[0] as [string, RequestInit]
-    expect(url).toBe('https://cms.example/api/saved-jobs/')
+    expect(url).toBe('https://cms.example/api/saved-jobs/?page=1')
     expect(init.headers).toMatchObject({ authorization: 'Bearer tok', 'x-site-key': 'sk_test' })
     expect(String(init.body ?? '')).not.toMatch(/tenant|user/)
+  })
+
+  it('follows every page of the list', async () => {
+    const spy = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ docs: [{ id: 1 }], totalPages: 2 }))
+      .mockResolvedValueOnce(Response.json({ docs: [{ id: 2 }], totalPages: 2 }))
+    const result = await listSavedJobs(clientWith(spy), 'tok')
+
+    expect(result).toEqual({ ok: true, value: [{ id: 1 }, { id: 2 }] })
+    expect(spy).toHaveBeenCalledTimes(2)
   })
 
   it('saves by job id only', async () => {

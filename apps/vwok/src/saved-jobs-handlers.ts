@@ -71,7 +71,6 @@ export const handleSave = async (request: Request, env: SavedJobsEnv): Promise<R
   if (result.status === 401) return redirect(signInUrl(returnTo))
   if (result.status === 403) return redirect(withError('seekers_only'))
   if (result.status === 404) return redirect(withError('not_found'))
-  if (result.status === 409) return redirect(withError('limit_reached'))
 
   return redirect(withError('unavailable'))
 }

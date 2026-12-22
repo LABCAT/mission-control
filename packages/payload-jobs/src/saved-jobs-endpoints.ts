@@ -23,8 +23,10 @@ import { DEFAULT_PAYLOAD_JOBS_SLUGS, type PayloadJobsCollectionSlugs } from './s
  * An aggregate site key is not a tenant, so it narrows nothing. A site key that is sent but
  * unknown sees nothing.
  *
- * A seeker keeps at most `SAVED_JOBS_MAX_ITEMS` saved jobs (per site), which is also what the
- * list returns, so every saved job is always listed and can be removed.
+ * The list is paged (`?page=N`, `SAVED_JOBS_MAX_ITEMS` per page) and answers `totalPages`, so a
+ * client can reach every saved job. There is no cap on saves: a cap checked before creating
+ * would let concurrent saves slip past it, and the unique (user, job) index is the only
+ * constraint the schema has.
  */
 
 export const SAVED_JOBS_PATH = '/'
@@ -94,13 +96,16 @@ export const listSavedJobsEndpoint = (options: SavedJobsEndpointOptions = {}): E
       if ('response' in seeker) return seeker.response
 
       const scope = await scopeOf(req, seeker.tenantIDs, tenantScoped)
-      if (scope && scope.length === 0) return json({ docs: [], totalDocs: 0 })
+      if (scope && scope.length === 0) return json({ docs: [], totalDocs: 0, totalPages: 0 })
+      const requested = Number(req.query?.page)
+      const page = Number.isInteger(requested) && requested > 0 ? requested : 1
 
       const result = await req.payload.find({
         collection: slugs.savedJobs as CollectionSlug,
         depth: 1,
         limit: SAVED_JOBS_MAX_ITEMS,
         overrideAccess: true,
+        page,
         sort: '-createdAt',
         where: { and: [{ user: { equals: seeker.userID } }, ...inScope(scope)] },
       })
@@ -113,6 +118,7 @@ export const listSavedJobsEndpoint = (options: SavedJobsEndpointOptions = {}): E
           tenant: tenantIDOf(doc.tenant),
         })),
         totalDocs: result.totalDocs,
+        totalPages: result.totalPages,
       })
     },
     method: 'get',
@@ -157,16 +163,6 @@ export const saveJobEndpoint = (options: SavedJobsEndpointOptions = {}): Endpoin
         where: { and: [{ user: { equals: seeker.userID } }, { job: { equals: job.id } }] },
       })
       if (existing.docs[0]) return json({ id: existing.docs[0].id, saved: true })
-
-      // The list shows at most SAVED_JOBS_MAX_ITEMS, so saving stops there rather than hiding rows.
-      const held = await req.payload.find({
-        collection: slugs.savedJobs as CollectionSlug,
-        depth: 0,
-        limit: 1,
-        overrideAccess: true,
-        where: { and: [{ user: { equals: seeker.userID } }, ...inScope(scope)] },
-      })
-      if (held.totalDocs >= SAVED_JOBS_MAX_ITEMS) return json({ error: 'limit_reached' }, 409)
 
       try {
         const created = await req.payload.create({
