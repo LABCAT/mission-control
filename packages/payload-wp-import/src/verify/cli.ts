@@ -110,9 +110,10 @@ export const runVerifyCli = async (options: RunVerifyCliOptions): Promise<number
     return 2
   }
 
-  let reader = options.reader
-  const ownReader = reader ? undefined : (reader = new MysqlReader())
+  let ownReader: MysqlReader | undefined
   try {
+    // Inside the guard: a missing `WP_IMPORT_MYSQL_URL` makes the constructor throw.
+    const reader = options.reader ?? (ownReader = new MysqlReader())
     const report = await verifyImport({ expect: args.expect, importers, now: options.now, payload: options.payload, reader, tenant, tenantSlug: args.tenant })
     const files = await (options.write ?? writeReports)(report, args.out)
     log(formatSummaryMarkdown(report))

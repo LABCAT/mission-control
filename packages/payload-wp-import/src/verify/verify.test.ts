@@ -261,6 +261,16 @@ describe('command line', () => {
     expect((await run(['--tenant', 'vwok'], { widgets: [done[0]!] })).code).toBe(1)
     expect((await run(['--tenant', 'nowhere'], { widgets: done })).code).toBe(2)
     expect((await run([], { widgets: done })).code).toBe(2)
+    // No reader given and no database URL: a clean exit 2, not a rejection.
+    const saved = process.env.WP_IMPORT_MYSQL_URL
+    delete process.env.WP_IMPORT_MYSQL_URL
+    try {
+      const fake = createFakePayload({ ...tenants, widgets: done })
+      expect(await runVerifyCli({ argv: ['--tenant', 'vwok'], log: (line) => lines.push(line), payload: fake.payload, registry })).toBe(2)
+      expect(lines.join('\n')).toContain('WP_IMPORT_MYSQL_URL is not set')
+    } finally {
+      if (saved !== undefined) process.env.WP_IMPORT_MYSQL_URL = saved
+    }
     expect(lines.join('\n')).toContain('Unknown tenant "nowhere"')
     expect(lines.join('\n')).toContain('Usage: pnpm wp-verify')
   })
