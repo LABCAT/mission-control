@@ -42,6 +42,8 @@ import * as migration_20261126_052940_job_order_emails from './20261126_052940_j
 import * as migration_20261126_054332_email_sign_in from './20261126_054332_email_sign_in';
 import * as migration_20261126_062949_job_alerts from './20261126_062949_job_alerts';
 import * as migration_20261126_072245_email_deliverability from './20261126_072245_email_deliverability';
+import * as migration_20261221_220202_saved_jobs from './20261221_220202_saved_jobs';
+import * as migration_20261222_010139_job_end_early_setting from './20261222_010139_job_end_early_setting';
 
 export const migrations = [
   {
@@ -262,6 +264,16 @@ export const migrations = [
   {
     up: migration_20261126_072245_email_deliverability.up,
     down: migration_20261126_072245_email_deliverability.down,
-    name: '20261126_072245_email_deliverability'
+    name: '20261126_072245_email_deliverability',
+  },
+  {
+    up: migration_20261221_220202_saved_jobs.up,
+    down: migration_20261221_220202_saved_jobs.down,
+    name: '20261221_220202_saved_jobs',
+  },
+  {
+    up: migration_20261222_010139_job_end_early_setting.up,
+    down: migration_20261222_010139_job_end_early_setting.down,
+    name: '20261222_010139_job_end_early_setting'
   },
 ];

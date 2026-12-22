@@ -19,6 +19,7 @@ import {
   applicationsCollection,
 } from './collections/applications'
 import { jobsCollection } from './collections/jobs'
+import { savedJobsCollection } from './collections/saved-jobs'
 import { locationsCollection } from './collections/locations'
 import { organisationsCollection } from './collections/organisations'
 import { couponCollection } from './coupons'
@@ -204,6 +205,7 @@ describe('personal data removal in Postgres @S-311', () => {
           paymentProviders: resolvePaymentProviders(),
         }),
         alertSubscriptions(),
+        savedJobsCollection(),
       ],
       // The audit log is not tenant-scoped (PJ-119), so it stays out of the multi-tenant plugin.
       globalCollections: [auditLogCollection()],
@@ -279,6 +281,8 @@ describe('personal data removal in Postgres @S-311', () => {
       name: 'Other Person',
     })
 
+    ids.savedJob = await create('saved-jobs', { job: ids.job, tenant, user: ids.seeker })
+    ids.otherSavedJob = await create('saved-jobs', { job: ids.job, tenant, user: ids.other })
     ids.subscription = await create(ALERTS, { email: emails.seeker, tenant })
     ids.otherSubscription = await create(ALERTS, { email: emails.other, tenant })
 
@@ -312,6 +316,7 @@ describe('personal data removal in Postgres @S-311', () => {
     expect(result.applicationsRemoved).toBe(2)
     expect(result.filesRemoved).toBe(3)
     expect(result.subscriptionsRemoved).toBe(1)
+    expect(result.savedJobsRemoved).toBe(1)
     expect(result.email).toBe(removedUserEmail(ids.seeker))
 
     const user = await read('users', ids.seeker)
@@ -329,12 +334,14 @@ describe('personal data removal in Postgres @S-311', () => {
     expect(await count('applications', { email: { equals: emails.seeker } })).toBe(0)
     expect(await count(APPLICATION_FILES_SLUG, { id: { in: [ids.cv, ids.coverLetter, ids.guestCv] } })).toBe(0)
     expect(await count(ALERTS, { email: { equals: emails.seeker } })).toBe(0)
+    expect(await count('saved-jobs', { user: { equals: ids.seeker } })).toBe(0)
   })
 
   it('leaves another person’s data alone @S-311', async () => {
     expect(await read('applications', ids.otherApplication)).not.toBeNull()
     expect(await read(APPLICATION_FILES_SLUG, ids.otherCv)).not.toBeNull()
     expect(await read(ALERTS, ids.otherSubscription)).not.toBeNull()
+    expect(await read('saved-jobs', ids.otherSavedJob)).not.toBeNull()
     expect((await read('users', ids.other))?.email).toBe(emails.other)
   })
 
