@@ -170,6 +170,7 @@ export interface Config {
     map: MapBlock;
     'organisation-directory': OrganisationDirectoryBlock;
     'latest-jobs': LatestJobsBlock;
+    'job-search': JobSearchBlock;
   };
   collections: {
     users: User;
@@ -1358,6 +1359,18 @@ export interface LatestJobsBlock {
   blockType: 'latest-jobs';
 }
 /**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "JobSearchBlock".
+ */
+export interface JobSearchBlock {
+  heading?: string | null;
+  placeholder?: string | null;
+  submitLabel?: string | null;
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'job-search';
+}
+/**
  * Keys public sites use to read their own tenant. The raw key is shown once.
  *
  * This interface was referenced by `Config`'s JSON-Schema
@@ -1468,6 +1481,7 @@ export interface Page {
         | MapBlock
         | OrganisationDirectoryBlock
         | LatestJobsBlock
+        | JobSearchBlock
       )[]
     | null;
   /**

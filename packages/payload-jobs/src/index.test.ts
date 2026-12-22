@@ -85,11 +85,11 @@ describe('payloadJobs', () => {
     })
   })
 
-  it('registers the latest-jobs and organisation-directory blocks once, when pages are on', async () => {
+  it('registers the job-search, latest-jobs and organisation-directory blocks once, when pages are on', async () => {
     const slugsOf = (config: Config) => (config.blocks ?? []).map((block) => block.slug)
 
     const result = await payloadJobs()(baseConfig)
-    expect(slugsOf(result)).toEqual(expect.arrayContaining(['latest-jobs', 'organisation-directory']))
+    expect(slugsOf(result)).toEqual(expect.arrayContaining(['job-search', 'latest-jobs', 'organisation-directory']))
 
     // A host that already registered one is not given a second copy.
     const hosted = await payloadJobs()({
