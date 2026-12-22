@@ -20,6 +20,7 @@
     "./seo/*": "./src/seo/*.ts",
     "./tenant/*": "./src/tenant/*.ts",
     "./view-as": "./src/view-as/index.ts",
+    "./my-applications": "./src/my-applications/index.ts",
     "./og/*": "./src/og/*.ts"
   },
   "scripts": {
