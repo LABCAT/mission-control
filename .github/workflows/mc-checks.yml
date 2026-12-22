@@ -164,3 +164,57 @@ jobs:
             sudo apt-get install -y --no-install-recommends postgresql-client
           fi
           .github/scripts/migration-round-trip.sh
+
+  # PJ-71, the launch gate: the main journey (employer sign-up, post, checkout, moderation, apply,
+  # alert, digest, unsubscribe, expiry) through the real stack in Chromium. `e2e/scripts/stack.mjs`
+  # rebuilds a throwaway database (`orbit_e2e`) from the migrations, seeds it, and starts the CMS,
+  # the vwok site and a dev inbox for email. Turnstile uses Cloudflare's public test keys.
+  e2e-journey:
+    name: E2E journey (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: orbit
+          POSTGRES_PASSWORD: orbit
+          POSTGRES_DB: orbit
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U orbit"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      CI: true
+      E2E_DATABASE_URL: postgres://orbit:orbit@localhost:5432/orbit_e2e
+      ASTRO_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install Playwright and Chromium
+        working-directory: e2e
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Run the journey
+        working-directory: e2e
+        run: npx playwright test --trace retain-on-failure
+      - name: Upload the report, traces and stack logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-journey
+          path: |
+            e2e/playwright-report/
+            e2e/test-results/
+            e2e/.run/logs/
+          include-hidden-files: true
+          if-no-files-found: ignore
