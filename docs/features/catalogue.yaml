@@ -751,6 +751,7 @@ stories:
       - packages/payload-jobs/src/checkout.integration.test.ts
       - packages/launchpad/src/account/index.test.ts
       - apps/vwok/src/account-handlers.test.ts
+      - packages/payload-jobs/src/account-jobs.integration.test.ts
 
   - id: S-045
     area: Job posting
@@ -1106,7 +1107,9 @@ stories:
       - billing.history
     mvp: true
     status: planned
-    tests: []
+    tests:
+      - packages/payload-jobs/src/account-jobs.integration.test.ts
+      - packages/launchpad/src/account/index.test.ts
 
   - id: S-070
     area: Organisations
@@ -1522,8 +1525,10 @@ stories:
     settings:
       - alerts.frequency
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs-alerts/src/digest.test.ts
+      - packages/payload-jobs-alerts/src/digest.integration.test.ts
 
   - id: S-089
     area: Job alerts

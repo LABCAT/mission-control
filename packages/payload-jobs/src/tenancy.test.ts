@@ -94,6 +94,9 @@ describe('payloadJobs tenancy modes', () => {
       'post /:slug/account/verify-email',
       'post /:slug/account/view-as/redeem',
       'post /:slug/account/view-as/exit',
+      // The employer's jobs and history for /account (PJ-82).
+      'get /:slug/account/jobs',
+      'get /:slug/account/history',
       // Email sign-in: magic link + code (PJ-109).
       'post /:slug/account/sign-in/request',
       'post /:slug/account/sign-in/verify',
