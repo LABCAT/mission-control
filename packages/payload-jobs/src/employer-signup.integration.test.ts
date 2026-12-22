@@ -834,6 +834,33 @@ describe('employer sign-up (PJ-29)', () => {
       expect(refused.body.error.code).toBe('members_disabled')
     })
 
+    it('refuses an invite sent earlier once the site turns member invites off, without spending it @S-392', async () => {
+      const owner = await ownerOf(tenantA)
+      const email = newEmail('early')
+      await invite(tenantA, owner.token, { email })
+      const token = tokenOf(lastMail('organisation-invite').doc.inviteLink)
+
+      await payload.update({
+        collection: 'tenants',
+        data: { employerSignup: { allowMembers: false } } as never,
+        id: tenantA.id,
+        ...system,
+      })
+
+      const refused = await post(tenantA, 'organisation/invites/accept', { token })
+      expect(refused.status).toBe(403)
+      expect(refused.body.error.code).toBe('members_disabled')
+      expect(await userByEmail(email)).toBeUndefined()
+
+      await payload.update({
+        collection: 'tenants',
+        data: { employerSignup: { allowMembers: true } } as never,
+        id: tenantA.id,
+        ...system,
+      })
+      expect((await post(tenantA, 'organisation/invites/accept', { token })).status).toBe(200)
+    })
+
     it('refuses an expired link, another tenant’s link and a dead organisation @S-392', async () => {
       const owner = await ownerOf(tenantA)
       await invite(tenantA, owner.token, { email: newEmail('late') })

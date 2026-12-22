@@ -875,6 +875,10 @@ const acceptInvite = async ({ options, req, tenant }: HandlerArgs): Promise<Resp
   const record = await peekRecord(req.payload, body.token, 'invite', tenant.id)
   if (!record) throw new AccountAuthError(ERRORS.invalidToken)
 
+  // An invite sent before the site turned member invites off is refused too. It is not spent, so
+  // it works again if the site turns them back on.
+  requireMembersAllowed(tenant)
+
   const email = record.email
   const organisation = (await req.payload
     .findByID({
