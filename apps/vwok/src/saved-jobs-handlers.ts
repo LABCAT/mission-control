@@ -71,6 +71,7 @@ export const handleSave = async (request: Request, env: SavedJobsEnv): Promise<R
   if (result.status === 401) return redirect(signInUrl(returnTo))
   if (result.status === 403) return redirect(withError('seekers_only'))
   if (result.status === 404) return redirect(withError('not_found'))
+  if (result.status === 409) return redirect(withError('limit_reached'))
 
   return redirect(withError('unavailable'))
 }
@@ -118,4 +119,23 @@ export const loadSavedPage = async (request: Request, env: SavedJobsEnv): Promis
   if (result.status === 403) return { kind: 'seekers-only' }
 
   return { kind: 'unavailable' }
+}
+
+/**
+ * `GET /account/saved/ids`: the ids of the seeker's saved jobs on this site, so the save buttons
+ * on cached pages can show "Saved". Ids only, never cached. A guest or a dead session gets an
+ * empty list (the button just stays "Save").
+ */
+export const handleSavedIds = async (request: Request, env: SavedJobsEnv): Promise<Response> => {
+  const empty = () => Response.json({ ids: [] }, { headers: NO_STORE })
+  const client = clientFor(env)
+  const token = readCookie(request.headers.get('cookie'), SESSION_COOKIE)
+  if (!client || !token) return empty()
+
+  const result = await listSavedJobs(client, token)
+  if (!result.ok) return empty()
+
+  const ids = savedJobRows(result.value).flatMap((row) => (row.jobId === null ? [] : [String(row.jobId)]))
+
+  return Response.json({ ids }, { headers: NO_STORE })
 }

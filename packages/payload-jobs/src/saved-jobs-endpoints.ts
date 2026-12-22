@@ -4,7 +4,7 @@ import { getUserTenantIDs, isSeekerOnly, type MissionControlUser } from './acces
 import { SAVED_JOBS_MAX_ITEMS } from './collections/saved-jobs'
 import { tenantIDOf } from './catalog'
 import { isLiveJob } from './job-status'
-import { resolveSiteKey } from './site-keys'
+import { getSiteKeyHeader, resolveSiteKey } from './site-keys'
 import { DEFAULT_PAYLOAD_JOBS_SLUGS, type PayloadJobsCollectionSlugs } from './slugs'
 
 /**
@@ -20,7 +20,11 @@ import { DEFAULT_PAYLOAD_JOBS_SLUGS, type PayloadJobsCollectionSlugs } from './s
  * Tenancy: a site calls these with its site key, and then every handler only sees and writes the
  * saved jobs of that site's tenant. A seeker who belongs to two sites sees one site's list on that
  * site, never the other's. Without a site key (a direct call), the seeker's own tenants apply.
- * An aggregate site key is not a tenant, so it narrows nothing.
+ * An aggregate site key is not a tenant, so it narrows nothing. A site key that is sent but
+ * unknown sees nothing.
+ *
+ * A seeker keeps at most `SAVED_JOBS_MAX_ITEMS` saved jobs (per site), which is also what the
+ * list returns, so every saved job is always listed and can be removed.
  */
 
 export const SAVED_JOBS_PATH = '/'
@@ -63,7 +67,10 @@ const scopeOf = async (
 ): Promise<(number | string)[] | null> => {
   if (!tenantScoped) return null
   const key = await resolveSiteKey(req)
-  if (!key || key.isAggregate) return seekerTenantIDs
+  // A key that was sent but does not resolve (revoked, mistyped) is a site we cannot name: fail
+  // closed with nothing, never fall back to the seeker's other tenants.
+  if (!key) return getSiteKeyHeader(req) ? [] : seekerTenantIDs
+  if (key.isAggregate) return seekerTenantIDs
 
   return seekerTenantIDs.map(String).includes(String(key.tenantID)) ? [key.tenantID] : []
 }
@@ -150,6 +157,16 @@ export const saveJobEndpoint = (options: SavedJobsEndpointOptions = {}): Endpoin
         where: { and: [{ user: { equals: seeker.userID } }, { job: { equals: job.id } }] },
       })
       if (existing.docs[0]) return json({ id: existing.docs[0].id, saved: true })
+
+      // The list shows at most SAVED_JOBS_MAX_ITEMS, so saving stops there rather than hiding rows.
+      const held = await req.payload.find({
+        collection: slugs.savedJobs as CollectionSlug,
+        depth: 0,
+        limit: 1,
+        overrideAccess: true,
+        where: { and: [{ user: { equals: seeker.userID } }, ...inScope(scope)] },
+      })
+      if (held.totalDocs >= SAVED_JOBS_MAX_ITEMS) return json({ error: 'limit_reached' }, 409)
 
       try {
         const created = await req.payload.create({

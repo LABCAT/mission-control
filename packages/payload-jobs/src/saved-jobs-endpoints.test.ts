@@ -81,6 +81,18 @@ describe('saved jobs endpoints @S-053', () => {
     expect(create).not.toHaveBeenCalled()
   })
 
+  it('stops saving at the list limit, so every saved job stays listed', async () => {
+    const full = reqFor({ body: { jobId: 7 }, user: seeker })
+    full.find.mockImplementation(async (query: Record<string, unknown>) =>
+      (query.where as { and?: unknown[] }).and?.length === 1 || !(query.where as { and?: unknown[] }).and?.some((c) => 'job' in (c as object))
+        ? { docs: [{ id: 1 }], totalDocs: 100 }
+        : { docs: [], totalDocs: 0 },
+    )
+
+    expect((await saveJobEndpoint().handler(full.req)).status).toBe(409)
+    expect(full.create).not.toHaveBeenCalled()
+  })
+
   it('answers 404 for a missing job and 400 without a job id', async () => {
     expect((await saveJobEndpoint().handler(reqFor({ body: { jobId: 8 }, user: seeker }).req)).status).toBe(404)
     expect((await saveJobEndpoint().handler(reqFor({ body: {}, user: seeker }).req)).status).toBe(400)
@@ -170,6 +182,20 @@ describe('saved jobs endpoints @S-053', () => {
       expect(check.savedFind.mock.calls[0]?.[0]).toMatchObject({
         where: { and: [{ user: { equals: 5 } }, { job: { equals: '7' } }, { tenant: { in: [2] } }] },
       })
+    })
+
+    it('sees nothing for a site key that is sent but unknown, never the seeker\'s other tenants', async () => {
+      const harness = reqFor({ user: twoSites })
+      const savedFind = harness.find
+      Object.assign(harness.req.payload, {
+        find: vi.fn(async (query: Record<string, unknown>) =>
+          query.collection === 'site-keys' ? { docs: [], totalDocs: 0 } : savedFind(query),
+        ),
+      })
+      harness.req.headers.set('x-site-key', 'sk_revoked')
+
+      expect(await (await listSavedJobsEndpoint().handler(harness.req)).json()).toEqual({ docs: [], totalDocs: 0 })
+      expect(savedFind).not.toHaveBeenCalled()
     })
 
     it('treats an aggregate site key as no site: the seeker\'s own tenants', async () => {

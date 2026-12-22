@@ -57,6 +57,7 @@ export type Labels = {
   salary: string
   salaryBand: string
   save: string
+  saved: string
   similar: string
   type: string
   views: string
@@ -89,6 +90,7 @@ const labels: Labels = {
   salary: 'Salary',
   salaryBand: 'Salary band',
   save: 'Save this job',
+  saved: 'Saved',
   similar: 'Similar live jobs',
   type: 'Job type',
   views: 'views',
@@ -235,7 +237,13 @@ const facts = [
       /* Save for later (PJ-83): a form post, so there is no JavaScript on this public page. A guest
          is sent to sign in and back; the account page lists what was saved. */
       !view.expired && saveAction && (
-        <form action={saveAction} class="lp-detail__save" method="post">
+        <form
+          action={saveAction}
+          class="lp-detail__save"
+          data-saved-label={labels.saved}
+          data-save-job={String(detail.id)}
+          method="post"
+        >
           <input name="jobId" type="hidden" value={String(detail.id)} />
           <input name="returnTo" type="hidden" value={detail.url} />
           <Button type="submit">

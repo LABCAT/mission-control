@@ -224,6 +224,24 @@ describe('JobCard', () => {
   })
 })
 
+describe('JobCard save button @S-053', () => {
+  it('posts the job id and a return path, with no tenant or user', async () => {
+    const html = await container.renderToString(JobCard, { props: { job } })
+
+    expect(html).toContain('action="/account/saved/save"')
+    expect(html).toContain('data-save-job="1"')
+    expect(html).toContain('name="jobId" type="hidden" value="1"')
+    expect(html).toContain('name="returnTo" type="hidden" value="/jobs/head-chef"')
+    expect(html).not.toMatch(/name="(tenant|user)"/)
+  })
+
+  it('has no save button on a card without an id', async () => {
+    const html = await container.renderToString(JobCard, { props: { job: { ...job, id: null } } })
+
+    expect(html).not.toContain('data-save-job')
+  })
+})
+
 describe('JobCard salary', () => {
   it('shows the employer\'s own salary text when there is no structured salary', async () => {
     const html = await container.renderToString(JobCard, {

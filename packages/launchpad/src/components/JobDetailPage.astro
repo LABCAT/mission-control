@@ -88,8 +88,11 @@ const jsonLd = jobStructuredData({ siteUrl, view })
    * returns the body, which `sendBeacon` cannot; when `fetch` is missing the beacon still fires.
    */
   import { sendView } from '../jobs/view-beacon'
+  import { markSavedJobs } from '../saved-jobs/state'
 
   for (const element of document.querySelectorAll<HTMLElement>('[data-job-views]')) {
     void sendView(element)
   }
+
+  markSavedJobs()
 </script>

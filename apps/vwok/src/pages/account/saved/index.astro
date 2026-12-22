@@ -22,6 +22,7 @@ if (page.kind === 'redirect') return Astro.redirect(page.location, 303)
 if (page.kind === 'unavailable') Astro.response.status = 503
 
 const notices: Record<string, string> = {
+  limit_reached: 'You have saved the most jobs you can. Remove one to save another.',
   not_found: 'That job is no longer open, so it was not saved.',
   seekers_only: 'Saved jobs are for job seeker accounts.',
   unavailable: 'Saved jobs are not available right now. Try again in a few minutes.',
