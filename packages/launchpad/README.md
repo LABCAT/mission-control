@@ -144,8 +144,8 @@ for the full 7 days until the next write to that tenant. The window is short but
 hitting it is long. A post-commit bump is the follow-up. A single-tenant host must pass
 `contentVersions.siteScope` equal to its site slug, because a site reads only its own scope.
 
-- `servePublicPage({ normalise, render, site, store })` (`tenant/page-cache`) redirects a
-  non-canonical URL (301, before any lookup), reads the version once and stores the page under
+- `servePublicPage({ normalise, render, site, store, versionScope? })` (`tenant/page-cache`) redirects a
+  non-canonical URL (301, before any lookup), reads the version once (an aggregate site passes `versionScope: 'all'`, the scope every content write bumps; a tenant's own site reads its slug) and stores the page under
   `<site>:html:<version>:<canonical url>`. `apps/vwok` applies it in `src/middleware.ts` to every
   page except `/account`, `/api`, `/health`, assets and files. Only the job listing (`/jobs`, `/jobs/category/*`, `/jobs/type/*`) and `/organisations` keep query filters, each under its own rules (`cacheRulesFor`); a job page takes none.
 - Normalisation (`tenant/cache-key`): unknown parameters dropped, values validated, parameters

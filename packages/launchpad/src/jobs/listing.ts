@@ -9,7 +9,7 @@
 import { DEFAULT_CONTENT_VERSION, readContentVersion, type ContentVersionStore } from '@mission-control/content-cache'
 
 import { cacheTag, cachedResponse, type CacheLike } from '../cms/cache'
-import { HTML_BROWSER_MAX_AGE_SECONDS, HTML_EDGE_TTL_SECONDS, htmlCacheControl } from '../cms/headers'
+import { HTML_BROWSER_MAX_AGE_SECONDS, htmlCacheControl } from '../cms/headers'
 import type { CmsClient } from '../cms/client'
 import type { CmsWhere } from '../cms/types'
 import {
@@ -749,29 +749,34 @@ export type ServeJobListingOptions = LoadJobListingOptions & {
    * request reads the version once and passes it here.
    */
   version?: string
+  /** The content version scope to read; an aggregate site passes `all`. Default: `site`. */
+  versionScope?: string
 }
 
 /**
  * The whole SSR listing in one call: load the view, render it, and hold the HTML at the edge under
  * the site's content version (PJ-41).
  *
- * The edge lifetime is seven days when a version store exists, because the version, not the clock,
- * is what refreshes the page; five minutes without one, because then nothing can invalidate the
- * entry and its TTL is the only way a change reaches the site.
+ * The edge lifetime is five minutes: a listing is time-derived (a job's expiry date decides whether
+ * it shows, and nothing writes when it passes), so the content version alone cannot refresh it.
+ * The version still keys the entry, so a CMS write shows at once. PJ-52 (#154) can lift the TTL
+ * once its expiry job bumps the content version.
  *
  * A missing section is a 404 and is not cached: a slug that does not exist must not be stored as
  * "not found" for days after the taxonomy gains it.
  */
 export const serveJobListing = async (options: ServeJobListingOptions): Promise<Response> => {
-  const { cache, render, store, version, ...loadOptions } = options
-  const contentVersion = version ?? (await readContentVersion(store, loadOptions.site))
+  const { cache, render, store, version, versionScope, ...loadOptions } = options
+  const contentVersion = version ?? (await readContentVersion(store, versionScope ?? loadOptions.site))
   // The key comes from the request, so a hit is answered without touching the CMS.
   const { key, tags, ttl } = listingCache({
     basePath: loadOptions.basePath ?? '/jobs',
     lockedKeys: Object.keys(loadOptions.locked ?? {}),
     search: loadOptions.search,
     site: loadOptions.site,
-    ttl: contentVersion === DEFAULT_CONTENT_VERSION ? JOB_LISTING_HTML_TTL_SECONDS : HTML_EDGE_TTL_SECONDS,
+    // A listing depends on the clock (a job's expiry date) and nothing writes when a job expires,
+    // so the version cannot be its only invalidation: it is always held for the short TTL.
+    ttl: JOB_LISTING_HTML_TTL_SECONDS,
     version: contentVersion,
   })
 
