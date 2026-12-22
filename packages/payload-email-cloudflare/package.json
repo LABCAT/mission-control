@@ -1,6 +1,7 @@
 {
-  "name": "@mission-control/payload-email-cloudflare",
-  "version": "0.0.0",
+  "name": "@labcat2020/payload-email-cloudflare",
+  "version": "0.1.0-beta.0",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "exports": {
@@ -8,7 +9,9 @@
     "./package.json": "./package.json"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && node scripts/add-extensions.mjs",
+    "typecheck": "tsc --noEmit",
+    "prepack": "pnpm run build"
   },
   "peerDependencies": {
     "payload": "4.0.0-beta.7"
@@ -25,5 +28,25 @@
     "workers",
     "email"
   ],
-  "sideEffects": false
+  "sideEffects": false,
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js",
+        "default": "./dist/index.js"
+      },
+      "./package.json": "./package.json"
+    }
+  }
 }
