@@ -884,6 +884,9 @@ stories:
     tests:
       - packages/payload-jobs/src/saved-jobs-endpoints.test.ts
       - packages/payload-jobs/src/saved-jobs.integration.test.ts
+      - packages/launchpad/src/saved-jobs/saved-jobs.test.ts
+      - packages/launchpad/src/saved-jobs/state.test.ts
+      - apps/vwok/src/saved-jobs-handlers.test.ts
 
   - id: S-054
     area: Job page
