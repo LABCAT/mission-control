@@ -152,7 +152,7 @@ describe('cancelJob', () => {
     expect(payload.updated).toEqual([])
   })
 
-  it('cancels a draft job', async () => {
+  it('cancels a draft job @S-044', async () => {
     const draftJob: Doc = {
       ...waitingForPurchaseJob,
       status: 'draft',
@@ -173,7 +173,7 @@ describe('cancelJob', () => {
     expect(result.job.status).toBe('cancelled')
   })
 
-  it('cancels a pending job', async () => {
+  it('cancels a pending job @S-044', async () => {
     const pendingJob: Doc = {
       ...waitingForPurchaseJob,
       status: 'pending',
