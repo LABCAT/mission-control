@@ -15,6 +15,17 @@ export async function up({ db, payload, req }: MigrateUpArgs): Promise<void> {
   	"block_name" varchar
   );
   
+  CREATE TABLE "pages_blocks_job_search" (
+  	"_order" integer NOT NULL,
+  	"_parent_id" integer NOT NULL,
+  	"_path" text NOT NULL,
+  	"id" varchar PRIMARY KEY NOT NULL,
+  	"heading" varchar,
+  	"placeholder" varchar,
+  	"submit_label" varchar,
+  	"block_name" varchar
+  );
+  
   CREATE TABLE "_pages_v_blocks_latest_jobs" (
   	"_order" integer NOT NULL,
   	"_parent_id" integer NOT NULL,
@@ -29,18 +40,40 @@ export async function up({ db, payload, req }: MigrateUpArgs): Promise<void> {
   	"block_name" varchar
   );
   
+  CREATE TABLE "_pages_v_blocks_job_search" (
+  	"_order" integer NOT NULL,
+  	"_parent_id" integer NOT NULL,
+  	"_path" text NOT NULL,
+  	"id" serial PRIMARY KEY NOT NULL,
+  	"heading" varchar,
+  	"placeholder" varchar,
+  	"submit_label" varchar,
+  	"_uuid" varchar,
+  	"block_name" varchar
+  );
+  
   ALTER TABLE "pages_blocks_latest_jobs" ADD CONSTRAINT "pages_blocks_latest_jobs_parent_id_fk" FOREIGN KEY ("_parent_id") REFERENCES "public"."pages"("id") ON DELETE cascade ON UPDATE no action;
+  ALTER TABLE "pages_blocks_job_search" ADD CONSTRAINT "pages_blocks_job_search_parent_id_fk" FOREIGN KEY ("_parent_id") REFERENCES "public"."pages"("id") ON DELETE cascade ON UPDATE no action;
   ALTER TABLE "_pages_v_blocks_latest_jobs" ADD CONSTRAINT "_pages_v_blocks_latest_jobs_parent_id_fk" FOREIGN KEY ("_parent_id") REFERENCES "public"."_pages_v"("id") ON DELETE cascade ON UPDATE no action;
+  ALTER TABLE "_pages_v_blocks_job_search" ADD CONSTRAINT "_pages_v_blocks_job_search_parent_id_fk" FOREIGN KEY ("_parent_id") REFERENCES "public"."_pages_v"("id") ON DELETE cascade ON UPDATE no action;
   CREATE INDEX "pages_blocks_latest_jobs_order_idx" ON "pages_blocks_latest_jobs" USING btree ("_order");
   CREATE INDEX "pages_blocks_latest_jobs_parent_id_idx" ON "pages_blocks_latest_jobs" USING btree ("_parent_id");
   CREATE INDEX "pages_blocks_latest_jobs_path_idx" ON "pages_blocks_latest_jobs" USING btree ("_path");
+  CREATE INDEX "pages_blocks_job_search_order_idx" ON "pages_blocks_job_search" USING btree ("_order");
+  CREATE INDEX "pages_blocks_job_search_parent_id_idx" ON "pages_blocks_job_search" USING btree ("_parent_id");
+  CREATE INDEX "pages_blocks_job_search_path_idx" ON "pages_blocks_job_search" USING btree ("_path");
   CREATE INDEX "_pages_v_blocks_latest_jobs_order_idx" ON "_pages_v_blocks_latest_jobs" USING btree ("_order");
   CREATE INDEX "_pages_v_blocks_latest_jobs_parent_id_idx" ON "_pages_v_blocks_latest_jobs" USING btree ("_parent_id");
-  CREATE INDEX "_pages_v_blocks_latest_jobs_path_idx" ON "_pages_v_blocks_latest_jobs" USING btree ("_path");`)
+  CREATE INDEX "_pages_v_blocks_latest_jobs_path_idx" ON "_pages_v_blocks_latest_jobs" USING btree ("_path");
+  CREATE INDEX "_pages_v_blocks_job_search_order_idx" ON "_pages_v_blocks_job_search" USING btree ("_order");
+  CREATE INDEX "_pages_v_blocks_job_search_parent_id_idx" ON "_pages_v_blocks_job_search" USING btree ("_parent_id");
+  CREATE INDEX "_pages_v_blocks_job_search_path_idx" ON "_pages_v_blocks_job_search" USING btree ("_path");`)
 }
 
 export async function down({ db, payload, req }: MigrateDownArgs): Promise<void> {
   await db.execute(sql`
    DROP TABLE "pages_blocks_latest_jobs" CASCADE;
-  DROP TABLE "_pages_v_blocks_latest_jobs" CASCADE;`)
+  DROP TABLE "pages_blocks_job_search" CASCADE;
+  DROP TABLE "_pages_v_blocks_latest_jobs" CASCADE;
+  DROP TABLE "_pages_v_blocks_job_search" CASCADE;`)
 }
