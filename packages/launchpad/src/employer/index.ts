@@ -29,18 +29,24 @@ const call = async (
   body: Record<string, unknown>,
   ip?: null | string,
 ): Promise<CmsResult> => {
-  const response = await (client.fetch ?? fetch)(
-    `${client.cmsUrl.replace(/\/$/, '')}/api/tenants/${encodeURIComponent(client.tenantSlug)}/${action}`,
-    {
-      body: JSON.stringify(body),
-      headers: {
-        'content-type': 'application/json',
-        'x-site-key': client.siteKey,
-        ...(ip ? { 'x-end-user-ip': ip } : {}),
+  let response: Response
+  try {
+    response = await (client.fetch ?? fetch)(
+      `${client.cmsUrl.replace(/\/$/, '')}/api/tenants/${encodeURIComponent(client.tenantSlug)}/${action}`,
+      {
+        body: JSON.stringify(body),
+        headers: {
+          'content-type': 'application/json',
+          'x-site-key': client.siteKey,
+          ...(ip ? { 'x-end-user-ip': ip } : {}),
+        },
+        method: 'POST',
       },
-      method: 'POST',
-    },
-  )
+    )
+  } catch {
+    // The CMS could not be reached: the same answer as one that failed, never a thrown error.
+    return { body: null, status: 0 }
+  }
 
   return { body: (await response.json().catch(() => null)) as CmsResult['body'], status: response.status }
 }

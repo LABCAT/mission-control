@@ -130,3 +130,20 @@ describe('join request client @S-063', () => {
     })
   })
 })
+
+describe('employer clients when the CMS cannot be reached @S-025', () => {
+  const down: SignInClient = {
+    cmsUrl: 'https://cms.example',
+    fetch: (async () => {
+      throw new Error('offline')
+    }) as typeof fetch,
+    siteKey: 'sk_test',
+    tenantSlug: 'vwok',
+  }
+
+  it('answers unavailable instead of throwing', async () => {
+    expect(await requestEmployerSignup(down, signup)).toEqual({ error: 'unavailable' })
+    expect(await acceptOrganisationInvite(down, { token: 'abc' })).toEqual({ error: 'unavailable' })
+    expect(await respondToJoinRequest(down, { decision: 'approve', token: 'abc' })).toEqual({ error: 'unavailable' })
+  })
+})
