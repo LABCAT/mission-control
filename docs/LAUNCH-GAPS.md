@@ -8,8 +8,8 @@ No story status was changed in this PR.
 
 | Verdict | Stories |
 | --- | --- |
-| Built (code and tests exist, catalogue just not updated) | 48 |
-| Partly built | 39 |
+| Built (code and tests exist, catalogue just not updated) | 47 |
+| Partly built | 40 |
 | Missing | 10 |
 
 - **The catalogue is stale rather than the product thin.** The `planned` list predates the split into S-144..S-397. Most "planned" stories were rebuilt as finer stories that are already `built` (job page S-280..S-289, pages S-290..S-296, share images S-250..S-259, imports S-155/S-200..S-263, legacy URLs S-350..S-359, email S-180..S-189/S-380..S-389). Only 10 of the 97 have a test tagged with their own id (the S-001, S-003, S-004 and S-042 tags are fixtures in `scripts/features/report.test.ts`).
@@ -76,7 +76,7 @@ Print stylesheet (S-058, non-MVP), salary band and date-posted filters (S-017, S
 
 ## Catalogue housekeeping (separate PR, not done here)
 
-These planned stories already have tagged tests that prove them, so they can move to `built`: **S-031, S-037, S-044, S-053, S-069, S-127**. S-052, S-096, S-122 and S-136 have tagged tests but are only partly built, so they stay `planned`. After that, the 40 or so `Built` rows below with no tag need a `@S-` tag on their existing tests, because CI fails an MVP `built` story with none. Re-point each to the finer story that already proves it.
+These planned stories already have tagged tests that prove them, so they can move to `built`: **S-031, S-037, S-044, S-053, S-069, S-127**. S-096, S-122 and S-136 have tagged tests but are only partly built, so they stay `planned`. S-052 was flipped by #170. After that, the 40 or so `Built` rows below with no tag need a `@S-` tag on their existing tests, because CI fails an MVP `built` story with none. Re-point each to the finer story that already proves it.
 
 ## Per-story findings
 
