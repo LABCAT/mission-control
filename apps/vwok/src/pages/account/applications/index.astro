@@ -1,0 +1,50 @@
+---
+/**
+ * `/account/applications` (PJ-83): the seeker's own applications on this site, newest first.
+ * Server-rendered with no JavaScript, never cached and never indexed. A guest is sent to sign in
+ * and back. The CMS keeps no application status yet, so this lists what was sent and when.
+ */
+import Container from '@labcat2020/rocketship/components/Container'
+
+import SiteLayout from '../../../layouts/SiteLayout.astro'
+import { siteTenant } from '../../../brand'
+import { siteEnv } from '../../../env'
+import { loadMyApplicationsPage } from '../../../my-applications-handlers'
+
+export const prerender = false
+
+Astro.response.headers.set('cache-control', 'private, no-store')
+
+const page = await loadMyApplicationsPage(Astro.request, await siteEnv())
+if (page.kind === 'redirect') return Astro.redirect(page.location, 303)
+if (page.kind === 'unavailable') Astro.response.status = 503
+
+const sent = (value: null | string) =>
+  value
+    ? new Intl.DateTimeFormat(siteTenant.defaultLocale ?? 'en', { dateStyle: 'medium', timeZone: siteTenant.timezone ?? undefined }).format(new Date(value))
+    : ''
+---
+
+<SiteLayout noindex path="/account/applications" title={`My applications | ${siteTenant.name}`}>
+  <Container>
+    <h1>My applications</h1>
+    {page.kind === 'unavailable' && <p role="alert">Your applications are not available right now. Try again in a few minutes.</p>}
+    {page.kind === 'seekers-only' && <p>Applications are listed for job seeker accounts.</p>}
+    {
+      page.kind === 'rows' &&
+        (page.rows.length === 0 ? (
+          <p>You have not applied for any jobs while signed in.</p>
+        ) : (
+          <ul>
+            {page.rows.map((row) => (
+              <li>
+                {row.href ? <a href={row.href}>{row.title}</a> : <span>{row.title}</span>}
+                {row.closed && <span> (Closed)</span>}
+                {row.sentAt && <span> · Sent {sent(row.sentAt)}</span>}
+              </li>
+            ))}
+          </ul>
+        ))
+    }
+  </Container>
+</SiteLayout>

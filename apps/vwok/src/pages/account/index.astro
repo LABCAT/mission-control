@@ -68,6 +68,13 @@ const day = (value: null | string): string => (value ? value.slice(0, 10) : '–
     <h1>My account</h1>
     {name && <p>Signed in as {name}.</p>}
     {notice && <p role="status">{notice}</p>}
+    <nav aria-label="Job seeker pages">
+      <ul>
+        <li><a href="/account/applications">My applications</a></li>
+        <li><a href="/account/saved">Saved jobs</a></li>
+      </ul>
+    </nav>
+
     <nav aria-label="Account sections">
       <Button href="/account" variant={tab === 'jobs' ? 'primary' : 'secondary'} aria-current={tab === 'jobs' ? 'page' : undefined}>Jobs</Button>
       <Button href="/account?tab=history" variant={tab === 'history' ? 'primary' : 'secondary'} aria-current={tab === 'history' ? 'page' : undefined}>History</Button>

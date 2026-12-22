@@ -4455,3 +4455,19 @@ stories:
     status: built
     tests:
       - packages/payload-jobs/src/employer-signup.integration.test.ts
+
+  - id: S-394
+    area: Applications
+    role: seeker
+    story: "A signed-in seeker sees the jobs they applied for on this site, in their account."
+    steps:
+      - "Apply for a job while signed in."
+      - "Open My applications in the account."
+    expected: "The application is listed with the job and the date it was sent, only for this seeker and this site; guest applications and other seekers' are never shown."
+    settings: []
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/my-applications-endpoint.test.ts
+      - packages/launchpad/src/my-applications/my-applications.test.ts
+      - apps/vwok/src/my-applications-handlers.test.ts
