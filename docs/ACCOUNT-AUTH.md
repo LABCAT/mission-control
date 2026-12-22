@@ -110,16 +110,30 @@ The site's server is the caller, so Cloudflare sees the site's IP, not the visit
 
 Production uses the Cloudflare Rate Limiting binding `ACCOUNT_RATE_LIMIT` (`apps/cms/wrangler.jsonc`, 10 requests per 60 seconds per key). Without the binding (local dev, tests) an in-memory limiter per isolate is used.
 
-## Reusing this for PJ-29 (employer sign-up)
+## Employer sign-up (PJ-29)
 
-`packages/payload-jobs/src/account-auth.ts` exports what PJ-29 needs, so it does not copy any of it:
+Code: `packages/payload-jobs/src/employer-signup.ts` (endpoints), `merge-organisations.ts` (merge), `employer-signup-rules.ts` (name match, disposable domains), `employer-signup-settings.ts` (per-tenant switches). All are collection endpoints on `tenants` (`/api/tenants/:slug/...`) with the same site key + bearer token contract as above. Emails are `organisation-invite`, `organisation-join-request` and `organisation-possible-duplicate` (sent through `sendTemplate`, PJ-50, one per action). The links open a page on the site with one button (nothing happens on a GET, so a mail scanner cannot spend a link); the `invitePath` and `joinRequestPath` options say which pages.
 
-- `registerAccountUser({ payload, tenant, email, password, role: 'employer', … })` creates the unverified user with the tenant membership and sends the verification email. PJ-29 then creates the organisation.
-- `resolveAccountTenant(req, options)` checks the site key against the tenant in the path.
-- `enforceRateLimit({ action, identifier, req, tenant, options })` applies the same limits.
-- `accountResponse` and `AccountAuthError` give the same JSON shape.
+| Endpoint | Who | Body | Answer |
+| --- | --- | --- | --- |
+| `POST employer-signup` | anyone with the site key | `email`, `organisationName`, `kind?` (`employer` or `agency`), `firstName?`, `lastName?`, `returnTo?`, `cf-turnstile-response`, `rp-website` (honeypot, leave empty) | Always `202` with the sign-in code answer. The user (owner) and organisation are made together; the emailed code verifies the address and signs in (`account/sign-in/verify`). |
+| `GET organisation/members` | owner | – | `{ members }` |
+| `POST organisation/members/:id/permissions` | owner | `useCredits?`, `canBuy?` | `{ member }` |
+| `POST organisation/members/:id/remove` | owner | – | `{ ok }`; the member keeps their account but no organisation |
+| `GET organisation/invites`, `POST organisation/invites` | owner | `email`, `useCredits?` (default true), `canBuy?` (default false) | list / `201 { invite, emailSent }` |
+| `POST organisation/invites/:id/revoke` | owner | – | `{ ok }` |
+| `POST organisation/invites/accept` | anyone with the emailed token | `token`, `password?`, `firstName?`, `lastName?` | a session, like `sign-in/verify` |
+| `POST organisation/join-requests/respond` | anyone with the emailed token (the existing owner) | `token`, `decision` (`approve` or `deny`) | `{ ok, decision }` |
 
-PJ-29's `POST /api/tenants/:slug/employer-signup` is a **collection endpoint on `tenants`** with path `/:slug/employer-signup`: Payload sends `/api/tenants/*` to the collection's `endpoints`, not to the config root. Verification, login, `me`, logout and reset then work for employers through the endpoints above (`employer` is already in `accountRoles`).
+- **Never blocks a sign-up.** The same answer comes back for a new address, an address that already has an account (it is sent its sign-in code instead) and a honeypot hit. A name match (lower case, no accents or punctuation, `&` = and, trailing Ltd/Pty/Limited/Inc/Co dropped, within the tenant) still creates the organisation, flagged `possibleDuplicate`; the existing owner gets a join request and the site admin a notice. A failed email never fails the sign-up.
+- **Approve** merges the requester's new organisation into the existing one (same code as the admin merge): the requester, their jobs, orders and credits move, the flag clears. **Deny** changes nothing, the flag stays for a site manager.
+- **Invites and join requests live in `payload.kv`** (no table). Only the hash of a token is stored. A token is spent once, expires (`inviteDays` 7, `joinRequestDays` 14) and works only on the tenant it was issued for. An invite never moves an account that is already in an organisation, nor changes a seeker's or staff member's role, nor adds a second site to an account.
+- **Settings** (tenant `employerSignup` group, defaults in brackets): `defaultKind` (employer), `duplicateHandling` (`flag-and-ask`; `flag`, `off`), `allowMembers` (on), `inviteDays`, `joinRequestDays`, `blockDisposableEmails` (on), `extraDisposableDomains`.
+- **Not here:** registering an address that already has an account on another site (decision 6) is not needed until a second site exists; the sign-up and team screens are PJ-82.
+
+### Merge organisations
+
+A site manager (tenant admin of the organisation's site, or a super admin) opens a duplicate in the admin and picks "Merge into…" (`POST /api/organisations/:id/merge`, `{ targetId }`, with the `x-mc-merge-organisations: confirm` header). In one transaction: members move (an owner becomes a member, unless the target has no owner), jobs move (the company name too when it was the duplicate's own), orders move, the credit balance moves as two adjustment rows (the ledger is append-only), both duplicate flags clear, the duplicate is hidden (`pageEnabled` off) and `mergedInto` names the survivor so its old page can redirect, and one `organisation.merge` audit row is written. Only organisations of the same site, neither already merged, can be merged.
 
 ## Checkout (PJ-31)
 

@@ -94,9 +94,22 @@ describe('payloadJobs tenancy modes', () => {
       'post /:slug/account/verify-email',
       'post /:slug/account/view-as/redeem',
       'post /:slug/account/view-as/exit',
+      // The employer's jobs and history for /account (PJ-82).
+      'get /:slug/account/jobs',
+      'get /:slug/account/history',
       // Email sign-in: magic link + code (PJ-109).
       'post /:slug/account/sign-in/request',
       'post /:slug/account/sign-in/verify',
+      // Employer sign-up, join requests, invites and members (PJ-29).
+      'post /:slug/employer-signup',
+      'post /:slug/organisation/join-requests/respond',
+      'post /:slug/organisation/invites/accept',
+      'get /:slug/organisation/members',
+      'post /:slug/organisation/members/:id/remove',
+      'post /:slug/organisation/members/:id/permissions',
+      'get /:slug/organisation/invites',
+      'post /:slug/organisation/invites',
+      'post /:slug/organisation/invites/:id/revoke',
       // Checkout for the /account dashboard (PJ-31).
       'post /:slug/account/checkout/quote',
       'post /:slug/account/checkout',

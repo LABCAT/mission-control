@@ -8,12 +8,15 @@ import type {
   TaskSlug,
 } from 'payload'
 
-import { accountAuthEndpoints, type AccountAuthOptions } from './account-auth'
+import { accountAuthEndpoints } from './account-auth'
+import { accountJobsEndpoints } from './account-jobs'
 import { withApplicationEndpoints } from './application-endpoints'
 import { savedJobsCollection } from './collections/saved-jobs'
 import { withSavedJobsCleanup } from './saved-jobs-cleanup'
 import { withSavedJobsEndpoints } from './saved-jobs-endpoints'
 import { applicationFileDownloadEndpoint, applyEndpoint, type ApplyOptions } from './apply'
+import { employerSignupEndpoints, type EmployerSignupOptions } from './employer-signup'
+import { withMergeOrganisations } from './merge-organisations'
 import { signInEndpoints } from './sign-in'
 import {
   formEndpoints,
@@ -108,6 +111,7 @@ import { jobViewEndpoint, type JobViewOptions } from './views'
 export * from './access'
 export * from './admin'
 export * from './account-auth'
+export * from './account-jobs'
 export * from './anonymise-user'
 export * from './apply'
 export * from './audit-log'
@@ -148,6 +152,10 @@ export * from './publication'
 export * from './publication-settings'
 export * from './account-sessions'
 export * from './sign-in'
+export * from './employer-signup'
+export * from './employer-signup-rules'
+export * from './employer-signup-settings'
+export * from './merge-organisations'
 export * from './legal-pages'
 export * from './add-ons-seed'
 export * from './catalog'
@@ -291,7 +299,7 @@ export type PayloadJobsOptions = {
    * Front-end account auth endpoints for the Astro sites (PJ-81), multi-tenant mode only.
    * The users collection must enable `auth.verify`. Pass `false` to leave them out.
    */
-  accountAuth?: AccountAuthOptions | false
+  accountAuth?: EmployerSignupOptions | false
   /**
    * Global cache invalidation (PJ-41). When set, a write to jobs, organisations, pages, menus,
    * taxonomies, locations, plans or the site settings bumps the tenant's content version in the
@@ -639,7 +647,18 @@ const jobBoardPlugin =
       )
     }
 
-    config = { ...config, collections: [...(config.collections ?? []), ...added] }
+    config = {
+      ...config,
+      collections: [
+        ...(config.collections ?? []),
+        // mission-control: "Merge organisations" for site managers (PJ-29).
+        ...added.map((collection) =>
+          collection.slug === slugs.organisations
+            ? withMergeOrganisations(collection, { slugs, usersSlug })
+            : collection,
+        ),
+      ],
+    }
 
     // Public form submissions (PJ-102). The host's form-builder collections are detected by
     // slug: without them there is nothing to submit to or purge, so both stay off.
@@ -683,8 +702,12 @@ const jobBoardPlugin =
 
         return [
           ...accountAuthEndpoints(accountAuth),
+          // The employer's organisation, jobs and history for /account (PJ-82).
+          ...accountJobsEndpoints({ slugs, tenantsSlug, usersSlug: accountUsersSlug }),
           // Email sign-in: magic link + code (PJ-109).
           ...signInEndpoints(accountAuth),
+          // Employer sign-up, invites, join requests and member management (PJ-29).
+          ...employerSignupEndpoints({ ...accountAuth, slugs }),
           // Checkout for the /account dashboard (PJ-31), on the same site key + token contract.
           ...accountCheckoutEndpoints({
             couponsEnabled: features.coupons,
