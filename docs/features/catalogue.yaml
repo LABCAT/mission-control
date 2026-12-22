@@ -467,8 +467,10 @@ stories:
       - organisations.allowMembers
       - security.blockDisposableEmails
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/launchpad/src/employer/employer.test.ts
+      - apps/vwok/src/employer-handlers.test.ts
 
   - id: S-026
     area: Job posting
@@ -988,7 +990,9 @@ stories:
       - organisations.allowMembers
     mvp: true
     status: planned
-    tests: []
+    tests:
+      - packages/launchpad/src/employer/employer.test.ts
+      - apps/vwok/src/employer-handlers.test.ts
 
   - id: S-061
     area: Organisations
@@ -1028,8 +1032,10 @@ stories:
     settings:
       - organisations.duplicateHandling
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/launchpad/src/employer/employer.test.ts
+      - apps/vwok/src/employer-handlers.test.ts
 
   - id: S-064
     area: Organisations
