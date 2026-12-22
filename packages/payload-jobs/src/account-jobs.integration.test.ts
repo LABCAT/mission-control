@@ -1,0 +1,284 @@
+import { createPayloadRequest, type CollectionConfig, type Field } from 'payload'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+
+import { superAdminAccess, type MissionControlUser } from './access'
+import { accountJobsEndpoints, jobActionsFor } from './account-jobs'
+import { endJobEarly } from './job-actions'
+import { addOnCollection } from './add-ons'
+import { jobsCollection } from './collections/jobs'
+import { locationsCollection } from './collections/locations'
+import { organisationField, organisationRoleField, organisationsCollection } from './collections/organisations'
+import { couponCollection } from './coupons'
+import { creditLedgerCollection, grantCredits, refuseDeleteWhileInCreditLedger } from './credits'
+import { orderCollection, refuseDeleteWhileOrdered } from './orders'
+import { planCollection, withPlanRestrictionGuards } from './plans'
+import { tenantPublicationField } from './publication-settings'
+import { generateSiteKey } from './site-keys'
+import { taxonomyCollections } from './taxonomies'
+import { bootTestPayload, type TestHarness } from './test'
+
+type User = MissionControlUser & { collection: 'users'; email: string; id: number; role: 'user' }
+type Doc = Record<string, any> & { id: number }
+
+const SiteKeys: CollectionConfig = {
+  slug: 'site-keys',
+  access: { create: superAdminAccess, read: superAdminAccess },
+  fields: [
+    { name: 'label', type: 'text', required: true },
+    { name: 'tenant', type: 'relationship', relationTo: 'tenants', required: true },
+    { name: 'keyHash', type: 'text', required: true, unique: true },
+  ],
+  versions: false,
+}
+
+const userFields: Field[] = [organisationField(), organisationRoleField()]
+const tenantFields: Field[] = [{ name: 'currency', type: 'text' }, { name: 'timezone', type: 'text' }, tenantPublicationField()]
+
+describe('account jobs and history endpoints', () => {
+  let harness: TestHarness
+  const system = { overrideAccess: true } as const
+  const users: Record<string, User> = {}
+  const orgs: Record<string, Doc> = {}
+  const jobs: Record<string, Doc> = {}
+  let category: Doc
+  let categoryB: Doc
+  let keyA = ''
+  let keyB = ''
+
+  const endpoints = accountJobsEndpoints()
+  const endpoint = (path: string) => endpoints.find((entry) => entry.path === `/:slug/account/${path}`)!
+
+  const makeUser = async (label: string, tenants: User['tenants'], extra: Record<string, unknown> = {}): Promise<User> => {
+    const doc = (await harness.payload.create({
+      collection: 'users',
+      data: { email: `${label}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@example.invalid`, password: 'test-password', role: 'user', tenants, ...extra },
+      ...system,
+    })) as Doc
+    return { collection: 'users', email: doc.email, id: doc.id, role: 'user', tenants, ...extra } as User
+  }
+
+  const org = async (tenant: number, name: string): Promise<Doc> =>
+    (await harness.payload.create({
+      collection: 'organisations',
+      data: { name, slug: `${name.toLowerCase()}-${Math.random().toString(36).slice(2, 8)}`, tenant },
+      ...system,
+    })) as Doc
+
+  const job = async (organisation: Doc, title: string, extra: Record<string, unknown> = {}): Promise<Doc> =>
+    (await harness.payload.create({
+      collection: 'jobs',
+      data: {
+        categories: [String(organisation.tenant?.id ?? organisation.tenant) === String(harness.tenantA.id) ? category.id : categoryB.id],
+        organisation: organisation.id,
+        status: 'draft',
+        tenant: organisation.tenant,
+        title,
+        ...extra,
+      },
+      ...system,
+    })) as Doc
+
+  /** A GET as `user`, on the tenant named by `slug`, with `key` as the site key. */
+  const call = async (
+    path: 'history' | 'jobs',
+    { key = keyA, slug = harness.tenantA.slug, user = users.owner as null | User } = {},
+  ) => {
+    const headers = new Headers()
+    if (key) headers.set('x-site-key', key)
+    const req = await createPayloadRequest({
+      payload: harness.payload,
+      req: { headers, routeParams: { slug } } as never,
+      user: user as never,
+    })
+    const response = (await endpoint(path).handler(req)) as Response
+    return { body: (await response.json()) as Record<string, any>, status: response.status }
+  }
+
+  beforeAll(async () => {
+    harness = await bootTestPayload({
+      collections: [
+        creditLedgerCollection(),
+        orderCollection(),
+        withHooksGuards(jobsCollection({ richTextDescription: false, withOrder: true })),
+        couponCollection(),
+        organisationsCollection({ mediaSlug: null }),
+        planCollection(),
+        addOnCollection(),
+        locationsCollection({ requireTenant: true }),
+        ...withPlanRestrictionGuards(taxonomyCollections({ tenantScoped: true })),
+      ],
+      globalCollections: [SiteKeys],
+      tenantData: (which) => (which === 'A' ? { currency: 'VUV', timezone: 'Pacific/Efate' } : { currency: 'NZD', timezone: 'Pacific/Auckland' }),
+      tenantFields,
+      userFields,
+    })
+    const { payload, tenantA, tenantB } = harness
+
+    orgs.brew = await org(tenantA.id, 'Brew')
+    orgs.bank = await org(tenantA.id, 'Bank')
+    orgs.shop = await org(tenantB.id, 'Shop')
+
+    const employer = (tenant: number): User['tenants'] => [{ role: 'employer', tenant }]
+    users.owner = await makeUser('owner', employer(tenantA.id), { organisation: orgs.brew.id, organisationRole: 'owner' })
+    users.member = await makeUser('member', employer(tenantA.id), { organisation: orgs.brew.id, organisationRole: 'member' })
+    users.stranger = await makeUser('stranger', employer(tenantA.id), { organisation: orgs.bank.id, organisationRole: 'owner' })
+    users.ownerB = await makeUser('owner-b', employer(tenantB.id), { organisation: orgs.shop.id, organisationRole: 'owner' })
+    users.noOrg = await makeUser('no-org', employer(tenantA.id))
+    users.seeker = await makeUser('seeker', [{ role: 'seeker', tenant: tenantA.id }], { organisation: orgs.brew.id })
+    // Member of both tenants, but their organisation belongs to tenant B.
+    users.straddler = await makeUser('straddler', [{ role: 'employer', tenant: tenantA.id }, { role: 'employer', tenant: tenantB.id }], { organisation: orgs.shop.id, organisationRole: 'owner' })
+    users.manager = await makeUser('manager', [{ role: 'tenant-admin', tenant: tenantA.id }])
+
+    category = (await payload.create({ collection: 'job-categories', data: { name: 'Tourism', slug: 'tourism', tenant: tenantA.id }, ...system })) as Doc
+    categoryB = (await payload.create({ collection: 'job-categories', data: { name: 'Retail', slug: 'retail', tenant: tenantB.id }, ...system })) as Doc
+
+    jobs.brewDraft = await job(orgs.brew, 'Brew draft')
+    jobs.brewLive = await job(orgs.brew, 'Brew barista', { expiresAt: '2030-01-01T00:00:00.000Z', publishedAt: '2029-12-01T00:00:00.000Z', status: 'published' })
+    jobs.brewOld = await job(orgs.brew, 'Brew old', { status: 'published' })
+    await endJobEarly({ jobId: jobs.brewOld.id, payload, req: await createPayloadRequest({ payload, user: users.owner as never }), tenantScoped: true, user: users.owner })
+    jobs.bankLive = await job(orgs.bank, 'Bank teller', { status: 'published' })
+    jobs.shopLive = await job(orgs.shop, 'Shop assistant', { status: 'published' })
+
+    const order = (await payload.create({
+      collection: 'orders',
+      data: { currency: 'VUV', discount: 0, organisation: orgs.brew.id, paymentMethod: 'invoice', paymentProvider: 'invoice', status: 'paid', subtotal: 1, tax: 0, tenant: tenantA.id, total: 1 },
+      ...system,
+    })) as Doc
+    await grantCredits({ credits: 2, order: order.id, payload })
+
+    const keyForA = await generateSiteKey()
+    await payload.create({ collection: 'site-keys', data: { keyHash: keyForA.keyHash, label: 'A', tenant: tenantA.id }, ...system })
+    keyA = keyForA.key
+    const keyForB = await generateSiteKey()
+    await payload.create({ collection: 'site-keys', data: { keyHash: keyForB.keyHash, label: 'B', tenant: tenantB.id }, ...system })
+    keyB = keyForB.key
+  }, 120_000)
+
+  afterAll(async () => {
+    await harness?.destroy()
+  })
+
+  it('lists the signed-in employer’s own jobs with the actions each allows @S-044', async () => {
+    const result = await call('jobs')
+    expect(result.status).toBe(200)
+    expect(result.body.organisation).toEqual({ id: orgs.brew.id, name: 'Brew' })
+    const byTitle = Object.fromEntries((result.body.jobs as Doc[]).map((entry) => [entry.title, entry]))
+    expect(Object.keys(byTitle).slice().sort()).toEqual(['Brew barista', 'Brew draft', 'Brew old'])
+    expect(byTitle['Brew draft'].actions).toEqual(['cancel'])
+    expect(byTitle['Brew barista']).toMatchObject({ actions: ['end-early'], status: 'published' })
+    expect(byTitle['Brew old'].actions).toEqual(['relist'])
+    // Only what the dashboard shows: no organisation, plan, order or tenant internals.
+    expect(Object.keys(byTitle['Brew draft']).slice().sort()).toEqual(['actions', 'expiresAt', 'id', 'publishedAt', 'status', 'title'])
+  })
+
+  it('shows a colleague in the same organisation the same jobs @S-044', async () => {
+    const result = await call('jobs', { user: users.member })
+    expect(result.body.jobs.map((entry: Doc) => entry.id).slice().sort()).toEqual(
+      [jobs.brewDraft.id, jobs.brewLive.id, jobs.brewOld.id].slice().sort(),
+    )
+  })
+
+  it('never shows another organisation’s jobs, on the same tenant @S-044', async () => {
+    const mine = await call('jobs', { user: users.stranger })
+    expect(mine.body.organisation.name).toBe('Bank')
+    expect(mine.body.jobs.map((entry: Doc) => entry.title)).toEqual(['Bank teller'])
+    const titles = JSON.stringify((await call('jobs')).body)
+    expect(titles).not.toContain('Bank teller')
+    expect(titles).not.toContain('Shop assistant')
+  })
+
+  it('never shows another tenant’s jobs, even with that tenant’s own site key and slug @S-044', async () => {
+    // Tenant B's employer on tenant B sees only their own.
+    const own = await call('jobs', { key: keyB, slug: harness.tenantB.slug, user: users.ownerB })
+    expect(own.body.jobs.map((entry: Doc) => entry.title)).toEqual(['Shop assistant'])
+
+    // Tenant A's employer: a tenant B key with tenant B's slug, or tenant A's slug with B's key.
+    for (const attempt of [
+      { key: keyB, slug: harness.tenantB.slug },
+      { key: keyB, slug: harness.tenantA.slug },
+      { key: keyA, slug: harness.tenantB.slug },
+    ]) {
+      const result = await call('jobs', attempt)
+      expect([401, 403, 404]).toContain(result.status)
+      expect(JSON.stringify(result.body)).not.toContain('Shop assistant')
+      expect(JSON.stringify(result.body)).not.toContain('Brew')
+    }
+
+    // A user of both tenants whose organisation belongs to tenant B is refused on tenant A.
+    const crossed = await call('jobs', { user: users.straddler })
+    expect(crossed.status).toBe(404)
+    expect(JSON.stringify(crossed.body)).not.toContain('Shop')
+    expect((await call('history', { user: users.straddler })).status).toBe(404)
+  })
+
+  it('refuses a signed-out caller, a missing site key, a seeker, site staff (who have no account) and an employer without an organisation @S-044', async () => {
+    expect((await call('jobs', { user: null })).body.error.code).toBe('not_authenticated')
+    expect((await call('jobs', { key: '' })).status).toBe(401)
+    expect((await call('jobs', { user: users.seeker })).status).toBe(403)
+    // Site staff are not account users: they sign in to the admin panel.
+    expect((await call('jobs', { user: users.manager })).status).toBe(401)
+    expect((await call('jobs', { user: users.noOrg })).status).toBe(404)
+    // A tenant B employer is not a member of tenant A at all.
+    expect((await call('jobs', { user: users.ownerB })).status).toBe(401)
+  })
+
+  it('reads the organisation from the user record, not the request @S-044', async () => {
+    const headers = new Headers({ 'x-site-key': keyA })
+    const req = await createPayloadRequest({
+      payload: harness.payload,
+      req: {
+        headers,
+        query: { organisation: String(orgs.bank.id) },
+        routeParams: { id: String(orgs.bank.id), organisation: String(orgs.bank.id), slug: harness.tenantA.slug },
+      } as never,
+      user: users.owner as never,
+    })
+    const response = (await endpoint('jobs').handler(req)) as Response
+    const body = (await response.json()) as Record<string, any>
+    expect(body.organisation.name).toBe('Brew')
+    expect(JSON.stringify(body)).not.toContain('Bank teller')
+  })
+
+  it('offers end-early only when the tenant allows it @S-044', async () => {
+    await harness.payload.update({ collection: 'tenants', data: { jobPublication: { allowEndEarly: false } } as never, id: harness.tenantA.id, ...system })
+    try {
+      const result = await call('jobs')
+      expect(result.body.jobs.find((entry: Doc) => entry.title === 'Brew barista').actions).toEqual([])
+    } finally {
+      await harness.payload.update({ collection: 'tenants', data: { jobPublication: { allowEndEarly: true } } as never, id: harness.tenantA.id, ...system })
+    }
+    expect(jobActionsFor('published', false)).toEqual([])
+    expect(jobActionsFor('cancelled', true)).toEqual([])
+  })
+
+  it('returns the organisation’s history to its members only @S-069', async () => {
+    const result = await call('history')
+    expect(result.status).toBe(200)
+    expect(result.body.organisation).toBe(orgs.brew.id)
+    expect(result.body.totals.balance).toBe(2)
+    expect(result.body.entries.some((entry: Doc) => entry.kind === 'credit')).toBe(true)
+    expect(JSON.stringify(result.body)).not.toContain('Bank teller')
+
+    const other = await call('history', { user: users.stranger })
+    expect(other.body.organisation).toBe(orgs.bank.id)
+    expect(other.body.totals.balance).toBe(0)
+    expect((await call('history', { user: users.seeker })).status).toBe(403)
+    expect((await call('history', { user: null })).status).toBe(401)
+    expect((await call('history', { key: keyB, slug: harness.tenantB.slug })).status).toBe(401)
+  })
+})
+
+/** The jobs collection with the delete guards the harness teardown expects. */
+function withHooksGuards(collection: CollectionConfig): CollectionConfig {
+  return {
+    ...collection,
+    hooks: {
+      ...collection.hooks,
+      beforeDelete: [
+        refuseDeleteWhileInCreditLedger({ field: 'job', noun: 'job' }),
+        refuseDeleteWhileOrdered({ field: 'jobs', noun: 'job' }),
+        ...(collection.hooks?.beforeDelete ?? []),
+      ],
+    },
+  }
+}
