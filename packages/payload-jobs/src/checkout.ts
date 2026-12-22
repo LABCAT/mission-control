@@ -1263,3 +1263,59 @@ export const accountCheckoutEndpoints = (options: CheckoutEndpointOptions = {}):
     ),
   ]
 }
+
+export type JobCheckoutEndpointOptions = CheckoutOptions & Pick<AccountAuthOptions, 'rateLimiter'>
+
+/**
+ * `POST /api/<jobs>/:id/checkout` for single-tenant sites, where there is no tenant slug or
+ * account-auth contract. `relistJob` returns this URL there. The caller is a signed-in Payload
+ * user; the route names the job and the body may repeat `jobId` as long as both agree.
+ */
+export const jobCheckoutEndpoint = (options: JobCheckoutEndpointOptions = {}): Endpoint => ({
+  handler: async (req) => {
+    try {
+      const user = req.user as MissionControlUser | null | undefined
+      if (!user) throw new AccountAuthError({ code: 'not_authenticated', message: 'Not signed in.', status: 401 })
+      await enforceRateLimit({
+        action: 'checkout',
+        identifier: String(user.id),
+        options: { rateLimiter: options.rateLimiter },
+        req,
+        tenant: { id: 'single' },
+      })
+
+      const id = req.routeParams?.id
+      if ((typeof id !== 'string' && typeof id !== 'number') || !String(id)) {
+        throw new CheckoutError('invalid_request', 'Job id is required')
+      }
+
+      const parsed = await readJSON(req)
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new CheckoutError('invalid_request', 'The request body must be an object')
+      }
+      const body = parsed as Record<string, unknown>
+      if (body.jobId !== undefined && String(body.jobId) !== String(id)) {
+        throw new CheckoutError('invalid_request', 'The job id in the body must match the job in the URL')
+      }
+
+      const input = parseCheckoutInput({ ...body, jobId: id })
+      const result = await checkoutJob({ input, options, payload: req.payload, req, tenantID: null, user })
+      return accountResponse(result, result.created ? 201 : 200)
+    } catch (error) {
+      if (error instanceof CheckoutError) return errorResponse(error)
+      if (error instanceof AccountAuthError) {
+        return accountResponse({ error: { code: error.code, message: error.message } }, error.status, error.headers)
+      }
+      if (error instanceof Forbidden) {
+        return accountResponse(
+          { error: { code: 'view_as_blocked', message: 'This is not available while viewing the site as a user.' } },
+          403,
+        )
+      }
+      req.payload.logger.error({ err: error, msg: 'checkout: /:id/checkout failed' })
+      return accountResponse({ error: { code: 'server_error', message: 'Something went wrong.' } }, 500)
+    }
+  },
+  method: 'post',
+  path: '/:id/checkout',
+})

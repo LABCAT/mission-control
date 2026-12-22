@@ -258,6 +258,24 @@ The legacy meta key names are in one place (`LEGACY_ORDER_META`, `PACK_META_PREF
 Payments and JobRoller. Confirm them with a dry run against the live copy: a row whose total or pack balance
 cannot be read is counted and named, never guessed.
 
+## Alert subscribers and saved jobs (PJ-66)
+
+`pnpm wp-import alerts --tenant <slug> [--dry-run]` and `pnpm wp-import saved-jobs ...`. Applications, CVs,
+resumes, viewed jobs and MailChimp data are not read. Options on `alertsImporters()`: `alertMeta`, `frequency`,
+`unresolvedFilters`, `slugs`.
+
+- **`alerts`**: every user with `jr_alert_status = active` becomes ONE email-only, daily, confirmed alert with
+  the same filters, whether or not the user is migrated. Keywords, categories, types and locations are matched
+  to the tenant's own documents by legacy id, slug or name. A filter whose values all fail to match would widen
+  the alert to every job, so that alert fails by name (`unresolvedFilters: 'drop'` imports it without the
+  filter). The same address with the same filters is one alert. `lastSentAt` is the import time (silent
+  cutover). Matched by `legacyId` (WordPress user id); a re-run only refreshes the address.
+- **`saved-jobs`**: `_starred_jobs` becomes one saved job per migrated user and imported job; the rest is
+  skipped and counted. Matched by `legacyRef` (`wp-starred:<user>:<job>`).
+
+The filter meta key names are in `LEGACY_ALERT_META` and are a best reading of the legacy plugin: confirm them
+with a dry run against the live copy (targets: 248 alerts, 240 users with saved jobs).
+
 ## Sync mode (PJ-121)
 
 `pnpm wp-import sync --tenant <slug> [--dry-run] [--refresh-credentials] [--apply-deletions]` runs

@@ -39,6 +39,8 @@ import { tenantPackCreditsField } from './credit-settings'
 import { endOfLocalDayAfter } from './local-time'
 import { orderCollection, refuseDeleteWhileOrdered } from './orders'
 import { DEFAULT_PUBLICATION_SETTINGS, tenantPublicationSettings } from './publication'
+import { cancelJob, endJobEarly, jobActionEndpoints, relistJob } from './job-actions'
+import { JOB_SYSTEM_CONTEXT } from './job-status'
 import { tenantPublicationField } from './publication-settings'
 import { orderEventHook } from './plug-points/gate'
 import type { PaymentProviderRegistration } from './plug-points/definitions'
@@ -170,6 +172,7 @@ describe('checkout integration', () => {
   let enhanced: Doc
   let category: Doc
   let otherCategory: Doc
+  let categoryB: Doc
   let siteKeyA = ''
   const mailed: { subject: string; to: string }[] = []
 
@@ -312,6 +315,7 @@ describe('checkout integration', () => {
 
     category = (await payload.create({ collection: 'job-categories', data: { name: 'Tourism', slug: 'tourism', tenant: tenantA.id }, ...system })) as Doc
     otherCategory = (await payload.create({ collection: 'job-categories', data: { name: 'Finance', slug: 'finance', tenant: tenantA.id }, ...system })) as Doc
+    categoryB = (await payload.create({ collection: 'job-categories', data: { name: 'Retail', slug: 'retail', tenant: tenantB.id }, ...system })) as Doc
 
     const plan = async (tenant: number, data: Record<string, unknown>) =>
       (await payload.create({ collection: 'plans', data: { durationDays: 45, jobCredits: 1, tenant, ...data }, ...system })) as Doc
@@ -340,6 +344,161 @@ describe('checkout integration', () => {
 
   afterAll(async () => {
     await harness?.destroy()
+  })
+
+  describe('job actions (PJ-33)', () => {
+    // eslint-disable-next-line unicorn/consistent-function-scoping
+    const actionArgs = async (user: null | User, listing: Doc) => ({
+      jobId: listing.id,
+      payload,
+      req: await reqFor(user),
+      slugs: DEFAULT_PAYLOAD_JOBS_SLUGS,
+      tenantScoped: true,
+      tenantsSlug: 'tenants',
+      user,
+    })
+
+    it('ends a published job early, logs the employer, and never refunds its credit @S-044', async () => {
+      await giveCredits(orgs.brew, 1)
+      await payload.update({ collection: 'organisations', data: { trusted: true } as never, id: orgs.brew.id, ...system })
+      const listing = await job(orgs.brew)
+      await checkout(users.owner, { jobId: listing.id, useCredit: true })
+      expect((await ledger(orgs.brew)).filter((row) => String(row.job) === String(listing.id)).map((row) => row.delta)).toEqual([-1])
+
+      const result = await endJobEarly(await actionArgs(users.owner, await read('jobs', listing.id)))
+      expect(result.job.status).toBe('expired')
+      expect((await ledger(orgs.brew)).filter((row) => String(row.job) === String(listing.id)).map((row) => row.delta)).toEqual([-1])
+      expect((result.job.log as Doc[]).at(-1)).toMatchObject({ actor: 'employer', from: 'published', note: 'Ended early by employer', to: 'expired' })
+      await payload.update({ collection: 'organisations', data: { trusted: false } as never, id: orgs.brew.id, ...system })
+    })
+
+    it('cancels a pending job and refunds its reserved credit exactly once @S-044', async () => {
+      await giveCredits(orgs.brew, 1)
+      await payload.update({ collection: 'tenants', data: { jobPublication: { ...DEFAULT_PUBLICATION_SETTINGS, moderation: 'always' } } as never, id: harness.tenantA.id, ...system })
+      const listing = await job(orgs.brew)
+      const checkedOut = await checkout(users.owner, { jobId: listing.id, useCredit: true })
+      expect(checkedOut.job.status).toBe('pending')
+      expect((await ledger(orgs.brew)).filter((row) => String(row.job) === String(listing.id)).map((row) => row.delta)).toEqual([-1])
+
+      const cancelled = await cancelJob(await actionArgs(users.owner, await read('jobs', listing.id)))
+      expect(cancelled.job.status).toBe('cancelled')
+      expect((cancelled.job.log as Doc[]).at(-1)).toMatchObject({ actor: 'employer', from: 'pending', note: 'Cancelled before publication', to: 'cancelled' })
+      expect((await ledger(orgs.brew)).filter((row) => String(row.job) === String(listing.id)).map((row) => row.delta)).toEqual([-1, 1])
+      await expect(cancelJob(await actionArgs(users.owner, await read('jobs', listing.id)))).rejects.toMatchObject({ code: 'invalid_status' })
+      expect((await ledger(orgs.brew)).filter((row) => String(row.job) === String(listing.id)).map((row) => row.delta)).toEqual([-1, 1])
+      await payload.update({ collection: 'tenants', data: { jobPublication: DEFAULT_PUBLICATION_SETTINGS } as never, id: harness.tenantA.id, ...system })
+    })
+
+    it('cancels a held job and its order together, for a member without purchase rights @S-044', async () => {
+      const listing = await job(orgs.brew)
+      const held = await checkout(users.member, { jobId: listing.id })
+      expect(held).toMatchObject({ order: { status: 'waiting_for_purchase' }, waitingForPurchase: true })
+      expect((await read('jobs', listing.id)).status).toBe('waiting_for_purchase')
+
+      const cancelled = await cancelJob(await actionArgs(users.member, await read('jobs', listing.id)))
+      expect(cancelled.job.status).toBe('cancelled')
+      expect((await read('jobs', listing.id)).status).toBe('cancelled')
+      expect((await read('orders', held.order.id as number)).status).toBe('cancelled')
+
+      // A second cancel is refused and leaves both as they are.
+      await expect(cancelJob(await actionArgs(users.member, await read('jobs', listing.id)))).rejects.toMatchObject({ code: 'invalid_status' })
+      expect((await read('orders', held.order.id as number)).status).toBe('cancelled')
+    })
+
+    it('lets staff end a job early only while their tenant allows it, per tenant @S-044', async () => {
+      const setting = (tenant: number, allowEndEarly: boolean | undefined) =>
+        payload.update({ collection: 'tenants', data: { jobPublication: { ...DEFAULT_PUBLICATION_SETTINGS, allowEndEarly } } as never, id: tenant, ...system })
+      try {
+        await setting(harness.tenantA.id, false)
+        const listing = await job(orgs.brew, { status: 'published' })
+        await expect(endJobEarly(await actionArgs(users.owner, listing))).rejects.toMatchObject({ code: 'end_early_disabled', status: 403 })
+        await expect(endJobEarly(await actionArgs(harness.tenantAdminA as User, listing))).rejects.toMatchObject({ code: 'end_early_disabled' })
+        // The setting is not a way to probe: a stranger still gets not-found.
+        await expect(endJobEarly(await actionArgs(users.stranger, listing))).rejects.toMatchObject({ code: 'not_found' })
+        expect((await read('jobs', listing.id)).status).toBe('published')
+
+        // Another tenant's setting is its own: tenant B is untouched by tenant A's switch.
+        const otherTenantJob = await job(orgs.shop, { categories: [categoryB.id], status: 'published', tenant: harness.tenantB.id })
+        expect((await endJobEarly(await actionArgs(users.ownerB, otherTenantJob))).job.status).toBe('expired')
+
+        await setting(harness.tenantA.id, true)
+        expect((await endJobEarly(await actionArgs(users.owner, listing))).job.status).toBe('expired')
+      } finally {
+        await payload.update({ collection: 'tenants', data: { jobPublication: DEFAULT_PUBLICATION_SETTINGS } as never, id: harness.tenantA.id, ...system })
+      }
+    })
+
+    it('refuses cross-organisation actions, ends of non-live jobs, and relisting non-expired jobs @S-044', async () => {
+      const draft = await job(orgs.brew)
+      await expect(cancelJob(await actionArgs(users.stranger, draft))).rejects.toMatchObject({ code: 'not_found' })
+      await expect(endJobEarly(await actionArgs(users.owner, draft))).rejects.toMatchObject({ code: 'invalid_status' })
+      await expect(relistJob(await actionArgs(users.owner, draft))).rejects.toMatchObject({ code: 'invalid_status' })
+      const expired = { ...draft, status: 'expired' }
+      await expect(relistJob(await actionArgs(users.stranger, expired))).rejects.toMatchObject({ code: 'not_found' })
+      await expect(cancelJob(await actionArgs(null, draft))).rejects.toMatchObject({ code: 'not_found' })
+    })
+
+    it('allows only members of the organisation and managers of the job tenant @S-044', async () => {
+      const listing = await job(orgs.brew, { status: 'published' })
+      const managerArgs = await actionArgs(harness.tenantAdminA as User, listing)
+      expect((await endJobEarly(managerArgs)).job.status).toBe('expired')
+
+      const otherTenantJob = await job(orgs.shop, { categories: [categoryB.id], tenant: harness.tenantB.id })
+      await expect(cancelJob(await actionArgs(harness.tenantAdminA as User, otherTenantJob))).rejects.toMatchObject({ code: 'not_found' })
+    })
+
+    it('lets a tenant-admin who belongs to an organisation relist another organisation’s job @S-043 @S-044', async () => {
+      const adminWithOrganisation = await makeUser(
+        'admin-with-organisation',
+        [{ role: 'tenant-admin', tenant: harness.tenantA.id }],
+        { organisation: orgs.bank.id, organisationRole: 'owner' },
+      )
+      const listing = await job(orgs.brew, { plan: plans.regular.id, status: 'published' })
+      const req = await reqFor(adminWithOrganisation)
+      req.context[JOB_SYSTEM_CONTEXT] = true
+      await payload.update({ collection: 'jobs', data: { status: 'expired' } as never, id: listing.id, overrideAccess: true, req })
+      delete req.context[JOB_SYSTEM_CONTEXT]
+
+      const result = await relistJob(await actionArgs(adminWithOrganisation, await read('jobs', listing.id)))
+      expect(result.job).toMatchObject({ status: 'draft', organisation: orgs.brew.id, plan: plans.regular.id, title: listing.title })
+    })
+
+    it('exposes the three CMS action endpoints @S-043 @S-044', async () => {
+      const endpoints = jobActionEndpoints()
+      expect(endpoints.map(({ method, path }) => `${method} ${path}`)).toEqual([
+        'post /:id/end-early',
+        'post /:id/cancel',
+        'post /:id/relist',
+      ])
+      const listing = await job(orgs.brew)
+      const endpoint = endpoints.find(({ path }) => path === '/:id/cancel')!
+      const req = await createPayloadRequest({
+        payload,
+        req: { headers: new Headers(), routeParams: { id: String(listing.id) } } as never,
+        user: users.owner as never,
+      })
+      const response = (await endpoint.handler(req)) as Response
+      expect(response.status).toBe(200)
+      expect((await read('jobs', listing.id)).status).toBe('cancelled')
+    })
+
+    it('duplicates an expired job as a draft and logs the relist in organisation history @S-043 @S-044', async () => {
+      const listing = await job(orgs.brew, { plan: plans.regular.id, status: 'published' })
+      const req = await reqFor(users.owner)
+      req.context[JOB_SYSTEM_CONTEXT] = true
+      await payload.update({ collection: 'jobs', data: { status: 'expired' } as never, id: listing.id, overrideAccess: true, req })
+      delete req.context[JOB_SYSTEM_CONTEXT]
+
+      const result = await relistJob(await actionArgs(users.owner, await read('jobs', listing.id)))
+      expect(result.job).toMatchObject({ status: 'draft', title: listing.title, organisation: orgs.brew.id, plan: plans.regular.id })
+      expect(result.job.id).not.toBe(listing.id)
+      expect(result.checkoutUrl).toBe(`/api/tenants/${harness.tenantA.slug}/account/checkout`)
+      expect(result.checkoutInput).toEqual({ jobId: result.job.id, planId: plans.regular.id })
+      expect((await read('jobs', listing.id)).status).toBe('expired')
+      expect(((await read('jobs', listing.id)).log as Doc[]).at(-1)).toMatchObject({ event: 'status', note: `Relisted as job ${result.job.id}` })
+      const history = await organisationHistory({ organisation: orgs.brew.id, payload })
+      expect(history.entries.some((entry) => entry.event === 'relisted' && String(entry.job?.id) === String(listing.id))).toBe(true)
+    })
   })
 
   describe('emails', () => {
@@ -958,7 +1117,6 @@ describe('checkout integration', () => {
 
       // Tenant B (no settings, generic defaults) is untouched by A's moderation.
       await setTrusted(orgs.shop, true)
-      const categoryB = (await payload.create({ collection: 'job-categories', data: { name: 'Retail', slug: 'retail', tenant: harness.tenantB.id }, ...system })) as Doc
       const other = await job(orgs.shop, { categories: [categoryB.id], tenant: harness.tenantB.id })
       const bought = await checkout(users.ownerB, { jobId: other.id, planId: plans.b.id }, harness.tenantB.id)
       expect(bought.job.status).toBe('published')
