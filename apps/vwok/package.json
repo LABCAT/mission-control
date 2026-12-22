@@ -11,7 +11,8 @@
     "lighthouse:listing": "pnpm --filter @mission-control/launchpad build && lhci autorun --config=lighthouserc.listing.json",
     "preview": "astro preview",
     "test": "vitest run",
-    "typecheck": "astro check"
+    "typecheck": "astro check",
+    "smoke:og": "astro build && node scripts/og-smoke.mjs"
   },
   "dependencies": {
     "@labcat2020/rocketship": "0.3.0",

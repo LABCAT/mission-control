@@ -314,6 +314,7 @@ export const auditTenantDelete = (): CollectionBeforeDeleteHook => async ({ id, 
  * add-on collections) goes last, alphabetically, so the order stays predictable.
  */
 const preferredOrder = (slugs: PayloadJobsCollectionSlugs): string[] => [
+  slugs.savedJobs,
   APPLICATIONS_SLUG,
   APPLICATION_FILES_SLUG,
   slugs.jobs,

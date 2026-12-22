@@ -73,6 +73,11 @@ jobs:
       # Cloudflare adapter's Worker entry — so it measures what Cloudflare serves, not a dev server.
       - run: pnpm --filter @mission-control/vwok lighthouse
       - run: pnpm --filter @mission-control/vwok lighthouse:listing
+      # Runtime evidence for the share-image routes (PJ-105): the built Worker under
+      # `astro preview` answers /og/home.png, a live job card and a public organisation card
+      # with 200 image/png at 1200x630 against the fixture CMS.
+      - name: Share image smoke
+        run: pnpm --filter @mission-control/vwok smoke:og
       - name: Upload the Lighthouse report
         if: always()
         uses: actions/upload-artifact@v4
