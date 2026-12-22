@@ -4473,3 +4473,36 @@ stories:
       - packages/payload-jobs/src/my-applications-endpoint.test.ts
       - packages/launchpad/src/my-applications/my-applications.test.ts
       - apps/vwok/src/my-applications-handlers.test.ts
+
+  - id: S-395
+    area: Seeker account
+    role: seeker
+    story: "A signed-in seeker edits their name and changes their password or signs out other devices, from the account."
+    steps:
+      - "Open My details in the account, change the name, save."
+      - "Open Sign-in options, change the password with the current one, or sign out other devices."
+    expected: "Only the signed-in seeker's own details are read or changed. A wrong current password changes nothing, a new password ends the other sessions but not this one, and nothing can be changed while a super admin is viewing as the user."
+    settings: []
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/seeker-account.test.ts
+      - packages/launchpad/src/seeker-account/seeker-account.test.ts
+      - apps/vwok/src/seeker-account-handlers.test.ts
+
+  - id: S-396
+    area: Seeker account
+    role: seeker
+    story: "A signed-in seeker manages their job alerts from the account: frequency, pause and delete."
+    steps:
+      - "Open Job alerts in the account."
+      - "Change one alert to weekly, pause another, delete a third."
+    expected: "The list is the alerts of the seeker's own address on this site and nothing else; changes save in place, and no change is possible during a view-as session."
+    settings:
+      - alerts.multiple
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs-alerts/src/account-alerts.test.ts
+      - packages/launchpad/src/seeker-account/seeker-account.test.ts
+      - apps/vwok/src/seeker-account-handlers.test.ts

@@ -16,12 +16,16 @@ export type MyApplicationsClient = {
 export type ApplicationDoc = {
   createdAt?: string
   id: number | string
+  /** Derived by the CMS from the job: still `open`, `closed`, or the job is `unavailable`. */
+  status?: 'closed' | 'open' | 'unavailable'
   job?: null | { expiresAt?: null | string; id?: number | string; slug?: null | string; status?: null | string; title?: null | string }
 }
 
 export type ApplicationRow = {
   /** The job has closed since. The application stays listed. */
   closed: boolean
+  /** What the seeker is told: the application was sent, and whether the job is still open. */
+  statusLabel: string
   href: null | string
   id: number | string
   sentAt: null | string
@@ -64,19 +68,29 @@ export const listMyApplications = async (
   return { ok: true, value: docs }
 }
 
+export const APPLICATION_STATUS_LABELS = {
+  closed: 'Sent. The job has closed',
+  open: 'Sent. The job is still open',
+  unavailable: 'Sent. The job was removed',
+} as const
+
 export const applicationRows = (docs: ApplicationDoc[], now: Date = new Date()): ApplicationRow[] =>
   docs.map((doc) => {
     const job = doc.job ?? null
     const slug = job?.slug?.trim()
 
+    const closed =
+      job === null ||
+      (job.status !== undefined && job.status !== null && job.status !== 'published') ||
+      (typeof job.expiresAt === 'string' && Date.parse(job.expiresAt) <= now.getTime())
+    const status = doc.status ?? (job === null ? 'unavailable' : closed ? 'closed' : 'open')
+
     return {
-      closed:
-        job === null ||
-        (job.status !== undefined && job.status !== null && job.status !== 'published') ||
-        (typeof job.expiresAt === 'string' && Date.parse(job.expiresAt) <= now.getTime()),
+      closed,
       href: slug ? `/jobs/${encodeURIComponent(slug)}` : null,
       id: doc.id,
       sentAt: doc.createdAt ?? null,
+      statusLabel: APPLICATION_STATUS_LABELS[status],
       title: job?.title?.trim() || 'Job no longer available',
     }
   })
