@@ -14,6 +14,11 @@ describe('descriptionToSearchText @S-013', () => {
     expect(descriptionToSearchText(doc(p(t('fo'), t('o'), t('bar')), p(t('  two\n  words '))))).toBe('foobar two words')
   })
 
+  it('keeps the order of text on both sides of a link, and ignores a link node\'s own fields', () => {
+    const link = { type: 'link', fields: { text: 'NO' }, children: [t('B')] }
+    expect(descriptionToSearchText(doc(p(t('A'), link, t('C'), { type: 'linebreak' }, t('D')), p(t('E'))))).toBe('ABC D E')
+  })
+
   it('reads text nested in lists and links', () => {
     const list = { type: 'list', children: [{ type: 'listitem', children: [t('Item '), { type: 'link', children: [t('here')] }] }] }
     expect(descriptionToSearchText(doc(list))).toBe('Item here')

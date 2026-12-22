@@ -157,6 +157,23 @@ describe('listingWhere', () => {
     })
   })
 
+  it('also matches a location named by the keyword, with its sub-locations @S-013', () => {
+    const keywordOr = (q: string) =>
+      listingWhere({ facets, filters: { q }, now: NOW }).and?.find((clause) => 'or' in clause && Array.isArray(clause.or) && clause.or.length > 3)
+
+    expect(keywordOr('EFATE')).toEqual({
+      or: [
+        { companyName: { like: 'EFATE' } },
+        { title: { like: 'EFATE' } },
+        { descriptionText: { like: 'EFATE' } },
+        { location: { in: [11, 12] } },
+      ],
+    })
+    // Every word must be in the name; a keyword that names no place adds no location clause.
+    expect(keywordOr('port vila')).toMatchObject({ or: expect.arrayContaining([{ location: { in: [12] } }]) })
+    expect(keywordOr('port chef')).toBeUndefined()
+  })
+
   it('matches a category, a type or a location by the slug the URL carried', () => {
     expect(baseWhere({ category: 'trades' })).toContain('"categories":{"in":[2]}')
     expect(baseWhere({ type: 'voluntary' })).toContain('"jobType":{"equals":22}')

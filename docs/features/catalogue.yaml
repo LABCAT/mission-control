@@ -291,7 +291,7 @@ stories:
     story: "A visitor uses keyword search across job titles, descriptions, organisations and locations."
     steps:
       - "Enter a keyword in the search box and submit."
-    expected: "Results match the keyword in the job title, the organisation name or the description (kept as plain text in a hidden, stored column), through Postgres search, with a clean results URL and empty-state copy."
+    expected: "Results match the keyword in the job title, the organisation name, the description (kept as plain text in a hidden, stored column) or a location name (with its sub-locations), through Postgres search, with a clean results URL and empty-state copy."
     settings:
       - search.keyword
     mvp: true
