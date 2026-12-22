@@ -72,7 +72,7 @@ describe('job form page @S-026', () => {
     expect(page.kind === 'redirect' && page.location).toContain(encodeURIComponent('/account/jobs/new'))
   })
 
-  it('saves a new draft without status, plan, tenant or organisation and goes on to the plan choice', async () => {
+  it('saves the first step as a draft without status, plan, tenant or organisation and goes on to the details step', async () => {
     const spy = mockCMS({ body: { job: JOB }, status: 201 })
     const page = await runJobFormPage(
       post([['title', ' Chef '], ['jobType', '3'], ['categories', '1'], ['location', '2'], ['applyOnline', 'on'], ['status', 'live'], ['plan', '5'], ['tenant', '9']]),
@@ -80,7 +80,7 @@ describe('job form page @S-026', () => {
       null,
     )
 
-    expect(page).toMatchObject({ kind: 'redirect', location: '/account/checkout/plan?job=12' })
+    expect(page).toMatchObject({ kind: 'redirect', location: '/account/jobs/12/edit' })
     const [[url, init]] = accountCalls(spy)
     expect(url).toContain('/account/jobs')
     expect(init.method).toBe('POST')
@@ -92,7 +92,7 @@ describe('job form page @S-026', () => {
     expect(sent).not.toHaveProperty('organisation')
   })
 
-  it('saves changes to an existing draft at its own address', async () => {
+  it('saves the details step on the existing draft and goes on to the plan choice', async () => {
     const spy = mockCMS({ body: { job: JOB } })
     const page = await runJobFormPage(post([['title', 'Chef']], undefined, '/account/jobs/12/edit'), env, '12')
 

@@ -31,7 +31,7 @@ if (page.kind === 'unavailable') Astro.response.status = 503
   <Container>
     <h1>Post a job</h1>
     {page.kind === 'ready' ? (
-      <JobFormView action={NEW_JOB_PATH} error={page.error} form={page.form} options={page.options} problems={page.problems} />
+      <JobFormView step="details" action={NEW_JOB_PATH} error={page.error} form={page.form} options={page.options} problems={page.problems} />
     ) : (
       <p role="alert">You cannot post a job from here right now. <a href={ACCOUNT_PATH}>Back to your jobs</a></p>
     )}

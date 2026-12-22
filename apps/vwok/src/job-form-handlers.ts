@@ -155,7 +155,11 @@ export const runJobFormPage = async (request: Request, env: JobFormEnv, id: null
 
     const input = readForm(data)
     const result = await saveJobForm(client, token, { ...input, id })
-    if (result.ok) return redirectTo(planChoicePath(result.form.id ?? id ?? ''))
+    if (result.ok) {
+      const saved = result.form.id ?? id ?? ''
+      // The first step (the basics) makes the draft and moves on to the details; the second goes to the plan.
+      return redirectTo(id === null ? editJobPath(saved) : planChoicePath(saved))
+    }
     if (result.code === 'not_authenticated') return expired()
     if (result.code === 'not_found') return { kind: 'not-found' }
 
