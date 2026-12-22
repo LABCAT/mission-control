@@ -41,6 +41,7 @@ describe('account jobs and history endpoints', () => {
   const orgs: Record<string, Doc> = {}
   const jobs: Record<string, Doc> = {}
   let category: Doc
+  let plan: Doc
   let categoryB: Doc
   let keyA = ''
   let keyB = ''
@@ -132,7 +133,8 @@ describe('account jobs and history endpoints', () => {
     category = (await payload.create({ collection: 'job-categories', data: { name: 'Tourism', slug: 'tourism', tenant: tenantA.id }, ...system })) as Doc
     categoryB = (await payload.create({ collection: 'job-categories', data: { name: 'Retail', slug: 'retail', tenant: tenantB.id }, ...system })) as Doc
 
-    jobs.brewDraft = await job(orgs.brew, 'Brew draft')
+    plan = (await payload.create({ collection: 'plans', data: { durationDays: 30, jobCredits: 1, key: 'regular', name: 'Regular', price: 3900, tenant: tenantA.id }, ...system })) as Doc
+    jobs.brewDraft = await job(orgs.brew, 'Brew draft', { plan: plan.id })
     jobs.brewLive = await job(orgs.brew, 'Brew barista', { expiresAt: '2030-01-01T00:00:00.000Z', publishedAt: '2029-12-01T00:00:00.000Z', status: 'published' })
     jobs.brewOld = await job(orgs.brew, 'Brew old', { status: 'published' })
     await endJobEarly({ jobId: jobs.brewOld.id, payload, req: await createPayloadRequest({ payload, user: users.owner as never }), tenantScoped: true, user: users.owner })
@@ -165,10 +167,14 @@ describe('account jobs and history endpoints', () => {
     const byTitle = Object.fromEntries((result.body.jobs as Doc[]).map((entry) => [entry.title, entry]))
     expect(Object.keys(byTitle).slice().sort()).toEqual(['Brew barista', 'Brew draft', 'Brew old'])
     expect(byTitle['Brew draft'].actions).toEqual(['cancel'])
+    // A draft names its plan so it can be paid for; no other job does.
+    expect(byTitle['Brew draft'].planId).toBe(plan.id)
+    expect(byTitle['Brew barista'].planId).toBeNull()
+    expect(byTitle['Brew old'].planId).toBeNull()
     expect(byTitle['Brew barista']).toMatchObject({ actions: ['end-early'], status: 'published' })
     expect(byTitle['Brew old'].actions).toEqual(['relist'])
-    // Only what the dashboard shows: no organisation, plan, order or tenant internals.
-    expect(Object.keys(byTitle['Brew draft']).slice().sort()).toEqual(['actions', 'expiresAt', 'id', 'publishedAt', 'status', 'title'])
+    // Only what the dashboard shows: no organisation, order or tenant internals (a draft's plan id is how it is paid for).
+    expect(Object.keys(byTitle['Brew draft']).slice().sort()).toEqual(['actions', 'expiresAt', 'id', 'planId', 'publishedAt', 'status', 'title'])
   })
 
   it('shows a colleague in the same organisation the same jobs @S-044', async () => {
