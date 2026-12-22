@@ -2781,6 +2781,9 @@ stories:
     status: built
     tests:
       - packages/payload-wp-import/src/importers/pages.test.ts
+      - packages/payload-wp-import/src/importers/pages.integration.test.ts
+      - packages/rocketship-payload/src/blocks.test.ts
+      - packages/rocketship-payload/src/astro/renderers.test.ts
 
   - id: S-262
     area: Import and cutover
