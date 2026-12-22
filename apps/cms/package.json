@@ -19,6 +19,7 @@
     "offboard": "cross-env NODE_OPTIONS=--no-deprecation payload run src/tenant-offboard.ts",
     "wp-import": "cross-env NODE_OPTIONS=--no-deprecation payload run src/wp-import.ts",
     "wp-import-media": "cross-env NODE_OPTIONS=--no-deprecation payload run src/wp-import-media.ts",
+    "wp-verify": "cross-env NODE_OPTIONS=--no-deprecation payload run src/wp-verify.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

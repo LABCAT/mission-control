@@ -4512,3 +4512,17 @@ stories:
       - packages/payload-jobs-alerts/src/account-alerts.test.ts
       - packages/launchpad/src/seeker-account/seeker-account.test.ts
       - apps/vwok/src/seeker-account-handlers.test.ts
+
+  - id: S-397
+    area: Migration
+    role: super admin
+    story: "A super admin compares the legacy counts with what was imported, entity by entity."
+    steps:
+      - "Run pnpm wp-verify --tenant <slug> after the import, against a copy of the legacy database."
+      - "Open summary.md and the report of any entity marked FAIL."
+    expected: "Each entity shows legacy, skipped, failed and new counts, the command exits non-zero when the counts differ by more than the skipped total or a row failed, nothing is written, and the alert meta keys are checked against the legacy database."
+    settings: []
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-wp-import/src/verify/verify.test.ts
