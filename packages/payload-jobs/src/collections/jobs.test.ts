@@ -475,6 +475,20 @@ describe('jobs', () => {
       expect(found.docs.map((doc) => doc.id)).toEqual([id])
       expect(found.docs[0]).not.toHaveProperty('descriptionText')
 
+      // Every word must match, in any order and as part of a longer word; a missing word matches nothing.
+      const search = async (like: string) =>
+        (
+          await harness.payload.find({
+            collection: JOBS_SLUG,
+            depth: 0,
+            overrideAccess: false,
+            req,
+            where: { descriptionText: { like } },
+          })
+        ).docs.map((doc) => doc.id)
+      expect(await search('licence zebra')).toEqual([id])
+      expect(await search('licence helicopter')).toEqual([])
+
       const one = await harness.payload.findByID({ collection: JOBS_SLUG, depth: 0, id, overrideAccess: false, req })
       expect(one).not.toHaveProperty('descriptionText')
     })
