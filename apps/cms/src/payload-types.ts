@@ -1009,9 +1009,9 @@ export interface FeatureBoxesBlock {
     icon?: string | null;
     title: string;
     body?: string | null;
-    link: {
-      label: string;
-      href: string;
+    link?: {
+      label?: string | null;
+      href?: string | null;
       variant?: ('primary' | 'secondary') | null;
     };
     id?: string | null;
@@ -1043,9 +1043,9 @@ export interface CardGridBlock {
     image?: (number | null) | Media;
     title: string;
     body?: string | null;
-    link: {
-      label: string;
-      href: string;
+    link?: {
+      label?: string | null;
+      href?: string | null;
       variant?: ('primary' | 'secondary') | null;
     };
     id?: string | null;

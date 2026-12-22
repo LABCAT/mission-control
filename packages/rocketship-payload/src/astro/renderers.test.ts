@@ -65,6 +65,24 @@ describe('renderer href guard', () => {
     expect(html).toContain('Unsafe')
   })
 
+  it('renders no link for an empty feature-box or card link group @S-261', async () => {
+    // A group left empty comes back from the database as nulls, not as a missing key.
+    const empty = { href: null, label: null, variant: 'primary' }
+    const boxes = await render(FeatureBoxes, {
+      blockType: 'feature-boxes',
+      items: [{ link: empty, title: 'Feature' }],
+    })
+    const cards = await render(CardGrid, {
+      blockType: 'card-grid',
+      cards: [{ link: empty, title: 'Card' }],
+    })
+
+    for (const html of [boxes, cards]) {
+      expect(html).not.toContain('<a ')
+      expect(html).not.toContain('rp-link-text')
+    }
+  })
+
   it('renders an unsafe card-grid link as plain text', async () => {
     const html = await render(CardGrid, {
       blockType: 'card-grid',

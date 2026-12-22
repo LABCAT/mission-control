@@ -361,6 +361,9 @@ importers:
       '@mission-control/payload-jobs':
         specifier: workspace:*
         version: link:../payload-jobs
+      '@mission-control/rocketship-payload':
+        specifier: workspace:*
+        version: link:../rocketship-payload
       '@types/node':
         specifier: 24.12.3
         version: 24.12.3

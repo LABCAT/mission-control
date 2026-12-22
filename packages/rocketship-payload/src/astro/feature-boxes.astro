@@ -6,7 +6,7 @@ import Stack from '@labcat2020/rocketship/components/Stack'
 import Typography from '@labcat2020/rocketship/components/Typography'
 
 import './blocks.css'
-import { safeHref } from '../href'
+import { hasLink, safeHref } from '../href'
 import type { FeatureBoxesBlock } from '../types'
 
 type Props = {
@@ -35,7 +35,7 @@ const columns = block.items.length > 2 ? 3 : 2
       <Grid columns={columns}>
         {
           block.items.map((item) => {
-            const href = item.link ? safeHref(item.link.href) : null
+            const href = hasLink(item.link) ? safeHref(item.link?.href) : null
             return (
               <Card as="article">
                 {item.icon && (
@@ -45,13 +45,13 @@ const columns = block.items.length > 2 ? 3 : 2
                 )}
                 <h3 class="rs-card__title">{item.title}</h3>
                 {item.body && <p class="rs-card__description">{item.body}</p>}
-                {item.link &&
+                {hasLink(item.link) &&
                   (href ? (
                     <a class="rs-card__link" href={href}>
-                      {item.link.label}
+                      {item.link?.label}
                     </a>
                   ) : (
-                    <span class="rp-link-text">{item.link.label}</span>
+                    <span class="rp-link-text">{item.link?.label}</span>
                   ))}
               </Card>
             )

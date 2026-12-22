@@ -17,6 +17,13 @@ export type BlockLink = {
   variant?: 'primary' | 'secondary' | null
 }
 
+/** A feature-box or card link, which may be left empty: an empty group is stored as nulls. */
+export type OptionalBlockLink = {
+  href?: null | string
+  label?: null | string
+  variant?: 'primary' | 'secondary' | null
+}
+
 export type BlockBase<TBlockType extends string> = {
   blockName?: null | string
   blockType: TBlockType
@@ -34,7 +41,7 @@ export type HeroBlock = BlockBase<'hero'> & {
 export type FeatureBox = {
   body?: null | string
   icon?: null | string
-  link?: BlockLink | null
+  link?: OptionalBlockLink | null
   title: string
 }
 
@@ -61,7 +68,7 @@ export type RichTextBlock = BlockBase<'rich-text'> & {
 export type CardGridItem = {
   body?: null | string
   image?: BlockMedia | number | null
-  link?: BlockLink | null
+  link?: OptionalBlockLink | null
   title: string
 }
 
