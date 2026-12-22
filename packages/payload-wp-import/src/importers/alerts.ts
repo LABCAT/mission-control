@@ -152,7 +152,8 @@ type Ids = readonly (number | string)[]
 /** Within-run identity of an alert, the same idea as the collection's `filterKey`. */
 export const alertDedupeKey = (email: string, filters: { categories: Ids; keywords: null | string; locations: Ids; types: Ids }): string => {
   const ids = (list: Ids) => sortedCopy([...new Set(list.map(String))], (a, b) => a.localeCompare(b)).join(',')
-  return [email, (filters.keywords ?? '').toLowerCase(), ids(filters.categories), ids(filters.types), ids(filters.locations)].join('|')
+  // JSON, so no field can run into the next (keywords may hold any character).
+  return JSON.stringify([email, (filters.keywords ?? '').toLowerCase(), ids(filters.categories), ids(filters.types), ids(filters.locations)])
 }
 
 // ---------------------------------------------------------------------------------------------

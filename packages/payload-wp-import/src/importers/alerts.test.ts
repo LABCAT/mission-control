@@ -132,6 +132,17 @@ describe('legacy list parsing', () => {
     expect(alertDedupeKey('a@example.com', base)).toBe(alertDedupeKey('a@example.com', { ...base, categories: ['1', '2'], keywords: 'driver' }))
     expect(alertDedupeKey('a@example.com', base)).not.toBe(alertDedupeKey('a@example.com', { ...base, keywords: null }))
   })
+
+  it('never lets two different searches share a key, whatever characters the keywords hold', () => {
+    const none = { categories: [], locations: [], types: [] }
+    // Joined with `|`, both of these would read `a@example.com|x|1||`.
+    expect(alertDedupeKey('a@example.com', { ...none, categories: [1], keywords: 'x' })).not.toBe(
+      alertDedupeKey('a@example.com', { ...none, keywords: 'x|1' }),
+    )
+    expect(alertDedupeKey('a@example.com', { ...none, keywords: 'x|' , types: [2]})).not.toBe(
+      alertDedupeKey('a@example.com', { ...none, keywords: 'x', locations: ['|2'] }),
+    )
+  })
 })
 
 describe('alerts importer', () => {
