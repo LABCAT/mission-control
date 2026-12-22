@@ -45,6 +45,14 @@ describe('dashboard job actions @S-044 @S-043', () => {
     expect(spy).not.toHaveBeenCalled()
   })
 
+  it('does not relist yet, and never asks the CMS to make a draft nobody can pay for', async () => {
+    const spy = mockCMS({})
+    const response = await handleJobAction(post(), env, '12', 'relist')
+
+    expect(response.status).toBe(404)
+    expect(spy).not.toHaveBeenCalled()
+  })
+
   it('sends a visitor with no session to sign-in and back to the dashboard', async () => {
     const spy = mockCMS({})
     const response = await handleJobAction(post({ origin: ORIGIN }), env, '12', 'cancel')

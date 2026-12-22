@@ -77,6 +77,6 @@ export const JOB_ACTION_NOTICES: Record<string, string> = {
   invalid_request: 'That request was not valid.',
   invalid_status: 'That job cannot be changed from its current status.',
   not_found: 'We could not find that job.',
-  relist: 'The job was copied to a new draft. Finish it from your jobs list.',
+  relist: 'The job was copied to a new draft.',
   unavailable: 'Something went wrong. Try again in a few minutes.',
 }
