@@ -192,6 +192,47 @@ export const evaluateEntity = (args: {
   return { ...base, actual: count, difference, extra, status }
 }
 
+/**
+ * Importers that write into one collection (`organisations` and `job-organisations`) cannot be
+ * counted apart: the documents carry the same legacy key. Their counts are judged together, on
+ * the collection's one count, and each entity then shows only what it matched itself.
+ */
+export const shareCollections = (entities: EntityReport[]): void => {
+  const groups = new Map<string, EntityReport[]>()
+  for (const entity of entities) {
+    if (entity.kind !== 'import' || entity.aborted || entity.actual === undefined) continue
+    groups.set(entity.collection, [...(groups.get(entity.collection) ?? []), entity])
+  }
+  for (const [collection, members] of groups) {
+    if (members.length < 2) continue
+    const total = members[0]!.actual!
+    const sum = (pick: (entity: EntityReport) => number) => members.reduce((all, entity) => all + pick(entity), 0)
+    const legacy = sum((entity) => entity.legacy)
+    const skipped = sum((entity) => entity.skipped)
+    const extra = Math.max(0, total - sum((entity) => entity.present))
+    const names = members.map((entity) => entity.name).join(', ')
+    for (const entity of members) {
+      // Rebuild this member's verdict from its own rows, then add the shared judgement.
+      const ownFailure = entity.failed > 0 || entity.pending > 0
+      entity.actual = entity.present
+      entity.difference = entity.legacy - entity.present
+      entity.extra = extra
+      entity.notes = entity.notes.filter((note) => !/differ by|have a legacy key that this read did not match/.test(note))
+      entity.notes.push(`Shares the \`${collection}\` collection with ${names}: counted together (${legacy} legacy, ${skipped} skipped, ${total} documents).`)
+      let status: EntityStatus = ownFailure ? 'fail' : 'ok'
+      if (Math.abs(legacy - total) > skipped) {
+        status = 'fail'
+        entity.notes.push(`Together legacy ${legacy} and new ${total} differ by ${Math.abs(legacy - total)}, more than the ${skipped} skipped.`)
+      }
+      if (extra > 0) {
+        status = worst(status, 'warn')
+        entity.notes.push(`${extra} document(s) in \`${collection}\` have a legacy key that this read did not match.`)
+      }
+      entity.status = status
+    }
+  }
+}
+
 // ---------------------------------------------------------------------------------------------
 // Legacy meta keys (unverified guesses from PJ-66)
 // ---------------------------------------------------------------------------------------------
@@ -292,6 +333,7 @@ export const verifyImport = async (options: VerifyOptions): Promise<VerifyReport
     if (!AUDIT_ONLY.has(name) && !result.aborted) actual = await countImported(payload, importer, tenant, options.tenantField)
     entities.push(evaluateEntity({ actual, errors: summary.errors, importer, result }))
   }
+  shareCollections(entities)
 
   const expectations: Expectation[] = Object.entries(options.expect ?? {}).map(([name, expected]) => {
     const rule = EXPECTATIONS[name]

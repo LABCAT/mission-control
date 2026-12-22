@@ -63,7 +63,11 @@ Written without access to the legacy database or Neon. Only fixtures were run, s
   was tested on fixtures that have them.
 - **Performance and size**: the new side is counted by loading each collection's matching documents with the local
   API (`pagination: false`, depth 0). Fine for the tenant's volumes expected here; unchecked on a full import.
-- **Real Payload counts**: the unit tests use the in-memory stand-in of the local API. The `exists` and nested
-  `tenants.tenant` queries are the ones the import runner already uses, but this report was not run against Postgres.
-- **The `pnpm wp-verify` entry script** (`apps/cms/src/wp-verify.ts`) has not been run against a running CMS: it needs Postgres and a legacy MySQL copy, neither available here. Its logic is covered by `runVerifyCli` tests with fakes; it mirrors `wp-import.ts`. Run it once against Neon dev with `--only locations` or a small tenant before trusting it.
+- **Real Payload counts**: the unit tests use the in-memory stand-in of the local API; the local run above covered the real
+  `exists` and `tenants.tenant` queries on Postgres 16.
+- **The `pnpm wp-verify` entry script was run once, locally, on throwaway databases**: the CMS migrated into a local
+  Postgres 16 and the repo's made-up fixture tables loaded into a local MariaDB 10.11, read through a `SELECT`-only user,
+  after `pnpm wp-import all` had imported them. It read without changing any row count, and exited 1 on the failures
+  the fixtures contain. It has not been run on Postgres 18, Neon or a real legacy copy, so volumes and the real
+  meta keys are still untested. Importers that share a collection (`organisations`, `job-organisations`) are judged together.
 - **Applications are not imported or counted** (decision 1), so there is no applications row.

@@ -141,6 +141,24 @@ describe('verifyImport', () => {
     expect(Object.fromEntries(report.entities.map((entity) => [entity.name, entity.actual]))).toEqual({ ledger: 1, users: 1 })
   })
 
+  it('judges importers that share a collection together, not one against the other\'s documents @S-395', async () => {
+    const fake = createFakePayload({
+      orgs: [{ id: 1, legacyId: 1, tenant: TENANT }, { id: 2, legacyId: 2, tenant: TENANT }, { id: 3, legacyId: 900, tenant: TENANT }],
+    })
+    const first = rowsImporter('organisations', [{ id: 1 }, { id: 2 }], { collection: 'orgs' })
+    const second = rowsImporter('job-organisations', [{ id: 900 }], { collection: 'orgs', dependsOn: ['organisations'] })
+    const report = await verifyImport({ importers: [first, second], payload: fake.payload, reader: reader({}), tenant: TENANT })
+    expect(report.status).toBe('ok')
+    expect(report.entities.map((entity) => [entity.name, entity.actual, entity.status])).toEqual([['organisations', 2, 'ok'], ['job-organisations', 1, 'ok']])
+    expect(report.entities[0]!.notes.join(' ')).toContain('Shares the `orgs` collection with organisations, job-organisations')
+
+    // A document nobody read is caught on the shared count, and a missing one is a failure.
+    const stale = createFakePayload({ orgs: [{ id: 1, legacyId: 1, tenant: TENANT }, { id: 2, legacyId: 2, tenant: TENANT }, { id: 3, legacyId: 900, tenant: TENANT }, { id: 4, legacyId: 77, tenant: TENANT }] })
+    expect((await verifyImport({ importers: [first, second], payload: stale.payload, reader: reader({}), tenant: TENANT })).status).toBe('fail')
+    const short = createFakePayload({ orgs: [{ id: 1, legacyId: 1, tenant: TENANT }] })
+    expect((await verifyImport({ importers: [first, second], payload: short.payload, reader: reader({}), tenant: TENANT })).status).toBe('fail')
+  })
+
   it('checks stated legacy figures against the source counts @S-395', async () => {
     const fake = createFakePayload({ 'alert-subscriptions': [], 'saved-jobs': [], users: [], jobs: [] })
     const run = (expectation: Record<string, number>) =>
