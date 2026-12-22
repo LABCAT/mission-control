@@ -76,6 +76,14 @@ const job = {
   status: 'published',
   title: 'Head Chef',
 }
+const organisation = {
+  id: 3,
+  location: { id: 11, name: 'Port Vila', slug: 'port-vila' },
+  name: 'Harbour Hotel',
+  size: '11-50',
+  slug: 'harbour-hotel',
+  type: 'business',
+}
 
 const list = (docs) => ({ docs, hasNextPage: false, limit: docs.length, page: 1, totalDocs: docs.length, totalPages: 1 })
 
@@ -88,10 +96,14 @@ const answer = (url) => {
     const slug = url.searchParams.get('where[slug][equals]')
     return list(slug === null || slug === job.slug ? [job] : [])
   }
+  if (name === 'organisations') {
+    const slug = url.searchParams.get('where[slug][equals]')
+    return list(slug === null || slug === organisation.slug ? [organisation] : [])
+  }
   return list([])
 }
 
-createServer((request, response) => {
+const server = createServer((request, response) => {
   const url = new URL(request.url ?? '/', 'http://localhost')
   if (process.env.LH_DEBUG) console.log(request.method, request.url)
   response.setHeader('content-type', 'application/json')
@@ -101,4 +113,9 @@ createServer((request, response) => {
     return
   }
   response.end(JSON.stringify(answer(url)))
-}).listen(port, '127.0.0.1', () => console.log(`lighthouse CMS fixture on 127.0.0.1:${port}`))
+})
+server.listen(port, '127.0.0.1', () => {
+  const address = server.address()
+  const actualPort = typeof address === 'object' && address ? address.port : port
+  console.log(`lighthouse CMS fixture on 127.0.0.1:${actualPort}`)
+})

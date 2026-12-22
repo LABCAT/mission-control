@@ -30,9 +30,12 @@ type Props = {
   /** Link under the latest-jobs block, e.g. the full listing. */
   allJobsHref?: string
   allJobsLabel?: string
+  /** Absolute share-image URL. Overrides the page's own `seo.image` when the site generates one. */
+  image?: string
 }
 
-const { allJobsHref, allJobsLabel, components, menus, siteUrl, tenant, view } = Astro.props as Props
+const { allJobsHref, allJobsLabel, components, image, menus, siteUrl, tenant, view } =
+  Astro.props as Props
 
 // The head's JSON-LD, generated from the page (PJ-104): nothing to fill in, nothing to drift.
 const jsonLd = contentPageStructuredData({
@@ -55,7 +58,7 @@ const text = (value: unknown): string | undefined =>
 
 <BaseLayout
   description={view.metadata.description}
-  image={view.metadata.image}
+  image={image ?? view.metadata.image}
   jsonLd={jsonLd ?? undefined}
   noindex={view.metadata.noindex}
   path={view.path}
