@@ -880,7 +880,9 @@ stories:
       - jobs.savedJobs
     mvp: true
     status: planned
-    tests: []
+    tests:
+      - packages/payload-jobs/src/saved-jobs-endpoints.test.ts
+      - packages/payload-jobs/src/saved-jobs.integration.test.ts
 
   - id: S-054
     area: Job page
