@@ -47,6 +47,7 @@ import * as migration_20261222_010139_job_end_early_setting from './20261222_010
 import * as migration_20261222_015851_saved_jobs_legacy_ref from './20261222_015851_saved_jobs_legacy_ref';
 import * as migration_20261222_033440_alert_digest from './20261222_033440_alert_digest';
 import * as migration_20261222_043322_employer_signup from './20261222_043322_employer_signup';
+import * as migration_20261222_085516_job_expiry_reminders from './20261222_085516_job_expiry_reminders';
 
 export const migrations = [
   {
@@ -292,6 +293,11 @@ export const migrations = [
   {
     up: migration_20261222_043322_employer_signup.up,
     down: migration_20261222_043322_employer_signup.down,
-    name: '20261222_043322_employer_signup'
+    name: '20261222_043322_employer_signup',
+  },
+  {
+    up: migration_20261222_085516_job_expiry_reminders.up,
+    down: migration_20261222_085516_job_expiry_reminders.down,
+    name: '20261222_085516_job_expiry_reminders'
   },
 ];
