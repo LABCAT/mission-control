@@ -37,6 +37,10 @@ import { uniqueSlugPerTenant, validateTaxonomySlug } from '../taxonomies'
 export const ORGANISATIONS_SLUG = 'organisations'
 
 export const ORGANISATION_TYPES = [
+  // mission-control: the sign-up question (PJ-29) is employer or recruitment agency. The older
+  // values below stay for imported organisations and the directory's filters.
+  'employer',
+  'agency',
   'business',
   'government',
   'nfp',
@@ -48,6 +52,8 @@ export const ORGANISATION_TYPES = [
 export type OrganisationType = (typeof ORGANISATION_TYPES)[number]
 
 const typeLabels: Record<OrganisationType, string> = {
+  agency: 'Recruitment agency',
+  employer: 'Employer',
   business: 'Business',
   consultant: 'Consultant',
   government: 'Government',
@@ -556,6 +562,7 @@ const profileFields = (
   mediaSlug: null | string,
   tenantScoped: boolean,
   locationsSlug: string,
+  slug: string,
 ): Field[] => {
   const adminOnly = adminOnlyFor(tenantScoped)
   const billingOnly = adminOnlyForReads(tenantScoped)
@@ -686,6 +693,19 @@ const profileFields = (
             'Flagged as a possible duplicate of another organisation. Its page cannot be public, and its jobs stay off any official page, until a site manager merges or clears it.',
         },
       },
+      {
+        name: 'mergedInto',
+        type: 'relationship',
+        relationTo: slug as CollectionSlug,
+        index: true,
+        access: adminOnly,
+        admin: {
+          condition: (data) => Boolean(data?.mergedInto),
+          description:
+            'Set by “Merge organisations”: this organisation was merged into the one named here. Its jobs, members, orders and credits moved, and its old page can redirect.',
+          readOnly: true,
+        },
+      },
     ],
   },
   {
@@ -779,7 +799,7 @@ export const organisationsCollection = ({
     group: 'Job board',
     useAsTitle: 'name',
   },
-  fields: profileFields(mediaSlug, tenantScoped, locationsSlug),
+  fields: profileFields(mediaSlug, tenantScoped, locationsSlug, slug),
   hooks: {
     beforeChange: [
       organisationRelationsInTenant(tenantScoped, mediaSlug, locationsSlug),
@@ -935,6 +955,42 @@ export const organisationRoleField = (): Field => ({
   },
 })
 
+/**
+ * What a member may do with the organisation's money (PJ-29, read by checkout PJ-31): spend its
+ * credits (default on) and buy at checkout (default off). The owner sets them through the
+ * member endpoints, a site manager in the admin; the member cannot change their own.
+ */
+export const memberPermissionFields = (): Field[] => [
+  {
+    name: 'useCredits',
+    type: 'checkbox',
+    defaultValue: true,
+    access: {
+      create: organisationAdminFieldAccess(false),
+      update: organisationAdminFieldAccess(false),
+    },
+    admin: {
+      condition: (data) => Boolean(data?.organisation),
+      description: 'May spend the organisation’s job credits when posting.',
+      position: 'sidebar',
+    },
+  },
+  {
+    name: 'canBuy',
+    type: 'checkbox',
+    defaultValue: false,
+    access: {
+      create: organisationAdminFieldAccess(false),
+      update: organisationAdminFieldAccess(false),
+    },
+    admin: {
+      condition: (data) => Boolean(data?.organisation),
+      description: 'May pay for listings at checkout. Owners and site managers always can.',
+      position: 'sidebar',
+    },
+  },
+]
+
 /** Add `organisation` to a users collection, keeping everything else as it was. */
 export const withOrganisationField = (
   collection: CollectionConfig,
@@ -952,6 +1008,7 @@ export const withOrganisationField = (
       ...collection.fields,
       organisationField(tenantScoped, collectionSlug),
       organisationRoleField(),
+      ...memberPermissionFields(),
     ],
   }
 }
