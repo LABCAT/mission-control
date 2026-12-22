@@ -1,5 +1,6 @@
 ---
 import JobCardBody from './JobCardBody.astro'
+import { SAVED_JOBS_SAVE_PATH } from '../saved-jobs'
 import type { JobSummary } from '../types'
 
 type Props = {
@@ -14,6 +15,8 @@ type Props = {
   volunteerLabel?: string
   /** See `JobCardBody`: `2` when the cards sit directly under the page's `h1`. */
   headingLevel?: 2 | 3
+  /** Where the save form posts; defaults to the site's `/account/saved/save` (PJ-83). */
+  saveAction?: string
 }
 
 // The script below is what makes this card an island. A page that must ship no client JS — a
@@ -21,10 +24,11 @@ type Props = {
 const props = Astro.props as Props
 ---
 
-<JobCardBody {...props} viewedSlot />
+<JobCardBody {...props} saveAction={props.saveAction ?? SAVED_JOBS_SAVE_PATH} viewedSlot />
 
 <script>
   import { has } from '../viewed-jobs'
+  import { markSavedJobs } from '../saved-jobs/state'
   import { whenIdle } from '../viewed-jobs/idle'
 
   const revealViewed = (): void => {
@@ -40,4 +44,5 @@ const props = Astro.props as Props
   }
 
   whenIdle(revealViewed)
+  markSavedJobs()
 </script>

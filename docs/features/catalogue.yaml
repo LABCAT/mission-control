@@ -729,9 +729,11 @@ stories:
     settings:
       - plan.price
     mvp: true
-    status: built
+    status: planned
     tests:
       - packages/payload-jobs/src/checkout.integration.test.ts
+      - packages/launchpad/src/account/index.test.ts
+      - apps/vwok/src/account-handlers.test.ts
 
   - id: S-044
     area: Job posting
@@ -744,9 +746,11 @@ stories:
     settings:
       - jobs.allowEndEarly
     mvp: true
-    status: built
+    status: planned
     tests:
       - packages/payload-jobs/src/checkout.integration.test.ts
+      - packages/launchpad/src/account/index.test.ts
+      - apps/vwok/src/account-handlers.test.ts
 
   - id: S-045
     area: Job posting
@@ -884,6 +888,9 @@ stories:
     tests:
       - packages/payload-jobs/src/saved-jobs-endpoints.test.ts
       - packages/payload-jobs/src/saved-jobs.integration.test.ts
+      - packages/launchpad/src/saved-jobs/saved-jobs.test.ts
+      - packages/launchpad/src/saved-jobs/state.test.ts
+      - apps/vwok/src/saved-jobs-handlers.test.ts
 
   - id: S-054
     area: Job page
@@ -1240,6 +1247,7 @@ stories:
       - packages/launchpad/src/view-as/index.test.ts
       - packages/launchpad/src/components/components.test.ts
       - apps/vwok/src/view-as-handlers.test.ts
+      - packages/payload-jobs/src/job-actions.test.ts
 
   - id: S-161
     area: Email
