@@ -354,8 +354,10 @@ stories:
     settings:
       - search.filters.salary
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/launchpad/src/jobs/listing.test.ts
+      - apps/vwok/src/jobs-listing-route.test.ts
 
   - id: S-018
     area: Search and listings
@@ -367,8 +369,10 @@ stories:
     settings:
       - search.filters.datePosted
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/launchpad/src/jobs/listing.test.ts
+      - apps/vwok/src/jobs-listing-route.test.ts
 
   - id: S-019
     area: Search and listings
@@ -459,8 +463,10 @@ stories:
     settings:
       - seo.canonical
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/launchpad/src/jobs/listing.test.ts
+      - apps/vwok/src/jobs-listing-route.test.ts
 
   # ---------------------------------------------------------------------------
   # Job posting (employer)
@@ -810,8 +816,9 @@ stories:
     expected: "The page shows title, organisation, locations, type, salary, description, PDF, how to apply, close date and print styles."
     settings: []
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/launchpad/src/components/components.test.ts
 
   - id: S-048
     area: Job page

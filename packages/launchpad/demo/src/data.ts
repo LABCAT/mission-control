@@ -105,6 +105,11 @@ export const facets: ListingFacets = {
     { id: 13, name: 'Espiritu Santo', parentID: 10, slug: 'espiritu-santo' },
     { id: 14, name: 'Luganville', parentID: 13, slug: 'luganville' },
   ],
+  salaryBands: [
+    { id: 30, name: 'Under 50,000 vatu', slug: 'under-50000' },
+    { id: 31, name: '50,000 to 100,000 vatu', slug: '50000-100000' },
+    { id: 32, name: 'Over 100,000 vatu', slug: 'over-100000' },
+  ],
   types: [
     { id: 20, isVolunteer: false, name: 'Full time', slug: 'full-time' },
     { id: 21, isVolunteer: false, name: 'Part time', slug: 'part-time' },

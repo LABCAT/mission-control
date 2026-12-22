@@ -312,4 +312,67 @@ const facts = [
     margin: 0;
     min-block-size: 1.5em;
   }
+
+  /*
+   * Print (S-047): the job as a clean sheet someone can pin up or hand over. The site chrome and
+   * everything that needs a screen (the apply button, save, the view count, similar jobs) go; the
+   * facts, salary, description, how to apply and the closing date stay, in black on white.
+   */
+  @media print {
+    :global(.lp-skip),
+    :global(.lp-header),
+    :global(.lp-footer),
+    .lp-detail__apply,
+    .lp-detail__save,
+    .lp-detail__views,
+    .lp-detail__similar {
+      display: none !important;
+    }
+
+    :global(body) {
+      background: none;
+      color: #000;
+    }
+
+    .lp-detail__categories,
+    .lp-detail__org-note,
+    .lp-detail__salary,
+    .lp-detail__facts dt {
+      color: #000;
+    }
+
+    /* Card chrome is screen decoration; on paper the organisation is just a heading. */
+    :global(.rs-card) {
+      border: 0;
+      box-shadow: none;
+      padding: 0;
+    }
+
+    .lp-detail__salary {
+      font-weight: var(--rs-font-weight-semibold);
+    }
+
+    /* A heading is never left at the foot of a page away from what it introduces. */
+    :global(h1),
+    :global(h2) {
+      break-after: avoid;
+    }
+
+    .lp-detail__facts,
+    .lp-detail__description :global(li),
+    .lp-detail__description :global(p) {
+      break-inside: avoid;
+    }
+
+    /* A link prints as where it goes, since paper cannot be clicked. */
+    .lp-detail__pdf::after {
+      content: ' (' attr(href) ')';
+      font-weight: normal;
+    }
+
+    .lp-detail__description :global(a[href^='http'])::after {
+      content: ' (' attr(href) ')';
+      word-break: break-all;
+    }
+  }
 </style>

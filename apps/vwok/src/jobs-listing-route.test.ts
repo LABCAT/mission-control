@@ -19,6 +19,8 @@ const locations = [
   { id: 12, name: 'Port Vila', parent: 11, slug: 'port-vila' },
 ]
 
+const salaryBands = [{ id: 30, name: '50,000 to 100,000 vatu', slug: '50000-100000' }]
+
 const chef = {
   companyName: 'Hotel Vila',
   expiresAt: '2026-12-31T00:00:00Z',
@@ -42,7 +44,13 @@ const fakeCms = (docs: unknown[] = [chef]) => {
     totalPages: 1,
   }))
   const findAll = vi.fn(async (collection: string) =>
-    collection === 'job-categories' ? categories : collection === 'job-types' ? types : locations,
+    collection === 'job-categories'
+      ? categories
+      : collection === 'job-types'
+        ? types
+        : collection === 'salary-bands'
+          ? salaryBands
+          : locations,
   )
 
   return { cms: { find, findAll } as never, find, findAll }
@@ -159,6 +167,7 @@ describe('vwok jobs listing routes', () => {
     const facets = {
       categories: categories,
       locations: locations.map(({ id, name, parent, slug }) => ({ id, name, parentID: parent, slug })),
+      salaryBands,
       types,
     }
     expect(sectionCopy({}, facets).title).toBe('Jobs in Vanuatu')
@@ -217,6 +226,57 @@ const draw = async (route: Parameters<Parameters<typeof serveJobsListing>[0]['re
   new Response(await container.renderToString(JobsListingView, { props: { route } }), {
     headers: { 'content-type': 'text/html' },
   })
+
+describe('vwok listing filters and canonical URLs @S-017 @S-018 @S-024', () => {
+  it('draws the salary and date-posted filters in the form, with the chosen values kept @S-017 @S-018', async () => {
+    const { cms } = fakeCms()
+
+    const response = await serveJobsListing({
+      cms,
+      now: NOW,
+      render: draw,
+      search: '?salary=50000-100000&posted=week',
+      segments: [],
+    })
+    const html = await response.text()
+
+    expect(response.status).toBe(200)
+    expect(html).toContain('name="salary"')
+    expect(html).toMatch(/<option[^>]*value="50000-100000"[^>]*selected/)
+    expect(html).toContain('name="posted"')
+    expect(html).toMatch(/<option[^>]*value="week"[^>]*selected/)
+    // The filter bar is a plain GET form: the page still ships no client script.
+    expect(html).not.toMatch(/<script[^>]+(src=|type="module")/)
+  })
+
+  it('asks the CMS for the band and the window, and reads them from the URL @S-017 @S-018', async () => {
+    const { cms, find } = fakeCms()
+
+    await serveJobsListing({ cms, now: NOW, render: draw, search: '?salary=50000-100000&posted=today', segments: [] })
+
+    const query = JSON.stringify(find.mock.calls[0])
+    expect(query).toContain('"salaryBand":{"equals":30}')
+    expect(query).toContain('"publishedAt":{"greater_than_equal":"2026-11-22T00:00:00.000Z"}')
+  })
+
+  it('moves unknown, unsorted and empty parameters to the canonical URL with a 301, tags kept @S-024', async () => {
+    const { cms, find } = fakeCms()
+    const run = (search: string, segments: string[] = []) =>
+      serveJobsListing({ cms, now: NOW, render: draw, search, segments })
+
+    const junk = await run('?ref=x&q=chef&category=')
+    expect(junk.status).toBe(301)
+    expect(junk.headers.get('location')).toBe('/jobs?q=chef')
+
+    const unsorted = await run('?posted=week&q=chef&utm_source=news', ['port-vila'])
+    expect(unsorted.status).toBe(301)
+    expect(unsorted.headers.get('location')).toBe('/jobs/port-vila?q=chef&posted=week&utm_source=news')
+    expect(find).not.toHaveBeenCalled()
+
+    // Tracking alone is not junk: the page renders, and the cache will not see the tag.
+    expect((await run('?utm_source=news&utm_medium=email')).status).toBe(200)
+  })
+})
 
 describe('vwok jobs listing edge cache @S-012', () => {
   it('serves the second request from the cache without reading the CMS again', async () => {
