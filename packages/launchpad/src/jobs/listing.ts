@@ -152,7 +152,10 @@ export type JobListingView = {
 }
 
 export type JobListingResult =
-  | { found: false; reason: 'unknown-category' | 'unknown-location' | 'unknown-type' }
+  | {
+      found: false
+      reason: 'unknown-category' | 'unknown-location' | 'unknown-section' | 'unknown-type'
+    }
   | { found: true; view: JobListingView }
 
 const refID = (value: null | number | { id: number } | undefined): null | number => {
@@ -418,6 +421,48 @@ export const jobListingRoute = (pathname: string): { basePath: string; locked: F
   return { basePath: `/jobs/${kind}/${encodeURIComponent(slug)}`, locked: { [key]: slug } }
 }
 
+/**
+ * The listing a clean path names, against the tenant's own taxonomies (the founder's 19 Nov
+ * decision, PJ-42): `/jobs/{category}`, `/jobs/{type}`, `/jobs/{location}` and
+ * `/jobs/{location}/{category}`. The segments are already decoded. `null` is "no taxonomy has
+ * this slug", which a site app answers with the job page (one segment) or a 404.
+ *
+ * A slug two taxonomies share resolves category first, then type, then location, so a URL always
+ * names one listing. A location page also covers the location's sub-locations (see
+ * `locationDescendantIDs`).
+ */
+export const resolveFilterPath = (
+  segments: readonly string[],
+  facets: ListingFacets,
+): { basePath: string; locked: FilterValues } | null => {
+  const basePath = `/jobs/${segments.map((segment) => encodeURIComponent(segment)).join('/')}`
+
+  if (segments.length === 1) {
+    const [slug] = segments as [string]
+    const key = facets.categories.some((ref) => ref.slug === slug)
+      ? 'category'
+      : facets.types.some((ref) => ref.slug === slug)
+        ? 'type'
+        : facets.locations.some((ref) => ref.slug === slug)
+          ? 'location'
+          : null
+
+    return key ? { basePath, locked: { [key]: slug } } : null
+  }
+
+  if (segments.length === 2) {
+    const [location, category] = segments as [string, string]
+    if (
+      facets.locations.some((ref) => ref.slug === location) &&
+      facets.categories.some((ref) => ref.slug === category)
+    ) {
+      return { basePath, locked: { category, location } }
+    }
+  }
+
+  return null
+}
+
 /** Purge tags for a site's listing HTML; PJ-41 purges the site tag and the jobs tag. */
 export const jobListingCacheTags = (site: string): string[] => [
   cacheTag('site', site),
@@ -581,6 +626,12 @@ export type LoadJobListingOptions = {
   /** Where this listing lives: `/jobs`, `/jobs/category/hospitality` … */
   basePath?: string
   hrefs?: ListingHrefs
+  /**
+   * The decoded segments after `/jobs` of a clean filter URL (`['port-vila', 'trades']`). The
+   * loader reads the taxonomies anyway, so it works out `basePath` and `locked` from them;
+   * segments that name no taxonomy are `unknown-section`. Overrides `basePath` and `locked`.
+   */
+  segments?: readonly string[]
   /** Filters fixed by the route rather than the query string. */
   locked?: FilterValues
   now?: Date
@@ -643,19 +694,18 @@ const unknownSection = (
  * URL must not be able to filter by anything.
  */
 export const loadJobListing = async (options: LoadJobListingOptions): Promise<JobListingResult> => {
-  const {
-    cms,
-    hrefs,
-    locked = {},
-    now = new Date(),
-    pageSize = JOB_LISTING_PAGE_SIZE,
-    search,
-    tenant,
-  } = options
-  const basePath = options.basePath ?? '/jobs'
+  const { cms, hrefs, now = new Date(), pageSize = JOB_LISTING_PAGE_SIZE, search, tenant } = options
 
   const locale = resolveLocale(tenant)
   const facets = await facetsOf(cms, locale)
+
+  let basePath = options.basePath ?? '/jobs'
+  let locked: FilterValues = options.locked ?? {}
+  if (options.segments) {
+    const section = resolveFilterPath(options.segments, facets)
+    if (!section) return { found: false, reason: 'unknown-section' }
+    ;({ basePath, locked } = section)
+  }
   const definitions = jobFilterDefinitions(facets)
   // The same reading the cache key used, so the HTML stored there is the HTML this URL means.
   // `parseFilters` then drops a taxonomy slug this tenant does not have.
@@ -732,7 +782,10 @@ export const serveJobListing = async (options: ServeJobListingOptions): Promise<
   const { cache, render, ...loadOptions } = options
   // The key comes from the request, so a hit is answered without touching the CMS.
   const { key, tags, ttl } = listingCache({
-    basePath: loadOptions.basePath ?? '/jobs',
+    // A clean path is its own cache identity; the loader works the locked filters out from it.
+    basePath: loadOptions.segments
+      ? `/jobs/${loadOptions.segments.map((segment) => encodeURIComponent(segment)).join('/')}`
+      : (loadOptions.basePath ?? '/jobs'),
     lockedKeys: Object.keys(loadOptions.locked ?? {}),
     search: loadOptions.search,
     site: loadOptions.site,
@@ -769,6 +822,7 @@ export const serveJobListing = async (options: ServeJobListingOptions): Promise<
 const NOT_FOUND_REASONS: Record<Extract<JobListingResult, { found: false }>['reason'], string> = {
   'unknown-category': 'There is no such job category.',
   'unknown-location': 'There is no such location.',
+  'unknown-section': 'There is no such page.',
   'unknown-type': 'There is no such job type.',
 }
 

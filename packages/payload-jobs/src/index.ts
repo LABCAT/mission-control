@@ -32,6 +32,8 @@ import { accountCheckoutEndpoints, jobCheckoutEndpoint, type PurchaseRightsCheck
 import { jobActionEndpoints } from './job-actions'
 import type { LocationsOptions } from './collections/locations'
 import { locationsCollection, locationsTenantSlugIndex } from './collections/locations'
+import { JOB_SEARCH_BLOCK, jobSearchBlock } from './blocks/job-search'
+import { LATEST_JOBS_BLOCK, latestJobsBlock } from './blocks/latest-jobs'
 import { ORGANISATION_DIRECTORY_BLOCK, organisationDirectoryBlock } from './blocks/organisation-directory'
 import { organisationsCollection, withOrganisationField } from './collections/organisations'
 import {
@@ -115,6 +117,8 @@ export * from './view-as'
 export * from './collections/locations'
 export * from './collections/menus'
 export * from './collections/organisations'
+export * from './blocks/job-search'
+export * from './blocks/latest-jobs'
 export * from './blocks/organisation-directory'
 export * from './collections/pages'
 export * from './collections/site-settings'
@@ -589,6 +593,17 @@ const jobBoardPlugin =
     // enables pages gets it in the layout without listing it.
     if (features.pages && !(config.blocks ?? []).some((block) => typeof block !== 'string' && block.slug === ORGANISATION_DIRECTORY_BLOCK)) {
       config = { ...config, blocks: [...(config.blocks ?? []), organisationDirectoryBlock] }
+    }
+
+    // mission-control: the latest-jobs block (PJ-39) is the plugin's own too: the theme renders it
+    // from the page's data, and without a definition no editor could put it on the home page.
+    if (features.pages && !(config.blocks ?? []).some((block) => typeof block !== 'string' && block.slug === LATEST_JOBS_BLOCK)) {
+      config = { ...config, blocks: [...(config.blocks ?? []), latestJobsBlock] }
+    }
+
+    // mission-control: the home page's job-search block (PJ-84), registered the same way.
+    if (features.pages && !(config.blocks ?? []).some((block) => typeof block !== 'string' && block.slug === JOB_SEARCH_BLOCK)) {
+      config = { ...config, blocks: [...(config.blocks ?? []), jobSearchBlock] }
     }
 
     const added = jobBoardCollections(
