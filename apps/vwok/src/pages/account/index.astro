@@ -1,0 +1,56 @@
+---
+/**
+ * `/account` (PJ-82): the signed-in landing page of the employer area. Never cached, never indexed.
+ * No session, or one the CMS no longer accepts, goes to sign-in and comes back here.
+ */
+import Button from '@labcat2020/rocketship/components/Button'
+import Container from '@labcat2020/rocketship/components/Container'
+import { ACCOUNT_PATH, clearSignInCookies, readSession, signInUrl } from '@mission-control/launchpad/sign-in'
+import { readCookie, SESSION_COOKIE } from '@mission-control/launchpad/view-as'
+
+import { noticeText } from '../../account-handlers'
+import { siteTenant } from '../../brand'
+import { siteEnv } from '../../env'
+import SiteLayout from '../../layouts/SiteLayout.astro'
+
+export const prerender = false
+
+Astro.response.headers.set('cache-control', 'private, no-store')
+
+const env = await siteEnv()
+const token = readCookie(Astro.request.headers.get('cookie'), SESSION_COOKIE)
+const session =
+  token && env.CMS_URL && env.SITE_KEY && siteTenant.slug
+    ? await readSession({ cmsUrl: env.CMS_URL, siteKey: env.SITE_KEY, tenantSlug: siteTenant.slug }, token)
+    : null
+
+if (!session || session.status !== 200 || !session.user) {
+  if (token) {
+    for (const cookie of clearSignInCookies({ secure: Astro.url.protocol === 'https:' })) {
+      Astro.response.headers.append('set-cookie', cookie)
+    }
+  }
+  return Astro.redirect(signInUrl(ACCOUNT_PATH), 303)
+}
+
+if (session.renewed) {
+  const maxAge = Math.max(0, Math.floor(session.renewed.expiresIn))
+  const attributes = `Path=/; SameSite=Lax${Astro.url.protocol === 'https:' ? '; Secure' : ''}`
+  Astro.response.headers.append('set-cookie', `${SESSION_COOKIE}=${session.renewed.token}; HttpOnly; Max-Age=${maxAge}; ${attributes}`)
+  Astro.response.headers.append('set-cookie', `signed_in=1; Max-Age=${maxAge}; ${attributes}`)
+}
+
+const name = [session.user.firstName, session.user.lastName].filter(Boolean).join(' ')
+const notice = noticeText(Astro.url.searchParams.get('notice'))
+---
+
+<SiteLayout noindex path="/account" title={`My account | ${siteTenant.name}`}>
+  <Container>
+    <h1>My account</h1>
+    {name && <p>Signed in as {name}.</p>}
+    {notice && <p role="status">{notice}</p>}
+    <form action="/account/sign-out" method="post">
+      <Button type="submit">Sign out</Button>
+    </form>
+  </Container>
+</SiteLayout>
