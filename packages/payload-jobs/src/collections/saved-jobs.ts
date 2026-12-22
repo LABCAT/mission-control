@@ -6,7 +6,7 @@ import { JOBS_SLUG } from './jobs'
 /**
  * Saved jobs (PJ-83). One document per seeker + job. The seeker dashboard on the Astro sites
  * lists them. Writes go through the endpoints in `saved-jobs-endpoints.ts`, which set `user`
- * from the session and `tenant` from the job, so no request body can choose either.
+ * from the session and `tenant` (added by the multi-tenant plugin) from the job, so no request body can choose either.
  */
 
 export const SAVED_JOBS_SLUG = 'saved-jobs'
@@ -17,8 +17,6 @@ export const SAVED_JOBS_MAX_ITEMS = 100
 export type SavedJobsCollectionOptions = {
   jobsSlug?: string
   slug?: string
-  /** The tenants collection, in multi-tenant mode. Without it the collection has no tenant field. */
-  tenantsSlug?: null | string
   usersSlug?: string
 }
 
@@ -42,7 +40,6 @@ const noFieldWrite: FieldAccess = () => false
 export const savedJobsCollection = ({
   jobsSlug = JOBS_SLUG,
   slug = SAVED_JOBS_SLUG,
-  tenantsSlug = null,
   usersSlug = 'users',
 }: SavedJobsCollectionOptions = {}): CollectionConfig => ({
   slug,
@@ -79,18 +76,6 @@ export const savedJobsCollection = ({
       admin: { hidden: true, readOnly: true },
       index: true,
     },
-    ...(tenantsSlug === null
-      ? []
-      : [
-          {
-            // Copied from the job by the endpoint.
-            name: 'tenant',
-            type: 'relationship' as const,
-            access: { create: noFieldWrite, update: noFieldWrite },
-            index: true,
-            relationTo: tenantsSlug as CollectionSlug,
-          },
-        ]),
   ],
   // One saved job per seeker and job.
   indexes: [{ fields: ['user', 'job'], unique: true }],

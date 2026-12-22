@@ -62,6 +62,15 @@ describe('saved jobs endpoints @S-053', () => {
     expect(create.mock.calls[0]?.[0]).toMatchObject({ data: { job: 7, tenant: 1, user: 5 } })
   })
 
+  it('does not save a job of a site the seeker does not belong to', async () => {
+    const otherSite = { ...publishedJob, tenant: 2 }
+    const { create, req } = reqFor({ body: { jobId: 7 }, user: seeker })
+    req.payload.findByID = vi.fn(async () => otherSite) as never
+
+    expect((await saveJobEndpoint().handler(req)).status).toBe(404)
+    expect(create).not.toHaveBeenCalled()
+  })
+
   it('does not save the same job twice', async () => {
     const { create, req } = reqFor({ body: { jobId: 7 }, existing: [{ id: 3 }], user: seeker })
     const response = await saveJobEndpoint().handler(req)
