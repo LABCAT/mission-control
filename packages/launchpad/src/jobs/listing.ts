@@ -9,7 +9,7 @@
 import { DEFAULT_CONTENT_VERSION, readContentVersion, type ContentVersionStore } from '@mission-control/content-cache'
 
 import { cacheTag, cachedResponse, type CacheLike } from '../cms/cache'
-import { HTML_BROWSER_MAX_AGE_SECONDS, HTML_EDGE_TTL_SECONDS, htmlCacheControl } from '../cms/headers'
+import { HTML_BROWSER_MAX_AGE_SECONDS, htmlCacheControl } from '../cms/headers'
 import type { CmsClient } from '../cms/client'
 import type { CmsWhere } from '../cms/types'
 import {
@@ -466,12 +466,33 @@ export type ListingQuery = { filters: FilterValues; page: number }
 const MAX_LISTING_PAGE = 500
 const MAX_KEYWORD_LENGTH = 100
 
+/** The slugs the tenant's taxonomies have, which are the only values a listing filter can take. */
+export type ListingTaxonomySlugs = { category: string[]; location: string[]; type: string[] }
+
+/**
+ * The tenant's taxonomy slugs, for validating a filter before the cache lookup. Slugs are not
+ * localized, so no locale is asked for. The caller caches this under the content version.
+ */
+export const loadListingTaxonomySlugs = async (
+  cms: Pick<CmsClient, 'findAll'>,
+): Promise<ListingTaxonomySlugs> => {
+  const [categories, types, locations] = await Promise.all([
+    cms.findAll('job-categories', {}),
+    cms.findAll('job-types', {}),
+    cms.findAll('locations', {}),
+  ])
+  const slugs = (docs: { slug?: null | string }[]): string[] =>
+    docs.map(({ slug }) => slug).filter((slug): slug is string => Boolean(slug))
+
+  return { category: slugs(categories), location: slugs(locations), type: slugs(types) }
+}
+
 /** The query parameters the listing owns, as cache-key rules. One list for the key and the query. */
-export const jobListingCacheRules = (): CacheParamRule[] => [
+export const jobListingCacheRules = (taxonomy?: ListingTaxonomySlugs): CacheParamRule[] => [
   { kind: 'keyword', maxLength: MAX_KEYWORD_LENGTH, name: 'q' },
-  { kind: 'value', name: 'category' },
-  { kind: 'value', name: 'type' },
-  { kind: 'value', name: 'location' },
+  { allowed: taxonomy?.category, kind: 'value', name: 'category' },
+  { allowed: taxonomy?.type, kind: 'value', name: 'type' },
+  { allowed: taxonomy?.location, kind: 'value', name: 'location' },
   { kind: 'flag', name: VOLUNTARY_PARAM, value: '1' },
   { kind: 'page', max: MAX_LISTING_PAGE, name: 'page' },
 ]
@@ -728,29 +749,34 @@ export type ServeJobListingOptions = LoadJobListingOptions & {
    * request reads the version once and passes it here.
    */
   version?: string
+  /** The content version scope to read; an aggregate site passes `all`. Default: `site`. */
+  versionScope?: string
 }
 
 /**
  * The whole SSR listing in one call: load the view, render it, and hold the HTML at the edge under
  * the site's content version (PJ-41).
  *
- * The edge lifetime is seven days when a version store exists, because the version, not the clock,
- * is what refreshes the page; five minutes without one, because then nothing can invalidate the
- * entry and its TTL is the only way a change reaches the site.
+ * The edge lifetime is five minutes: a listing is time-derived (a job's expiry date decides whether
+ * it shows, and nothing writes when it passes), so the content version alone cannot refresh it.
+ * The version still keys the entry, so a CMS write shows at once. PJ-52 (#154) can lift the TTL
+ * once its expiry job bumps the content version.
  *
  * A missing section is a 404 and is not cached: a slug that does not exist must not be stored as
  * "not found" for days after the taxonomy gains it.
  */
 export const serveJobListing = async (options: ServeJobListingOptions): Promise<Response> => {
-  const { cache, render, store, version, ...loadOptions } = options
-  const contentVersion = version ?? (await readContentVersion(store, loadOptions.site))
+  const { cache, render, store, version, versionScope, ...loadOptions } = options
+  const contentVersion = version ?? (await readContentVersion(store, versionScope ?? loadOptions.site))
   // The key comes from the request, so a hit is answered without touching the CMS.
   const { key, tags, ttl } = listingCache({
     basePath: loadOptions.basePath ?? '/jobs',
     lockedKeys: Object.keys(loadOptions.locked ?? {}),
     search: loadOptions.search,
     site: loadOptions.site,
-    ttl: contentVersion === DEFAULT_CONTENT_VERSION ? JOB_LISTING_HTML_TTL_SECONDS : HTML_EDGE_TTL_SECONDS,
+    // A listing depends on the clock (a job's expiry date) and nothing writes when a job expires,
+    // so the version cannot be its only invalidation: it is always held for the short TTL.
+    ttl: JOB_LISTING_HTML_TTL_SECONDS,
     version: contentVersion,
   })
 

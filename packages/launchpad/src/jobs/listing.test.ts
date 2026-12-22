@@ -725,17 +725,17 @@ describe('serveJobListing', () => {
     expect([...cache.store.keys()].filter((url) => url.includes('/page/'))).toHaveLength(0)
   })
 
-  it('holds the listing for seven days once a content version can invalidate it @S-240', async () => {
+  it('holds the listing for five minutes even under a written version, because expiry is clock-derived @S-242', async () => {
     const cache = pageCache()
     const { cms } = fakeCms(() => listOf([job()]))
     const store = createMemoryContentVersionStore({ vwok: 'v1' })
 
     const response = await serveJobListing({ cache, cms, now: NOW, render: renderView, search: '', site: 'vwok', store, tenant })
 
-    // The browser revalidates after a minute; only the stored edge entry is held for seven days.
+    // The browser revalidates after a minute; the stored edge entry is held for five minutes.
     expect(response.headers.get('cache-control')).toBe('public, max-age=60')
     const stored = [...cache.store.entries()].find(([url]) => url.includes('/page/'))?.[1]
-    expect(stored?.headers.get('cache-control')).toBe('public, max-age=604800')
+    expect(stored?.headers.get('cache-control')).toBe('public, max-age=300')
   })
 
   it('renders fresh after the content version is bumped, without a purge @S-240', async () => {

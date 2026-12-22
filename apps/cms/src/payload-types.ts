@@ -568,6 +568,10 @@ export interface Tenant {
      */
     newEmployerGoLive?: ('after-approval' | 'after-payment' | 'on-submit') | null;
     /**
+     * On by default (the old site’s rule). When off, employers and site managers cannot end a live job early; only a super admin can.
+     */
+    allowEndEarly?: boolean | null;
+    /**
      * Off by default (no automatic trust). When on, a tenant admin approving a job also marks its organisation as trusted, so its later jobs go live before payment.
      */
     trustOnApproval?: boolean | null;
@@ -2211,6 +2215,7 @@ export interface SavedJob {
   tenant?: (number | null) | Tenant;
   user: number | User;
   job: number | Job;
+  legacyRef?: string | null;
   createdBy?: {
     relationTo: 'users';
     value: number | User;
@@ -3277,6 +3282,7 @@ export interface TenantsSelect<T extends boolean = true> {
         moderation?: T;
         trustedGoLive?: T;
         newEmployerGoLive?: T;
+        allowEndEarly?: T;
         trustOnApproval?: T;
       };
   sessionDefaultDays?: T;
@@ -3769,6 +3775,7 @@ export interface SavedJobsSelect<T extends boolean = true> {
   tenant?: T;
   user?: T;
   job?: T;
+  legacyRef?: T;
   createdBy?: T;
   updatedBy?: T;
   updatedAt?: T;

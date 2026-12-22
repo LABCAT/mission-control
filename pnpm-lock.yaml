@@ -25,7 +25,7 @@ importers:
 
   apps/cms:
     dependencies:
-      '@mission-control/payload-email-cloudflare':
+      '@labcat2020/payload-email-cloudflare':
         specifier: workspace:*
         version: link:../../packages/payload-email-cloudflare
       '@mission-control/payload-jobs':

@@ -158,7 +158,7 @@ Supply `content` inline (string, `ArrayBuffer`, or typed array; `encoding: 'base
 - Workers cannot open port **25**. Use 587 (STARTTLS) or 465 (TLS).
 - Each Worker instance has a limited number of concurrent TCP connections. Send one message per connection and close it (the transport does this).
 - Workspace limits a user to about **2,000 messages/day**; other providers have their own quotas.
-- **No bounce tracking over SMTP.** SMTP fails inline for rejected recipients, but asynchronous bounces arrive as email to the envelope sender; there is no API to read them. For delivery/bounce events, use the Cloudflare `send_email` binding via [`@mission-control/payload-email-cloudflare`](../payload-email-cloudflare).
+- **No bounce tracking over SMTP.** SMTP fails inline for rejected recipients, but asynchronous bounces arrive as email to the envelope sender; there is no API to read them. For delivery/bounce events, use the Cloudflare `send_email` binding via [`@labcat2020/payload-email-cloudflare`](../payload-email-cloudflare).
 
 ## Errors
 

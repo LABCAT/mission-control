@@ -29,6 +29,12 @@ export type PublicPageOptions = {
   render: () => Promise<Response>
   /** The tenant slug; scopes the key and the purge tag. */
   site: string
+  /**
+   * The content version scope this site reads. Default `site`, which suits a tenant's own site: a
+   * write bumps its tenant slug. An aggregate site (the hub) lists several tenants' content, so it
+   * reads `ALL_CONTENT_SCOPE` (`all`), which every content write bumps.
+   */
+  versionScope?: string
   /** The tenant's content version store (KV in production). Absent means version `0`. */
   store: ContentVersionStore | undefined
   /**
@@ -67,11 +73,12 @@ export const servePublicPage = async ({
   site,
   store,
   ttl,
+  versionScope,
 }: PublicPageOptions): Promise<Response> => {
   const { changed, keyUrl, url } = normaliseCacheRequest(normalise)
   if (changed) return redirect(url)
 
-  const version = await readContentVersion(store, site)
+  const version = await readContentVersion(store, versionScope ?? site)
   // Long only when a version has actually been written: a store that always reads the default
   // (an empty namespace the CMS never bumps) cannot invalidate anything, so the clock must.
   const edgeTtl = ttl ?? (version === DEFAULT_CONTENT_VERSION ? FALLBACK_EDGE_TTL_SECONDS : HTML_EDGE_TTL_SECONDS)

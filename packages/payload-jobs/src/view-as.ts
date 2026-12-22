@@ -337,7 +337,7 @@ export const viewAsAuthStrategy = ({
 // ---------------------------------------------------------------------------------------------
 
 /** Log a blocked attempt. Written outside the request's transaction, so it survives the rollback. */
-const logBlocked = async (req: PayloadRequest, what: string, detail: Record<string, unknown> = {}) => {
+export const logBlocked = async (req: PayloadRequest, what: string, detail: Record<string, unknown> = {}) => {
   const marker = getViewAs(req.user)
   if (!marker) return
 

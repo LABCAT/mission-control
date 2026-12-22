@@ -26,7 +26,7 @@ import { Tenants } from './collections/Tenants'
 import { SiteKeys } from './collections/SiteKeys'
 import { SystemStatus } from './globals/SystemStatus'
 // mission-control: email adapter lives in a generic package (PJ-92)
-import { cloudflareEmail } from '@mission-control/payload-email-cloudflare'
+import { cloudflareEmail } from '@labcat2020/payload-email-cloudflare'
 import { emailRedirect } from './email-redirect'
 import { heartbeatTask } from './jobs/heartbeat'
 // mission-control: forms collections and the Turnstile check for public submissions (PJ-102).

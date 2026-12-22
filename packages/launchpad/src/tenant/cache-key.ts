@@ -27,7 +27,8 @@ export type CacheParamRule =
   | { kind: 'flag'; name: string; value: string }
   | { kind: 'keyword'; maxLength?: number; name: string }
   | { kind: 'page'; max?: number; name: string }
-  | { kind: 'value'; name: string; pattern?: RegExp }
+  /** `allowed`, when given, is the list of values that exist (a taxonomy's slugs); any other is dropped. */
+  | { allowed?: readonly string[]; kind: 'value'; name: string; pattern?: RegExp }
 
 export type CacheQueryReading = { page: number; values: FilterValues }
 
@@ -70,6 +71,7 @@ export const readCacheQuery = (
       continue
     }
     if (!(rule.pattern ?? SLUG_PATTERN).test(raw)) continue
+    if (rule.allowed && !rule.allowed.includes(raw)) continue
     values[rule.name] = raw
   }
 

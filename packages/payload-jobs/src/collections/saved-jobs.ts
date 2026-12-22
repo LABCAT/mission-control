@@ -67,6 +67,15 @@ export const savedJobsCollection = ({
       relationTo: jobsSlug as CollectionSlug,
       required: true,
     },
+    {
+      // mission-control: PJ-66. Set by the WordPress import (`wp-starred:<user>:<job>`) so a
+      // re-run finds the saved job it made. Empty for saved jobs made on the site.
+      name: 'legacyRef',
+      type: 'text',
+      access: { create: noFieldWrite, update: noFieldWrite },
+      admin: { hidden: true, readOnly: true },
+      index: true,
+    },
   ],
   // One saved job per seeker and job.
   indexes: [{ fields: ['user', 'job'], unique: true }],

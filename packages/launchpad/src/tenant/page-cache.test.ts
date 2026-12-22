@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { createMemoryContentVersionStore } from '@mission-control/content-cache'
+import { contentVersionKey, createMemoryContentVersionStore } from '@mission-control/content-cache'
 
 import type { CacheLike } from '../cms/cache'
 import {
@@ -100,6 +100,30 @@ describe('servePublicPage @S-242', () => {
     entries.clear()
     await serve(bumped)
     expect([...entries.values()].map((entry) => entry.headers.get('cache-control'))).toEqual(['public, max-age=604800'])
+  })
+
+  it('reads the scope it is given, so an aggregate site sees the bump every content write makes @S-240', async () => {
+    const { cache } = pageCache()
+    const store = createMemoryContentVersionStore({ all: 'v9' })
+    const render = renderBody('hub')
+    const serve = (versionScope?: string) =>
+      servePublicPage({
+        cache,
+        normalise: { pathname: '/', rules: [], search: '' },
+        render,
+        site: 'hub',
+        store,
+        ...(versionScope ? { versionScope } : {}),
+      })
+
+    await serve('all')
+    await serve('all')
+    expect(render).toHaveBeenCalledTimes(1)
+
+    // A tenant write bumps `all`: the hub misses and renders fresh.
+    await store.put(contentVersionKey('all'), 'v10')
+    await serve('all')
+    expect(render).toHaveBeenCalledTimes(2)
   })
 
   it('stores the edge lifetime but answers the browser with the short one, even on a hit', async () => {
