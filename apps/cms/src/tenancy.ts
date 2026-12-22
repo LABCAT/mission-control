@@ -75,6 +75,9 @@ export const multiTenantOptionsFor = (
       // and denies site keys and anonymous callers, so no override is needed here.
       applications: {},
       'application-files': {},
+      // mission-control: saved jobs (PJ-83) are a seeker's own list. Their own access allows the
+      // seeker and super admins only, and denies site keys and anonymous callers.
+      [slugs.savedJobs]: {},
       // mission-control: jobs read site keys themselves (published and expired only) (PJ-19).
       [slugs.jobs]: { accessResultOverride: privateToTenant },
       // mission-control: orders are private to the organisation and site managers, never readable

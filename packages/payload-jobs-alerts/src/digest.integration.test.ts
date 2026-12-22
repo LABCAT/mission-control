@@ -22,6 +22,7 @@ const jobsCollection: CollectionConfig = {
   fields: [
     { name: 'title', type: 'text', required: true },
     { name: 'slug', type: 'text' },
+    { name: 'companyName', type: 'text' },
     { name: 'status', type: 'text', defaultValue: 'published' },
     { name: 'publishedAt', type: 'date' },
     { name: 'expiresAt', type: 'date' },
@@ -164,6 +165,18 @@ describe('alert digest run @S-088', () => {
     for (let i = 0; i < 22; i += 1) await job(harness.tenantB.id, { title: `Bulk ${i}` })
     await run(new Date('2026-12-20T22:35:00Z'))
     expect(sent.at(-1)?.doc.variables.jobList.split('\n')).toHaveLength(20)
+  })
+
+  it('matches a keyword against the company name as well as the title, like the listing', async () => {
+    await alert(harness.tenantA.id, { keywords: 'Acme', lastSentAt: '2026-12-19T00:00:00Z' })
+    await job(harness.tenantA.id, { companyName: 'Acme Resort', title: 'Cook' })
+    await job(harness.tenantA.id, { companyName: 'Other Ltd', title: 'Acme cook' })
+    await job(harness.tenantA.id, { companyName: 'Other Ltd', title: 'Driver' })
+
+    await run(MONDAY_RUN)
+
+    expect(sent[0].doc.variables.jobList.split('\n')).toHaveLength(2)
+    expect(sent[0].doc.variables.jobList).not.toContain('Driver')
   })
 
   it('never shows one tenant’s jobs to another tenant’s subscribers', async () => {

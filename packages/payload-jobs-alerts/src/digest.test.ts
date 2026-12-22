@@ -57,6 +57,7 @@ describe('digest matching @S-088', () => {
     const text = JSON.stringify(where)
     expect(text).toContain('"categories":{"in":[3]}')
     expect(text).toContain('"location":{"in":[5,6]}')
+    expect(text).toContain('"companyName":{"like":"nurse"}')
     expect(text).toContain('"title":{"like":"nurse"}')
     expect(text).not.toContain('jobType')
   })

@@ -116,7 +116,10 @@ export const matchingJobsWhere = (
       ...(types.length > 0 ? [{ jobType: { in: types } }] : []),
       ...(categories.length > 0 ? [{ categories: { in: categories } }] : []),
       ...(locations.length > 0 ? [{ location: { in: locations } }] : []),
-      ...(alert.keywords ? [{ title: { like: alert.keywords } }] : []),
+      // The same search as the site's listing: the company name or the title.
+      ...(alert.keywords
+        ? [{ or: [{ companyName: { like: alert.keywords } }, { title: { like: alert.keywords } }] }]
+        : []),
     ],
   }
 }
