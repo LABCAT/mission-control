@@ -23,6 +23,7 @@
     "./tenant/*": "./src/tenant/*.ts",
     "./view-as": "./src/view-as/index.ts",
     "./my-applications": "./src/my-applications/index.ts",
+    "./seeker-account": "./src/seeker-account/index.ts",
     "./og/*": "./src/og/*.ts"
   },
   "scripts": {

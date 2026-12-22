@@ -1,0 +1,81 @@
+---
+/**
+ * `/account/sign-in-options` (PJ-83): how the seeker signs in. You can always sign in with a code
+ * emailed to the address on the account; here they can change the account password and sign out
+ * their other devices. Never cached, never indexed. A guest is sent to sign in and back.
+ */
+import Alert from '@labcat2020/rocketship/components/Alert'
+import Button from '@labcat2020/rocketship/components/Button'
+import Container from '@labcat2020/rocketship/components/Container'
+import Field from '@labcat2020/rocketship/components/Field'
+import Input from '@labcat2020/rocketship/components/Input'
+import Label from '@labcat2020/rocketship/components/Label'
+import { noticeFor } from '@mission-control/launchpad/seeker-account'
+
+import SiteLayout from '../../../layouts/SiteLayout.astro'
+import { siteTenant } from '../../../brand'
+import { siteEnv } from '../../../env'
+import { loadSignInOptionsPage } from '../../../seeker-account-handlers'
+
+export const prerender = false
+
+Astro.response.headers.set('cache-control', 'private, no-store')
+
+const page = await loadSignInOptionsPage(Astro.request, await siteEnv())
+if (page.kind === 'redirect') {
+  for (const cookie of page.cookies) Astro.response.headers.append('set-cookie', cookie)
+  return Astro.redirect(page.location, 303)
+}
+if (page.kind === 'unavailable') Astro.response.status = 503
+const notice = noticeFor(Astro.url.searchParams.get('notice'))
+---
+
+<SiteLayout noindex path="/account/sign-in-options" title={`Sign-in options | ${siteTenant.name}`}>
+  <Container>
+    <h1>Sign-in options</h1>
+    <p><a href="/account">Back to My account</a></p>
+    {notice && <Alert role="status">{notice}</Alert>}
+    {page.kind === 'unavailable' && <Alert role="alert" variant="error">Sign-in options are not available right now. Try again in a few minutes.</Alert>}
+    {page.kind === 'seekers-only' && <p>This page is for job seeker accounts.</p>}
+    {
+      page.kind === 'data' && (
+        <>
+          <section aria-labelledby="code-heading">
+            <h2 id="code-heading">Email code</h2>
+            <p>
+              You can always sign in with a code and a link sent to {page.value.email}. Keep that
+              mailbox safe: whoever can read it can sign in.
+            </p>
+          </section>
+
+          <section aria-labelledby="password-heading">
+            <h2 id="password-heading">Password</h2>
+            <form action="/account/sign-in-options/password" method="post">
+              <Field>
+                <Label for="current-password">Current password</Label>
+                <Input autocomplete="current-password" id="current-password" name="currentPassword" required type="password" />
+              </Field>
+              <Field>
+                <Label for="new-password">New password (8 to 128 characters)</Label>
+                <Input autocomplete="new-password" id="new-password" maxlength="128" minlength="8" name="newPassword" required type="password" />
+              </Field>
+              <Field>
+                <Label for="confirm-password">New password again</Label>
+                <Input autocomplete="new-password" id="confirm-password" maxlength="128" minlength="8" name="confirmPassword" required type="password" />
+              </Field>
+              <Button type="submit">Change password</Button>
+            </form>
+          </section>
+
+          <section aria-labelledby="devices-heading">
+            <h2 id="devices-heading">Other devices</h2>
+            <p>Sign out of every other browser and device. You stay signed in here.</p>
+            <form action="/account/sign-in-options/sign-out-others" method="post">
+              <Button type="submit" variant="secondary">Sign out other devices</Button>
+            </form>
+          </section>
+        </>
+      )
+    }
+  </Container>
+</SiteLayout>
