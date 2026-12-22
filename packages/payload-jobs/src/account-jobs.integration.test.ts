@@ -47,7 +47,8 @@ describe('account jobs and history endpoints', () => {
   let keyB = ''
 
   const endpoints = accountJobsEndpoints()
-  const endpoint = (path: string) => endpoints.find((entry) => entry.path === `/:slug/account/${path}`)!
+  const endpoint = (path: string, method: 'get' | 'post' = 'get') =>
+    endpoints.find((entry) => entry.path === `/:slug/account/${path}` && entry.method === method)!
 
   const makeUser = async (label: string, tenants: User['tenants'], extra: Record<string, unknown> = {}): Promise<User> => {
     const doc = (await harness.payload.create({
@@ -78,6 +79,24 @@ describe('account jobs and history endpoints', () => {
       },
       ...system,
     })) as Doc
+
+
+  /** The job form: a request as `user` with a JSON body, on the tenant named by `slug`. */
+  const form = async (
+    path: 'jobs' | 'jobs/:id',
+    method: 'get' | 'post',
+    { body, id, key = keyA, slug = harness.tenantA.slug, user = users.owner as null | User }: { body?: Record<string, unknown>; id?: number | string; key?: string; slug?: string; user?: null | User } = {},
+  ) => {
+    const headers = new Headers({ 'content-type': 'application/json' })
+    if (key) headers.set('x-site-key', key)
+    const req = await createPayloadRequest({
+      payload: harness.payload,
+      req: { headers, json: async () => body ?? {}, routeParams: { id: id === undefined ? undefined : String(id), slug } } as never,
+      user: user as never,
+    })
+    const response = (await endpoint(path, method).handler(req)) as Response
+    return { body: (await response.json()) as Record<string, any>, status: response.status }
+  }
 
   /** A GET as `user`, on the tenant named by `slug`, with `key` as the site key. */
   const call = async (
@@ -255,6 +274,88 @@ describe('account jobs and history endpoints', () => {
     }
     expect(jobActionsFor('published', false)).toEqual([])
     expect(jobActionsFor('cancelled', true)).toEqual([])
+  })
+
+
+  it('creates a draft for the employer’s own organisation and resumes it @S-026', async () => {
+    const created = await form('jobs', 'post', {
+      body: { categories: [category.id], companyName: 'Brew Ltd', description: 'We roast coffee.\n\nSecond line\nthird line', displayedSalary: 'VT 60,000', title: 'Roaster' },
+    })
+    expect(created.status).toBe(201)
+    expect(created.body.job).toMatchObject({ categories: [category.id], companyName: 'Brew Ltd', status: 'draft', title: 'Roaster' })
+    // The text comes back as it went in, so the form resumes without loss.
+    expect(created.body.job.description).toBe('We roast coffee.\n\nSecond line\nthird line')
+    expect(created.body.job.descriptionPlain).toBe(true)
+
+    const saved = (await harness.payload.findByID({ collection: 'jobs', id: created.body.job.id, depth: 0, ...system })) as Doc
+    expect(saved).toMatchObject({ status: 'draft' })
+    expect(String(saved.organisation)).toBe(String(orgs.brew.id))
+    expect(String(saved.tenant)).toBe(String(harness.tenantA.id))
+    expect(saved.plan ?? null).toBeNull()
+
+    const resumed = await form('jobs/:id', 'get', { id: created.body.job.id })
+    expect(resumed.body.job).toMatchObject({ description: created.body.job.description, id: created.body.job.id, title: 'Roaster' })
+    // A colleague in the same organisation can pick it up.
+    expect((await form('jobs/:id', 'get', { id: created.body.job.id, user: users.member })).status).toBe(200)
+  })
+
+  it('saves changes to a draft, and a new description replaces the old @S-026', async () => {
+    const formatted = await job(orgs.brew, 'Formatted', { description: 'Original text' })
+    const view = await form('jobs/:id', 'get', { id: formatted.id })
+    expect(view.body.job).toMatchObject({ description: 'Original text', descriptionPlain: true })
+
+    const kept = await form('jobs/:id', 'post', { body: { description: view.body.job.description, title: 'Formatted v2' }, id: formatted.id })
+    expect(kept.status).toBe(200)
+    const doc = (await harness.payload.findByID({ collection: 'jobs', id: formatted.id, depth: 0, ...system })) as Doc
+    expect(doc).toMatchObject({ description: 'Original text', title: 'Formatted v2' })
+
+    await form('jobs/:id', 'post', { body: { description: 'Plain now', title: 'Formatted v2' }, id: formatted.id })
+    const replaced = (await harness.payload.findByID({ collection: 'jobs', id: formatted.id, depth: 0, ...system })) as Doc
+    expect(replaced.description).toBe('Plain now')
+  })
+
+  it('cannot set the status, plan, tenant or organisation through the form @S-026', async () => {
+    const created = await form('jobs', 'post', {
+      body: { organisation: orgs.bank.id, plan: plan.id, status: 'published', tenant: harness.tenantB.id, title: 'Sneaky' },
+    })
+    expect(created.status).toBe(201)
+    const doc = (await harness.payload.findByID({ collection: 'jobs', id: created.body.job.id, depth: 0, ...system })) as Doc
+    expect(doc.status).toBe('draft')
+    expect(doc.plan ?? null).toBeNull()
+    expect(String(doc.organisation)).toBe(String(orgs.brew.id))
+    expect(String(doc.tenant)).toBe(String(harness.tenantA.id))
+  })
+
+  it('asks for a title, an address that is an address, and a web address that is one @S-026', async () => {
+    const result = await form('jobs', 'post', { body: { applicationsRecipient: 'nope', companyUrl: 'javascript:alert(1)', title: ' ' } })
+    expect(result.status).toBe(400)
+    expect(result.body.error.code).toBe('invalid_job')
+    expect(result.body.error.problems.map((entry: { field: string }) => entry.field).sort()).toEqual(['applicationsRecipient', 'companyUrl', 'title'])
+  })
+
+  it('refuses a category of another tenant, naming the field @S-026', async () => {
+    const result = await form('jobs', 'post', { body: { categories: [categoryB.id], title: 'Wrong site' } })
+    expect(result.status).toBe(400)
+    expect(JSON.stringify(result.body)).toMatch(/categories/)
+  })
+
+  it('only lets the owning organisation edit its own drafts, never a published job @S-026', async () => {
+    // Another organisation, another tenant, and a job that is no longer a draft are all a 404.
+    expect((await form('jobs/:id', 'get', { id: jobs.brewDraft.id, user: users.stranger })).status).toBe(404)
+    expect((await form('jobs/:id', 'post', { body: { title: 'Hijack' }, id: jobs.brewDraft.id, user: users.stranger })).status).toBe(404)
+    expect((await form('jobs/:id', 'get', { id: jobs.brewLive.id })).status).toBe(404)
+    expect((await form('jobs/:id', 'post', { body: { title: 'Changed' }, id: jobs.brewLive.id })).status).toBe(404)
+    expect((await form('jobs/:id', 'get', { id: jobs.shopLive.id })).status).toBe(404)
+    expect((await form('jobs/:id', 'get', { id: 999999 })).status).toBe(404)
+    const untouched = (await harness.payload.findByID({ collection: 'jobs', id: jobs.brewDraft.id, depth: 0, ...system })) as Doc
+    expect(untouched.title).toBe('Brew draft')
+  })
+
+  it('refuses a signed-out caller, a seeker and a user with no organisation @S-026', async () => {
+    expect((await form('jobs', 'post', { body: { title: 'x' }, user: null })).body.error.code).toBe('not_authenticated')
+    expect((await form('jobs', 'post', { body: { title: 'x' }, user: users.seeker })).status).toBe(403)
+    expect((await form('jobs', 'post', { body: { title: 'x' }, user: users.noOrg })).status).toBe(404)
+    expect((await form('jobs', 'post', { body: { title: 'x' }, key: '' })).status).toBe(401)
   })
 
   it('returns the organisation’s history to its members only @S-069', async () => {

@@ -1,0 +1,39 @@
+---
+/**
+ * `/account/jobs/new` (PJ-82, S-026): the employer's job form. Saving makes a draft and goes on
+ * to the plan choice, then checkout. Server-rendered, never cached, never indexed.
+ */
+import Container from '@labcat2020/rocketship/components/Container'
+import { ACCOUNT_PATH } from '@mission-control/launchpad/sign-in'
+
+import { siteTenant } from '../../../brand'
+import JobFormView from '../../../components/JobFormView.astro'
+import { siteEnv } from '../../../env'
+import { NEW_JOB_PATH, runJobFormPage } from '../../../job-form-handlers'
+import SiteLayout from '../../../layouts/SiteLayout.astro'
+
+export const prerender = false
+
+Astro.response.headers.set('cache-control', 'private, no-store')
+Astro.response.headers.set('referrer-policy', 'no-referrer')
+
+const page = await runJobFormPage(Astro.request, await siteEnv(), null)
+if (page.kind === 'redirect') {
+  for (const cookie of page.cookies) Astro.response.headers.append('set-cookie', cookie)
+  return Astro.redirect(page.location, 303)
+}
+if (page.kind === 'forbidden') Astro.response.status = 403
+if (page.kind === 'not-found') Astro.response.status = 404
+if (page.kind === 'unavailable') Astro.response.status = 503
+---
+
+<SiteLayout noindex path={NEW_JOB_PATH} title={`Post a job | ${siteTenant.name}`}>
+  <Container>
+    <h1>Post a job</h1>
+    {page.kind === 'ready' ? (
+      <JobFormView action={NEW_JOB_PATH} error={page.error} form={page.form} options={page.options} problems={page.problems} />
+    ) : (
+      <p role="alert">You cannot post a job from here right now. <a href={ACCOUNT_PATH}>Back to your jobs</a></p>
+    )}
+  </Container>
+</SiteLayout>

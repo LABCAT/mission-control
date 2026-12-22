@@ -483,8 +483,12 @@ stories:
     settings:
       - jobs.drafts
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/job-form.test.ts
+      - packages/payload-jobs/src/account-jobs.integration.test.ts
+      - packages/launchpad/src/account/job-form.test.ts
+      - apps/vwok/src/job-form-handlers.test.ts
 
   - id: S-027
     area: Job posting

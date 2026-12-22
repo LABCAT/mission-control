@@ -1,0 +1,58 @@
+---
+/**
+ * `/account/checkout/plan?job=…` (PJ-82, S-026): which plan to pay for. Each plan goes on to the
+ * checkout page, where the CMS prices the order. Server-rendered, never cached, never indexed.
+ */
+import Button from '@labcat2020/rocketship/components/Button'
+import Container from '@labcat2020/rocketship/components/Container'
+import { formatMoney } from '@mission-control/launchpad/account'
+import { ACCOUNT_PATH } from '@mission-control/launchpad/sign-in'
+
+import { siteTenant } from '../../../brand'
+import { checkoutUrl } from '../../../checkout-handlers'
+import { siteEnv } from '../../../env'
+import { editJobPath, loadPlanChoice } from '../../../job-form-handlers'
+import SiteLayout from '../../../layouts/SiteLayout.astro'
+
+export const prerender = false
+
+Astro.response.headers.set('cache-control', 'private, no-store')
+Astro.response.headers.set('referrer-policy', 'no-referrer')
+
+const page = await loadPlanChoice(Astro.request, await siteEnv())
+if (page.kind === 'redirect') {
+  for (const cookie of page.cookies) Astro.response.headers.append('set-cookie', cookie)
+  return Astro.redirect(page.location, 303)
+}
+if (page.kind === 'unavailable') Astro.response.status = 503
+if (page.kind === 'invalid') Astro.response.status = 404
+---
+
+<SiteLayout noindex path="/account/checkout/plan" title={`Choose a plan | ${siteTenant.name}`}>
+  <Container>
+    <h1>Choose a plan</h1>
+    {page.kind === 'unavailable' && <p role="alert">Something went wrong. Try again in a few minutes.</p>}
+    {page.kind === 'invalid' && <p>There is no job to pay for here. <a href={ACCOUNT_PATH}>Go to your jobs</a>.</p>}
+    {
+      page.kind === 'ready' && (
+        page.plans.length === 0 ? (
+          <p>No plans are available right now. <a href={ACCOUNT_PATH}>Back to your jobs</a></p>
+        ) : (
+          <>
+            <ul>
+              {page.plans.map((plan) => (
+                <li>
+                  <h2>{plan.name}</h2>
+                  {plan.description && <p>{plan.description}</p>}
+                  <p>Runs for up to {plan.durationDays} days. {plan.price > 0 ? `From ${formatMoney(plan.price, plan.currency)}` : 'Free'}</p>
+                  <Button href={checkoutUrl({ job: page.jobId, plan: String(plan.id) })}>Choose {plan.name}</Button>
+                </li>
+              ))}
+            </ul>
+            <p><a href={editJobPath(page.jobId)}>Edit the job</a> · <a href={ACCOUNT_PATH}>Save and finish later</a></p>
+          </>
+        )
+      )
+    }
+  </Container>
+</SiteLayout>
