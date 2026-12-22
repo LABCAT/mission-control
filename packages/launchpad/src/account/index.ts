@@ -102,6 +102,8 @@ export type AccountJob = {
   actions: JobAction[]
   expiresAt: null | string
   id: number | string
+  /** A draft's plan, so it can be paid for on the checkout page; null for any other job. */
+  planId?: null | number | string
   publishedAt: null | string
   status: null | string
   title: null | string

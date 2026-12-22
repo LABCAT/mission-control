@@ -50,6 +50,8 @@ export type AccountJob = {
   actions: ('cancel' | 'end-early' | 'relist')[]
   expiresAt: null | string
   id: ID
+  /** The plan of a draft, so the dashboard can offer to pay for it; null for every other status. */
+  planId: ID | null
   publishedAt: null | string
   status: null | string
   title: null | string
@@ -136,7 +138,7 @@ export const accountJobsEndpoints = ({
         limit: JOBS_LIMIT,
         overrideAccess: true,
         req,
-        select: { expiresAt: true, publishedAt: true, status: true, title: true } as never,
+        select: { expiresAt: true, plan: true, publishedAt: true, status: true, title: true } as never,
         sort: '-updatedAt',
         where: { and: [{ tenant: { equals: tenant.id } }, { organisation: { equals: organisation.id } }] },
       })
@@ -145,6 +147,7 @@ export const accountJobsEndpoints = ({
         actions: jobActionsFor(job.status, allowEndEarly),
         expiresAt: str(job.expiresAt),
         id: job.id as ID,
+        planId: job.status === 'draft' ? tenantIDOf(job.plan) : null,
         publishedAt: str(job.publishedAt),
         status: str(job.status),
         title: str(job.title),
