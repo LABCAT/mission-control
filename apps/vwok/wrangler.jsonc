@@ -10,5 +10,9 @@
   // id here as `"id"`. Automatic provisioning would otherwise create a separate, empty namespace
   // and the sites would never see a bump. Without the binding pages fall back to a 5 minute TTL.
   "kv_namespaces": [{ "binding": "CONTENT_CACHE" }],
+  // Share images (PJ-105) are generated on first request and kept here so a later isolate (or a
+  // later deploy) reads the PNG instead of re-rendering it. Without the binding they are still
+  // generated and edge-cached; they just do not survive the isolate.
+  "r2_buckets": [{ "binding": "OG_IMAGES", "bucket_name": "mission-control-og" }],
   "observability": { "enabled": true }
 }

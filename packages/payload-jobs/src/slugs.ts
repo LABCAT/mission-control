@@ -32,6 +32,7 @@ export type PayloadJobsCollectionKey =
   | 'pages'
   | 'plans'
   | 'salaryBands'
+  | 'savedJobs'
   | 'siteSettings'
 
 export type PayloadJobsCollectionsOptions = Partial<
@@ -63,6 +64,7 @@ export const DEFAULT_PAYLOAD_JOBS_SLUGS: PayloadJobsCollectionSlugs = {
   pages: 'pages',
   plans: 'plans',
   salaryBands: 'salary-bands',
+  savedJobs: 'saved-jobs',
   siteSettings: 'site-settings',
 }
 
