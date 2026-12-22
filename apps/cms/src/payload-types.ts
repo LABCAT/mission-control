@@ -169,6 +169,7 @@ export interface Config {
     form: FormBlock;
     map: MapBlock;
     'organisation-directory': OrganisationDirectoryBlock;
+    'latest-jobs': LatestJobsBlock;
   };
   collections: {
     users: User;
@@ -1337,6 +1338,26 @@ export interface OrganisationDirectoryBlock {
   blockType: 'organisation-directory';
 }
 /**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "LatestJobsBlock".
+ */
+export interface LatestJobsBlock {
+  heading?: string | null;
+  /**
+   * How many jobs to show (1 to 50). Blank shows 10.
+   */
+  limit?: number | null;
+  rssLink?: boolean | null;
+  rssLabel?: string | null;
+  /**
+   * Shown when there are no live jobs.
+   */
+  emptyLabel?: string | null;
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'latest-jobs';
+}
+/**
  * Keys public sites use to read their own tenant. The raw key is shown once.
  *
  * This interface was referenced by `Config`'s JSON-Schema
@@ -1446,6 +1467,7 @@ export interface Page {
         | FormBlock
         | MapBlock
         | OrganisationDirectoryBlock
+        | LatestJobsBlock
       )[]
     | null;
   /**
