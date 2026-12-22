@@ -10,6 +10,7 @@ pnpm --filter @mission-control/vwok dev        # http://localhost:4321
 pnpm --filter @mission-control/vwok build
 pnpm --filter @mission-control/vwok typecheck  # astro check
 pnpm --filter @mission-control/vwok lighthouse # build, then Lighthouse CI against astro preview
+pnpm --filter @mission-control/vwok smoke:og   # build, then check /og/… share images on the Worker
 ```
 
 ## Layout
@@ -20,6 +21,7 @@ pnpm --filter @mission-control/vwok lighthouse # build, then Lighthouse CI again
 | `src/env.ts`           | the Worker's environment (`CMS_URL`, `SITE_KEY`, the AI switch) |
 | `src/robots.ts`        | `robots.txt` for one hostname; production allows, previews block |
 | `src/sitemap.ts`       | `/sitemap.xml` and its shards, read from the CMS               |
+| `src/og-route.ts`      | an `/og/…` path → the page it names, and that page's card     |
 | `src/llms.ts`          | `/llms.txt`, the agent summary read from the CMS (PJ-104)      |
 | `src/layouts/`         | page chrome around the launchpad `BaseLayout`                  |
 | `src/page-route.ts`    | one request path → the CMS page it names, a 404, or the shell   |
