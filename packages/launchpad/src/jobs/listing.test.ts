@@ -171,11 +171,26 @@ describe('listingWhere', () => {
 
   it('keeps only the jobs published inside the chosen window @S-018', () => {
     const since = (filters: Record<string, string>) =>
-      listingWhere({ facets, filters, now: NOW }).and?.find((clause) => 'publishedAt' in clause)
+      listingWhere({ facets, filters, now: NOW }).and?.find((clause) => JSON.stringify(clause).includes('publishedAt'))
 
-    expect(since({ posted: 'today' })).toEqual({ publishedAt: { greater_than_equal: '2026-05-31T00:00:00.000Z' } })
-    expect(since({ posted: 'week' })).toEqual({ publishedAt: { greater_than_equal: '2026-05-25T00:00:00.000Z' } })
-    expect(since({ posted: 'month' })).toEqual({ publishedAt: { greater_than_equal: '2026-05-02T00:00:00.000Z' } })
+    expect(since({ posted: 'today' })).toEqual({
+      and: [
+        { publishedAt: { greater_than_equal: '2026-05-31T00:00:00.000Z' } },
+        { publishedAt: { less_than_equal: '2026-06-01T00:00:00.000Z' } },
+      ],
+    })
+    expect(since({ posted: 'week' })).toEqual({
+      and: [
+        { publishedAt: { greater_than_equal: '2026-05-25T00:00:00.000Z' } },
+        { publishedAt: { less_than_equal: '2026-06-01T00:00:00.000Z' } },
+      ],
+    })
+    expect(since({ posted: 'month' })).toEqual({
+      and: [
+        { publishedAt: { greater_than_equal: '2026-05-02T00:00:00.000Z' } },
+        { publishedAt: { less_than_equal: '2026-06-01T00:00:00.000Z' } },
+      ],
+    })
     expect(since({})).toBeUndefined()
     // Not a window: no filter, and no way to reach `Object.prototype` through the value.
     expect(since({ posted: 'year' })).toBeUndefined()
@@ -801,6 +816,7 @@ describe('serveJobListing', () => {
     const clauses = JSON.stringify(find.mock.calls[0]![1])
     expect(clauses).toContain('"salaryBand":{"equals":31}')
     expect(clauses).toContain('"publishedAt":{"greater_than_equal":"2026-05-25T00:00:00.000Z"}')
+    expect(clauses).toContain('"publishedAt":{"less_than_equal":"2026-06-01T00:00:00.000Z"}')
     expect([...cache.store.keys()].filter((url) => url.includes('/page/'))).toHaveLength(2)
   })
 

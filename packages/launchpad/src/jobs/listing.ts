@@ -314,7 +314,13 @@ export const listingWhere = ({
   const posted = filters[POSTED_PARAM]
   if (isPostedWindow(posted)) {
     const since = new Date(now.getTime() - POSTED_WINDOWS[posted] * 24 * 60 * 60 * 1000)
-    and.push({ publishedAt: { greater_than_equal: since.toISOString() } })
+    // Bounded above as well: a job dated in the future is not "posted today" yet.
+    and.push({
+      and: [
+        { publishedAt: { greater_than_equal: since.toISOString() } },
+        { publishedAt: { less_than_equal: now.toISOString() } },
+      ],
+    })
   }
 
   const locationIDs = filters.location ? locationDescendantIDs(facets.locations, filters.location) : []

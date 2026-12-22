@@ -257,6 +257,7 @@ describe('vwok listing filters and canonical URLs @S-017 @S-018 @S-024', () => {
     const query = JSON.stringify(find.mock.calls[0])
     expect(query).toContain('"salaryBand":{"equals":30}')
     expect(query).toContain('"publishedAt":{"greater_than_equal":"2026-11-22T00:00:00.000Z"}')
+    expect(query).toContain('"publishedAt":{"less_than_equal":"2026-11-23T00:00:00.000Z"}')
   })
 
   it('moves unknown, unsorted and empty parameters to the canonical URL with a 301, tags kept @S-024', async () => {
