@@ -3,6 +3,7 @@ import { ACCOUNT_PATH, clearSignInCookies, signInUrl } from '@mission-control/la
 import { isSameOriginPost, readCookie, SESSION_COOKIE } from '@mission-control/launchpad/view-as'
 
 import { siteTenant } from './brand'
+import { SITE_COLLECTIONS } from './site'
 
 /**
  * Posts behind the employer dashboard (PJ-82): end, cancel and relist a job. A plain Request to
@@ -47,7 +48,12 @@ export const handleJobAction = async (
   if (!token) return redirect(signInUrl(ACCOUNT_PATH))
 
   const secure = new URL(request.url).protocol === 'https:'
-  const result = await runJobAction({ cmsUrl: env.CMS_URL, siteKey: env.SITE_KEY }, token, jobId, action)
+  const result = await runJobAction(
+    { cmsUrl: env.CMS_URL, jobsSlug: SITE_COLLECTIONS.jobs, siteKey: env.SITE_KEY },
+    token,
+    jobId,
+    action,
+  )
 
   if (result.ok) return redirect(`${ACCOUNT_PATH}?notice=${action}`)
   // A session the CMS no longer accepts: clear it and sign in again, coming back to the dashboard.
