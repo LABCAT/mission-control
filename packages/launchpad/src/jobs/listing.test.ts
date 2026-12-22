@@ -11,6 +11,7 @@ import {
   listingWhere,
   loadJobListing,
   locationDescendantIDs,
+  resolveFilterPath,
   type LoadJobListingOptions,
   serveJobListing,
   toJobSummary,
@@ -721,5 +722,59 @@ describe('serveJobListing', () => {
     expect(response.status).toBe(404)
     expect(renderSpy).not.toHaveBeenCalled()
     expect([...cache.store.keys()].filter((url) => url.includes('/page/'))).toHaveLength(0)
+  })
+})
+
+describe('resolveFilterPath (clean filter URLs) @S-014 @S-015 @S-016', () => {
+  it('names the filter one slug stands for', () => {
+    expect(resolveFilterPath(['trades'], facets)).toEqual({ basePath: '/jobs/trades', locked: { category: 'trades' } })
+    expect(resolveFilterPath(['full-time'], facets)).toEqual({
+      basePath: '/jobs/full-time',
+      locked: { type: 'full-time' },
+    })
+    expect(resolveFilterPath(['efate'], facets)).toEqual({ basePath: '/jobs/efate', locked: { location: 'efate' } })
+  })
+
+  it('takes a location then a category for two segments, and nothing else', () => {
+    expect(resolveFilterPath(['port-vila', 'trades'], facets)).toEqual({
+      basePath: '/jobs/port-vila/trades',
+      locked: { category: 'trades', location: 'port-vila' },
+    })
+    expect(resolveFilterPath(['trades', 'port-vila'], facets)).toBeNull()
+    expect(resolveFilterPath(['port-vila', 'voluntary'], facets)).toBeNull()
+    expect(resolveFilterPath(['a', 'b', 'c'], facets)).toBeNull()
+    expect(resolveFilterPath(['nope'], facets)).toBeNull()
+    expect(resolveFilterPath([], facets)).toBeNull()
+  })
+
+  it('encodes the slug in the path and prefers category over type over location', () => {
+    const clash: ListingFacets = {
+      categories: [{ id: 1, name: 'Boat', slug: 'boat' }],
+      locations: [{ id: 2, name: 'Boat', parentID: null, slug: 'boat' }],
+      types: [],
+    }
+    expect(resolveFilterPath(['boat'], clash)?.locked).toEqual({ category: 'boat' })
+    expect(resolveFilterPath(['café'], { ...clash, categories: [{ id: 1, name: 'Café', slug: 'café' }] })?.basePath).toBe(
+      '/jobs/caf%C3%A9',
+    )
+  })
+
+  it('loads a clean path through loadJobListing, or reports it as no section', async () => {
+    const { cms, find } = fakeCms(() => listOf([job()]))
+    const result = await loadJobListing({ cms, now: NOW, search: '', segments: ['port-vila', 'trades'], tenant })
+
+    expect(result.found).toBe(true)
+    if (!result.found) return
+    expect(result.view.filters).toMatchObject({ category: 'trades', location: 'port-vila' })
+    expect(result.view.href(2)).toBe('/jobs/port-vila/trades?page=2')
+    expect(JSON.stringify((find.mock.calls[0] as unknown as [string, { where: unknown }])[1].where)).toContain(
+      '{"location":{"in":[12]}}',
+    )
+
+    const none = fakeCms(() => listOf([]))
+    await expect(
+      loadJobListing({ cms: none.cms, now: NOW, search: '', segments: ['nope'], tenant }),
+    ).resolves.toEqual({ found: false, reason: 'unknown-section' })
+    expect(none.find).not.toHaveBeenCalled()
   })
 })

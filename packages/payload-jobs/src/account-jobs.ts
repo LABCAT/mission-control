@@ -1,8 +1,9 @@
-import { createPayloadRequest, type CollectionSlug, type Endpoint, type PayloadRequest } from 'payload'
+import { createPayloadRequest, Forbidden, type CollectionSlug, type Endpoint, type PayloadRequest } from 'payload'
 
 import {
   AccountAuthError,
   accountResponse,
+  ERRORS,
   readBody,
   resolveAccountTenant,
   resolveAccountUser,
@@ -16,6 +17,7 @@ import { organisationHistory } from './credits'
 import { descriptionToText, parseJobForm, textToDescription } from './job-form'
 import { tenantAllowsEndEarly } from './publication'
 import { DEFAULT_PAYLOAD_JOBS_SLUGS, type PayloadJobsCollectionSlugs } from './slugs'
+import { assertNotViewingAs } from './view-as'
 
 /**
  * What the signed-in employer sees on /account (PJ-82): their organisation, its jobs and its
@@ -117,12 +119,22 @@ export const accountJobsEndpoints = ({
         const user = await resolveAccountUser(req, tenant, { usersSlug })
         if (!user) throw new AccountAuthError({ code: 'not_authenticated', message: 'Not signed in.', status: 401 })
 
+        // A view-as session reads the dashboard but never saves a job. Before the body is read.
+        if (method !== 'get') await assertNotViewingAs(req, `account.${path}`)
+
         const result = await run({ req, tenant, user })
 
         return result instanceof Response ? result : accountResponse(result)
       } catch (error) {
         if (error instanceof AccountAuthError) {
           return accountResponse({ error: { code: error.code, message: error.message } }, error.status, error.headers)
+        }
+        // assertNotViewingAs throws Payload's Forbidden.
+        if (error instanceof Forbidden) {
+          return accountResponse(
+            { error: { code: ERRORS.viewAsBlocked.code, message: ERRORS.viewAsBlocked.message } },
+            ERRORS.viewAsBlocked.status,
+          )
         }
         req.payload.logger.error({ err: error, msg: `account: ${path} failed` })
 

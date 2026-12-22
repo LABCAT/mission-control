@@ -76,7 +76,7 @@ describe('filterSitemapEntries @S-123', () => {
     ])
   })
 
-  it('leaves out an empty filter page, so the sitemap never advertises a noindex page', () => {
+  it('leaves out an empty filter page, so the sitemap never advertises a noindex page @S-020', () => {
     expect(filterSitemapEntries({ facets, jobs: [] })).toEqual([])
   })
 

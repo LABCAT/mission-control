@@ -351,6 +351,27 @@ describe('account jobs and history endpoints', () => {
     expect(untouched.title).toBe('Brew draft')
   })
 
+  it('refuses to create or change a draft during a view-as session @S-026', async () => {
+    const viewing = {
+      ...users.owner,
+      _viewAs: { by: 1, expiresAt: Date.now() + 60_000, sid: 'v', tenant: harness.tenantA.id },
+    } as unknown as User
+    const before = await harness.payload.count({ collection: 'jobs' as never, overrideAccess: true })
+
+    const created = await form('jobs', 'post', { body: { title: 'Viewed draft' }, user: viewing })
+    expect(created.status).toBe(403)
+    expect(created.body.error.code).toBe('view_as_blocked')
+
+    const draft = await form('jobs', 'post', { body: { title: 'Mine' } })
+    const changed = await form('jobs/:id', 'post', { body: { title: 'Changed' }, id: draft.body.job.id, user: viewing })
+    expect(changed.status).toBe(403)
+
+    expect((await harness.payload.count({ collection: 'jobs' as never, overrideAccess: true })).totalDocs).toBe(before.totalDocs + 1)
+    expect((await form('jobs/:id', 'get', { id: draft.body.job.id })).body.job.title).toBe('Mine')
+    // Reading is still allowed, so an admin can see what the employer sees.
+    expect((await form('jobs/:id', 'get', { id: draft.body.job.id, user: viewing })).status).toBe(200)
+  })
+
   it('refuses a signed-out caller, a seeker and a user with no organisation @S-026', async () => {
     expect((await form('jobs', 'post', { body: { title: 'x' }, user: null })).body.error.code).toBe('not_authenticated')
     expect((await form('jobs', 'post', { body: { title: 'x' }, user: users.seeker })).status).toBe(403)
