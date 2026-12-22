@@ -85,6 +85,8 @@ export const runJobAction = async (
 /** What the dashboard says after an action: one place, so the page and the tests agree. */
 export const JOB_ACTION_NOTICES: Record<string, string> = {
   cancel: 'The job was cancelled.',
+  checkout: 'Your order was placed.',
+  checkout_waiting: 'Your order was placed. It is waiting for the owner of your organisation to approve it.',
   'end-early': 'The job has ended.',
   end_early_disabled: 'This site does not allow ending a job early.',
   invalid_request: 'That request was not valid.',
@@ -177,3 +179,5 @@ export const loadAccountHistory = (client: AccountReadClient, token: string): Pr
     (body): body is AccountHistory =>
       isRecord(body) && Array.isArray(body.entries) && body.entries.every(isRecord) && isRecord(body.totals),
   )
+
+export * from './checkout'

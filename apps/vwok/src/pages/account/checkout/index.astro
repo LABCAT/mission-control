@@ -1,0 +1,118 @@
+---
+/**
+ * `/account/checkout?job=…&plan=…` (PJ-82): pay for a draft job, such as the one a relist makes.
+ * The CMS prices it (PJ-31); this page shows the lines and the total, takes an optional coupon,
+ * close date and credit, and posts to `/account/checkout/submit`. Server-rendered with no
+ * JavaScript, never cached and never indexed. No session goes to sign-in and comes back here.
+ */
+import Button from '@labcat2020/rocketship/components/Button'
+import Checkbox from '@labcat2020/rocketship/components/Checkbox'
+import Container from '@labcat2020/rocketship/components/Container'
+import Field from '@labcat2020/rocketship/components/Field'
+import Input from '@labcat2020/rocketship/components/Input'
+import Label from '@labcat2020/rocketship/components/Label'
+import Table from '@labcat2020/rocketship/components/Table'
+import { CHECKOUT_NOTICES, formatMoney } from '@mission-control/launchpad/account'
+import { ACCOUNT_PATH } from '@mission-control/launchpad/sign-in'
+
+import { siteTenant } from '../../../brand'
+import { loadCheckoutPage } from '../../../checkout-handlers'
+import { siteEnv } from '../../../env'
+import SiteLayout from '../../../layouts/SiteLayout.astro'
+
+export const prerender = false
+
+Astro.response.headers.set('cache-control', 'private, no-store')
+Astro.response.headers.set('referrer-policy', 'no-referrer')
+
+const page = await loadCheckoutPage(Astro.request, await siteEnv())
+if (page.kind === 'redirect') {
+  for (const cookie of page.cookies) Astro.response.headers.append('set-cookie', cookie)
+  return Astro.redirect(page.location, 303)
+}
+if (page.kind === 'unavailable') Astro.response.status = 503
+if (page.kind === 'invalid') Astro.response.status = 404
+
+const ready = page.kind === 'ready' ? page : null
+const quote = ready?.quote ?? null
+const money = (minor: number) => formatMoney(minor, quote?.currency ?? '')
+const notice = ready?.error ? CHECKOUT_NOTICES[ready.error] : null
+const total = quote ? quote.total : 0
+// What the button says and what happens next. Nothing is charged by card here: an order is
+// invoiced, paid with a credit, or free, as the CMS decided.
+const submitLabel = !quote ? '' : quote.needsApproval ? 'Ask the owner to approve' : total === 0 ? 'Confirm' : 'Place order'
+const afterwards = !quote
+  ? ''
+  : quote.needsApproval
+    ? 'The owner of your organisation has to approve this before it is invoiced.'
+    : quote.paymentMethod === 'credit'
+      ? 'A job credit pays for this order.'
+      : total === 0
+        ? 'There is nothing to pay.'
+        : 'You will be sent an invoice for this order.'
+---
+
+<SiteLayout noindex path="/account/checkout" title={`Checkout | ${siteTenant.name}`}>
+  <Container>
+    <h1>Checkout</h1>
+    {page.kind === 'unavailable' && <p role="alert">{CHECKOUT_NOTICES.unavailable}</p>}
+    {page.kind === 'invalid' && (
+      <p>There is nothing to pay for here. <a href={ACCOUNT_PATH}>Go to your jobs</a>.</p>
+    )}
+    {notice && <p role="alert">{notice}</p>}
+
+    {ready && !quote && <p><a href={ACCOUNT_PATH}>Back to your jobs</a></p>}
+
+    {
+      ready && quote && (
+        <form action="/account/checkout/submit" method="post">
+          <input type="hidden" name="job" value={ready.jobId} />
+          <input type="hidden" name="plan" value={ready.planId} />
+
+          <h2>{quote.plan.name}</h2>
+          <p>The job runs for up to {quote.plan.durationDays} days.</p>
+
+          <Table striped>
+            <caption slot="caption">Your order</caption>
+            <thead>
+              <tr><th scope="col">Item</th><th scope="col">Price</th></tr>
+            </thead>
+            <tbody>
+              {quote.lines.map((line) => (
+                <tr>
+                  <th scope="row">{line.name}</th>
+                  <td>{line.included ? 'Included' : money(line.amount)}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              {quote.discount > 0 && <tr><th scope="row">Discount</th><td>−{money(quote.discount)}</td></tr>}
+              {quote.tax > 0 && <tr><th scope="row">{quote.taxLabel ?? 'Tax'}</th><td>{money(quote.tax)}</td></tr>}
+              <tr><th scope="row">Total</th><td>{money(quote.total)}</td></tr>
+            </tfoot>
+          </Table>
+
+          <Field>
+            <Label for="checkout-coupon">Coupon code (optional)</Label>
+            <Input autocomplete="off" id="checkout-coupon" maxlength={64} name="coupon" type="text" value={ready.choices.coupon} />
+          </Field>
+          <Field>
+            <Label for="checkout-close-date">Close date (optional, as year-month-day, for example 2027-01-15)</Label>
+            <!-- Rocketship has no date input yet, so this is plain text the CMS checks. -->
+            <Input id="checkout-close-date" inputmode="numeric" maxlength={10} name="closeDate" pattern="\d{4}-\d{2}-\d{2}" placeholder="2027-01-15" type="text" value={ready.choices.closeDate} />
+          </Field>
+          {quote.credits.available > 0 && (
+            <Field inline>
+              <Checkbox checked={ready.choices.credit} id="checkout-credit" name="credit" />
+              <Label for="checkout-credit">Use a job credit ({quote.credits.available} available)</Label>
+            </Field>
+          )}
+
+          <Button name="intent" type="submit" value="quote" variant="secondary">Update price</Button>
+          <Button name="intent" type="submit" value="pay">{submitLabel}</Button>
+          <p>{afterwards}</p>
+        </form>
+      )
+    }
+  </Container>
+</SiteLayout>
