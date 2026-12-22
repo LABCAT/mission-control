@@ -144,12 +144,12 @@ const withBrowserCache = (response: Response, browserCacheControl: string | unde
  */
 export const cachedResponse = async (
   key: string,
-  ttl: number,
+  ttl: number | ((response: Response) => number),
   render: () => Promise<Response>,
   options: CachedResponseOptions = {},
 ): Promise<Response> => {
   const cache = options.cache ?? defaultCache()
-  if (!cache || !(ttl > 0)) return render()
+  if (!cache || (typeof ttl === 'number' && !(ttl > 0))) return render()
 
   const namespace = options.namespace ?? 'mc'
   const tags = sortedUnique(options.tags)
@@ -176,9 +176,13 @@ export const cachedResponse = async (
     /\bno-store\b/i.test(response.headers.get('cache-control') ?? '') || response.headers.has('set-cookie')
   if (!request || response.status !== 200 || refusable) return response
 
+  // A function decides from the rendered response, e.g. a page that depends on the clock.
+  const edgeTtl = typeof ttl === 'function' ? ttl(response) : ttl
+  if (!(edgeTtl > 0)) return response
+
   const body = await response.text()
   const stored = new Headers(response.headers)
-  stored.set('cache-control', `public, max-age=${Math.floor(Math.min(ttl, MAX_TTL_SECONDS))}`)
+  stored.set('cache-control', `public, max-age=${Math.floor(Math.min(edgeTtl, MAX_TTL_SECONDS))}`)
   if (tags.length > 0) stored.set('cache-tag', tags.join(','))
 
   try {
