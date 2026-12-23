@@ -88,18 +88,41 @@ export const reminderStart = (expiresAt: number, days: number, timeZone: string)
  * Only the most imminent due lead is sent (a job published inside the window gets one email, not
  * a backlog), and a lead whose start is before the job was published is skipped.
  *
- * Idempotency without a stored flag: `sentAt` holds the times earlier reminders for this job were
- * logged. A reminder counts as sent when one was logged at or after its start, which an earlier
- * lead's row never is (its start is earlier than this lead's, and it was sent before it).
- * Relisting gives the job a new `expiresAt`, so the old rows fall before the new starts.
+ * Idempotency without a stored flag: the email log is the record. A reminder counts as sent when a
+ * row was logged at or after its start, which an earlier lead's row never is (its start is earlier
+ * than this lead's, and it was sent before it). Relisting gives the job a new `expiresAt`, so the
+ * old rows fall before the new starts. Recipients are tracked one by one: see `reminderRetry`.
  */
-export const reminderDue = ({
+export const dueLead = ({
   expiresAt,
   leads,
   now,
   publishedAt,
-  sentAt,
   timeZone,
+}: {
+  expiresAt: string
+  leads: readonly number[]
+  now: Date
+  publishedAt?: null | string
+  timeZone: string
+}): null | { days: number; start: number } => {
+  const closes = Date.parse(expiresAt)
+  if (!Number.isFinite(closes) || closes <= now.getTime()) return null
+  const published = publishedAt ? Date.parse(publishedAt) : Number.NaN
+
+  return (
+    leads
+      .map((days) => ({ days, start: reminderStart(closes, days, timeZone) }))
+      .filter(({ start }) => start <= now.getTime() && !(Number.isFinite(published) && start < published))
+      // The most imminent lead has the latest start.
+      .sort((a, b) => b.start - a.start)[0] ?? null
+  )
+}
+
+/** The reminder to send now for a job with no per-recipient detail: `dueLead` unless one was logged. */
+export const reminderDue = ({
+  sentAt,
+  ...rest
 }: {
   expiresAt: string
   leads: readonly number[]
@@ -108,18 +131,27 @@ export const reminderDue = ({
   sentAt: readonly number[]
   timeZone: string
 }): null | number => {
-  const closes = Date.parse(expiresAt)
-  if (!Number.isFinite(closes) || closes <= now.getTime()) return null
-  const published = publishedAt ? Date.parse(publishedAt) : Number.NaN
-
-  const due = leads
-    .map((days) => ({ days, start: reminderStart(closes, days, timeZone) }))
-    .filter(({ start }) => start <= now.getTime() && !(Number.isFinite(published) && start < published))
-    // The most imminent lead has the latest start.
-    .sort((a, b) => b.start - a.start)[0]
+  const due = dueLead(rest)
   if (!due) return null
 
   return sentAt.some((at) => at >= due.start) ? null : due.days
+}
+
+export type LoggedReminder = { at: number; recipient: string; status: string }
+
+/**
+ * What to do about a lead given the log rows written at or after its start (one per recipient: the
+ * employer, and a billing address when it differs). Nothing logged: send to everyone. Otherwise
+ * retry only when some recipient has a failed row and no sent or skipped one, and tell the notifier
+ * who is already covered, so one recipient's success never hides another's failure.
+ */
+export const reminderRetry = (rows: readonly LoggedReminder[], start: number): null | { sentTo: string[] } => {
+  const inLead = rows.filter((row) => row.at >= start)
+  if (inLead.length === 0) return { sentTo: [] }
+  const sentTo = new Set(inLead.filter((row) => row.status !== 'failed').map((row) => row.recipient.toLowerCase()))
+  const retry = inLead.some((row) => row.status === 'failed' && !sentTo.has(row.recipient.toLowerCase()))
+
+  return retry ? { sentTo: [...sentTo] } : null
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -174,23 +206,25 @@ export type ExpireJobsTaskOptions = {
   emailLogSlug?: string
   jobsSlug?: string
   /**
-   * Send the "expiring soon" reminders. Called with the job and the lead time; it must send through
-   * `sendTemplate` and resolve once the email is logged. Leave out when the email engine is off.
+   * Send the "expiring soon" reminders. Called with the job, the lead time and the recipients
+   * (lower case) already covered for this lead; it must send through `sendTemplate` to the rest and
+   * resolve with how many it sent. Leave out when the email engine is off.
    */
-  notify?: (args: { daysLeft: number; job: Doc; req: PayloadRequest }) => Promise<void>
+  notify?: (args: { daysLeft: number; job: Doc; req: PayloadRequest; sentTo: string[] }) => Promise<number>
   queue?: string
   settingsSlug?: string
   tenancy?: 'multi' | 'single'
   tenantsSlug?: string
 }
 
-/** When the reminder emails for a job were logged, as times. Failed sends do not count. */
+/** The reminder emails logged for a job since `since`, one per recipient. */
 const loggedReminders = async (
   payload: Payload,
   req: PayloadRequest,
   logSlug: string,
   jobID: number | string,
-): Promise<number[]> => {
+  since: number,
+): Promise<LoggedReminder[]> => {
   const { docs } = await payload.find({
     collection: logSlug as CollectionSlug,
     depth: 0,
@@ -198,18 +232,24 @@ const loggedReminders = async (
     overrideAccess: true,
     pagination: false,
     req,
-    select: { sentAt: true },
+    select: { recipient: true, sentAt: true, status: true },
     sort: '-sentAt',
     where: {
       and: [
         { event: { equals: EXPIRING_SOON_EVENT } },
         { linkedID: { equals: String(jobID) } },
-        { status: { not_equals: 'failed' } },
+        { sentAt: { greater_than_equal: new Date(since).toISOString() } },
       ],
     },
   })
 
-  return docs.map((row) => Date.parse(String((row as { sentAt?: unknown }).sentAt))).filter(Number.isFinite)
+  return docs
+    .map((row) => {
+      const { recipient, sentAt, status } = row as { recipient?: unknown; sentAt?: unknown; status?: unknown }
+
+      return { at: Date.parse(String(sentAt)), recipient: String(recipient ?? ''), status: String(status ?? '') }
+    })
+    .filter((row) => Number.isFinite(row.at))
 }
 
 export const expireJobsTask = ({
@@ -323,18 +363,17 @@ export const expireJobsTask = ({
 
         for (const doc of docs as unknown as Doc[]) {
           try {
-            const sentAt = await loggedReminders(payload, req, emailLogSlug, doc.id)
-            const daysLeft = reminderDue({
+            const due = dueLead({
               expiresAt: String(doc.expiresAt),
               leads: scope.leads,
               now,
               publishedAt: typeof doc.publishedAt === 'string' ? doc.publishedAt : null,
-              sentAt,
               timeZone: scope.timeZone,
             })
-            if (daysLeft === null) continue
-            await notify({ daysLeft, job: doc, req })
-            reminded += 1
+            if (!due) continue
+            const retry = reminderRetry(await loggedReminders(payload, req, emailLogSlug, doc.id, due.start), due.start)
+            if (!retry) continue
+            reminded += await notify({ daysLeft: due.days, job: doc, req, sentTo: retry.sentTo })
           } catch (error) {
             failed += 1
             payload.logger.error({ err: error }, `payload-jobs: expiry reminder for job ${String(doc.id)} failed`)

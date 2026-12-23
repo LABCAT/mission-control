@@ -473,14 +473,28 @@ const guard = async (req: PayloadRequest, label: string, run: () => Promise<void
 /** Send the "closes soon" email for a job. Used by the hourly expiry task; the email log records it. */
 export const expiringSoonNotifier =
   (options: NotificationHookOptions) =>
-  async ({ daysLeft, job, req }: { daysLeft: number; job: Doc; req: PayloadRequest }): Promise<void> => {
+  async ({
+    daysLeft,
+    job,
+    req,
+    sentTo = [],
+  }: {
+    daysLeft: number
+    job: Doc
+    req: PayloadRequest
+    /** Recipients (lower case) whose reminder for this lead is already logged. */
+    sentTo?: readonly string[]
+  }): Promise<number> => {
     const ctx = await loadContext(req, options, {
       creatorID: creatorOf(job.createdBy),
       orderID: idOf(job.order),
       organisationID: idOf(job.organisation),
       tenantID: tenantOf(options, job),
     })
-    await dispatchNotifications(req, planExpiringSoonEmails(job, ctx, daysLeft), tenantOf(options, job))
+    const fresh = planExpiringSoonEmails(job, ctx, daysLeft).filter((entry) => !sentTo.includes(entry.to.toLowerCase()))
+    await dispatchNotifications(req, fresh, tenantOf(options, job))
+
+    return fresh.length
   }
 
 export const jobNotificationHook =

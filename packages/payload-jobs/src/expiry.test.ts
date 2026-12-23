@@ -1,6 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { DEFAULT_REMINDER_DAYS, EXPIRE_JOBS_TASK, expireJobsTask, parseReminderDays, reminderDue, reminderStart } from './expiry'
+import {
+  DEFAULT_REMINDER_DAYS,
+  EXPIRE_JOBS_TASK,
+  expireJobsTask,
+  parseReminderDays,
+  reminderDue,
+  reminderRetry,
+  reminderStart,
+} from './expiry'
 import { endOfLocalDay } from './local-time'
 
 const HOUR = 60 * 60 * 1000
@@ -88,6 +96,7 @@ describe('reminderDue @S-244', () => {
 })
 
 type Row = Record<string, unknown>
+type NotifyArgs = { daysLeft: number; job: Row; sentTo: string[] }
 
 /** A tiny fake Payload: jobs in memory, an email log in memory, and the calls recorded. */
 const fakeRequest = (jobs: Row[], tenants: Row[] = [{ id: 1, timezone: 'Pacific/Efate' }]) => {
@@ -106,6 +115,7 @@ const fakeRequest = (jobs: Row[], tenants: Row[] = [{ id: 1, timezone: 'Pacific/
         if (name === 'not_equals') return String(value) !== String(expected)
         if (name === 'less_than_equal') return value <= expected
         if (name === 'greater_than') return value > expected
+        if (name === 'greater_than_equal') return value >= expected
 
         return true
       }),
@@ -157,6 +167,27 @@ const job = (id: number, expiresAt: string, extra: Record<string, unknown> = {})
   status: 'published',
   tenant: 1,
   ...extra,
+})
+
+describe('reminderRetry @S-244', () => {
+  const row = (recipient: string, status: string, at = 100) => ({ at, recipient, status })
+
+  it('sends to everyone when nothing is logged for the lead, ignoring older rows', () => {
+    expect(reminderRetry([], 100)).toEqual({ sentTo: [] })
+    expect(reminderRetry([row('a@x.test', 'sent', 99)], 100)).toEqual({ sentTo: [] })
+  })
+
+  it('does nothing once every logged recipient was sent or skipped', () => {
+    expect(reminderRetry([row('a@x.test', 'sent'), row('b@x.test', 'skipped')], 100)).toBeNull()
+  })
+
+  it('retries a failed recipient and names the ones already covered, case-insensitively', () => {
+    expect(reminderRetry([row('A@x.test', 'sent'), row('b@x.test', 'failed')], 100)).toEqual({ sentTo: ['a@x.test'] })
+  })
+
+  it('does not retry a recipient that failed once and then succeeded', () => {
+    expect(reminderRetry([row('b@x.test', 'failed', 100), row('B@x.test', 'sent', 200)], 100)).toBeNull()
+  })
 })
 
 describe('expireJobsTask @S-244', () => {
@@ -217,7 +248,7 @@ describe('expireJobsTask @S-244', () => {
     const tz = 'Pacific/Efate'
     const closes = endOfLocalDay('2026-11-20', tz)
     const jobs = [job(1, closes), job(2, endOfLocalDay('2026-12-25', tz))]
-    const notify = vi.fn()
+    const notify = vi.fn(async (_args: NotifyArgs) => 1)
     const first = await runTask(jobs, '2026-11-19T00:00:00.000Z', { notify })
 
     expect(first.output.reminded).toBe(1)
@@ -226,7 +257,7 @@ describe('expireJobsTask @S-244', () => {
 
     // sendTemplate would have logged a row; a second hour finds it and stays quiet.
     const fake = fakeRequest(jobs)
-    fake.log.push({ event: 'job-expiring-soon', linkedID: '1', sentAt: '2026-11-19T00:05:00.000Z', status: 'sent' })
+    fake.log.push({ event: 'job-expiring-soon', linkedID: '1', recipient: 'a@x.test', sentAt: '2026-11-19T00:05:00.000Z', status: 'sent' })
     const task = expireJobsTask({ clock: () => new Date('2026-11-19T01:05:00.000Z'), notify })
     await (task.handler as (args: { req: unknown }) => Promise<unknown>)({
       req: Object.assign(fake.reqObject, { payload: fake.payload }),
@@ -238,22 +269,47 @@ describe('expireJobsTask @S-244', () => {
     const tz = 'Pacific/Efate'
     const jobs = [job(1, endOfLocalDay('2026-11-20', tz))]
     const fake = fakeRequest(jobs)
-    fake.log.push({ event: 'job-expiring-soon', linkedID: '1', sentAt: '2026-11-19T00:05:00.000Z', status: 'failed' })
-    const notify = vi.fn()
+    fake.log.push({ event: 'job-expiring-soon', linkedID: '1', recipient: 'a@x.test', sentAt: '2026-11-19T00:05:00.000Z', status: 'failed' })
+    const notify = vi.fn(async (_args: NotifyArgs) => 1)
     await (expireJobsTask({ clock: () => new Date('2026-11-19T02:00:00.000Z'), notify }).handler as (a: { req: unknown }) => Promise<unknown>)({
       req: Object.assign(fake.reqObject, { payload: fake.payload }),
     })
     expect(notify).toHaveBeenCalledTimes(1)
 
-    const off = vi.fn()
+    const off = vi.fn(async (_args: NotifyArgs) => 1)
     await runTask(jobs, '2026-11-19T02:00:00.000Z', { notify: off }, [{ id: 1, jobExpiry: { reminderDays: '0' }, timezone: tz }])
     expect(off).not.toHaveBeenCalled()
+  })
+
+  it('retries the recipient whose send failed even when another recipient’s succeeded', async () => {
+    const tz = 'Pacific/Efate'
+    const jobs = [job(1, endOfLocalDay('2026-11-20', tz))]
+    const fake = fakeRequest(jobs)
+    const at = '2026-11-19T00:05:00.000Z'
+    fake.log.push(
+      { event: 'job-expiring-soon', linkedID: '1', recipient: 'Owner@x.test', sentAt: at, status: 'sent' },
+      { event: 'job-expiring-soon', linkedID: '1', recipient: 'billing@x.test', sentAt: at, status: 'failed' },
+    )
+    const notify = vi.fn(async (_args: NotifyArgs) => 1)
+    await (expireJobsTask({ clock: () => new Date('2026-11-19T02:00:00.000Z'), notify }).handler as (a: { req: unknown }) => Promise<unknown>)({
+      req: Object.assign(fake.reqObject, { payload: fake.payload }),
+    })
+
+    expect(notify).toHaveBeenCalledTimes(1)
+    expect(notify.mock.calls[0][0]).toMatchObject({ daysLeft: 1, sentTo: ['owner@x.test'] })
+
+    // Once the billing address has a sent row too, nothing is left to retry.
+    fake.log.push({ event: 'job-expiring-soon', linkedID: '1', recipient: 'billing@x.test', sentAt: '2026-11-19T02:00:01.000Z', status: 'sent' })
+    await (expireJobsTask({ clock: () => new Date('2026-11-19T03:00:00.000Z'), notify }).handler as (a: { req: unknown }) => Promise<unknown>)({
+      req: Object.assign(fake.reqObject, { payload: fake.payload }),
+    })
+    expect(notify).toHaveBeenCalledTimes(1)
   })
 
   it('uses each tenant’s own lead times', async () => {
     const tz = 'Pacific/Efate'
     const jobs = [job(1, endOfLocalDay('2026-11-20', tz), { tenant: 1 }), job(2, endOfLocalDay('2026-11-20', tz), { tenant: 2 })]
-    const notify = vi.fn()
+    const notify = vi.fn(async (_args: NotifyArgs) => 1)
     // On 17 Nov local the 3-day lead is due for tenant 1 only; tenant 2 has the default 5 and 1.
     await runTask(jobs, '2026-11-16T14:00:00.000Z', { notify }, [
       { id: 1, jobExpiry: { reminderDays: '3' }, timezone: tz },
