@@ -14,7 +14,7 @@ import { siteTenant } from '../../../brand'
 export const prerender = false
 
 Astro.response.headers.set('cache-control', 'private, no-store')
-Astro.response.headers.set('referrer-policy', 'same-origin')
+Astro.response.headers.set('referrer-policy', 'origin')
 
 const token = Astro.url.searchParams.get('token') ?? ''
 const returnTo = safeReturnPath(Astro.url.searchParams.get('returnTo'))
