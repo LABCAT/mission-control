@@ -140,6 +140,39 @@ describe('content version hooks @S-240', () => {
     expect(await read(store, ALL_CONTENT_SCOPE)).toBeNull()
   })
 
+  it('publishes the version only after the transaction commits, never while the rows are unreadable @S-240', async () => {
+    const store = createMemoryContentVersionStore()
+    const db = { commitTransaction: vi.fn(async (_id?: unknown) => undefined), rollbackTransaction: vi.fn(async (_id?: unknown) => undefined) }
+    const req = {
+      payload: { db, findByID: vi.fn(async ({ id }: { id: number | string }) => tenants[String(id)] ?? null) },
+      transactionID: 'tx-9',
+    } as unknown as PayloadRequest
+    const hooks = contentVersionHooks(optionsFor(store))
+
+    await write(hooks.afterChange, req, { doc: { id: 10, tenant: 1 } })
+    // The hook has run inside the write, but the rows are not committed yet: no version to read.
+    expect(await read(store, 'vwok')).toBeNull()
+
+    await db.commitTransaction('tx-9')
+
+    expect(await read(store, 'vwok')).toBe('bumped')
+    expect(await read(store, ALL_CONTENT_SCOPE)).toBe('bumped')
+  })
+
+  it('publishes nothing when the transaction rolls back @S-240', async () => {
+    const store = createMemoryContentVersionStore()
+    const db = { commitTransaction: vi.fn(async (_id?: unknown) => undefined), rollbackTransaction: vi.fn(async (_id?: unknown) => undefined) }
+    const req = {
+      payload: { db, findByID: vi.fn(async ({ id }: { id: number | string }) => tenants[String(id)] ?? null) },
+      transactionID: 'tx-9',
+    } as unknown as PayloadRequest
+
+    await write(contentVersionHooks(optionsFor(store)).afterChange, req, { doc: { id: 10, tenant: 1 } })
+    await db.rollbackTransaction('tx-9')
+
+    expect(await read(store, 'vwok')).toBeNull()
+  })
+
   it('is a no-op without a store, which is the Node CLI and a test without KV', async () => {
     const hooks = contentVersionHooks({ ...optionsFor(createMemoryContentVersionStore()), store: () => undefined })
 

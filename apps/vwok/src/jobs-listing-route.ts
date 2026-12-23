@@ -1,3 +1,4 @@
+import type { ContentVersionStore } from '@mission-control/content-cache'
 import type { CacheLike, CmsClient } from '@mission-control/launchpad/cms'
 import {
   loadJobListing,
@@ -92,6 +93,7 @@ export const serveJobsListing = async ({
   render,
   search,
   segments,
+  store,
 }: {
   cache?: CacheLike
   cms: Pick<CmsClient, 'find' | 'findAll'> | null
@@ -99,6 +101,8 @@ export const serveJobsListing = async ({
   render: (route: ListingRoute) => Promise<Response>
   search: string
   segments: readonly string[]
+  /** The tenant's content version store: a CMS write changes the cache key, so the listing refreshes. */
+  store?: ContentVersionStore | undefined
 }): Promise<Response> => {
   if (!cms) return new Response(null, { status: 404 })
 
@@ -110,6 +114,7 @@ export const serveJobsListing = async ({
     search,
     ...(segments.length > 0 ? { segments } : {}),
     site: siteTenant.slug ?? 'site',
+    ...(store ? { store } : {}),
     tenant: siteTenant,
   })
 }

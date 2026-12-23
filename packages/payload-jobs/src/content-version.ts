@@ -13,6 +13,7 @@ import {
   type ContentVersionStore,
 } from '@mission-control/content-cache'
 
+import { afterCommit } from './after-commit'
 import { tenantIDOf } from './catalog'
 import { JOB_VIEWS_CONTEXT } from './collections/jobs'
 
@@ -91,15 +92,26 @@ const tenantSlug = async (
   return tenant?.slug ?? null
 }
 
-/** Bump each scope to a new version; the store is the only place a version lives. */
+/**
+ * Bump each scope to a new version; the store is the only place a version lives. The bump waits for
+ * the write's transaction to commit (see `afterCommit`): a version published before its rows are
+ * readable would let a page cached in the gap pin old content for the edge TTL.
+ */
 const bumpScopes = async (
+  req: PayloadRequest,
   options: ContentVersionOptions,
   scopes: readonly string[],
 ): Promise<void> => {
   try {
-    await bumpContentVersions(await options.store(), scopes, { nextVersion: options.nextVersion })
+    await afterCommit(req, async () => {
+      try {
+        await bumpContentVersions(await options.store(), scopes, { nextVersion: options.nextVersion })
+      } catch {
+        // The binding getter threw: a missed bump is stale pages until the TTL, never a failed save.
+      }
+    })
   } catch {
-    // The binding getter threw: a missed bump is stale pages until the TTL, never a failed save.
+    // Queuing must never fail the content write that triggered it.
   }
 }
 
@@ -130,7 +142,7 @@ const bumpDocScopes = async (
   const ids = [...new Set([docTenantID(doc), docTenantID(previous)].filter((id) => id !== null).map(String))]
   const slugs = await Promise.all(ids.map((id) => tenantSlug(req, tenantsSlug, id)))
 
-  await bumpScopes(options, [...slugs.filter((slug): slug is string => Boolean(slug)), ALL_CONTENT_SCOPE])
+  await bumpScopes(req, options, [...slugs.filter((slug): slug is string => Boolean(slug)), ALL_CONTENT_SCOPE])
 }
 
 /**
@@ -213,16 +225,16 @@ export const withContentVersionHooks = (
  */
 export const tenantContentVersionHook =
   (options: ContentVersionOptions): CollectionAfterChangeHook =>
-  async ({ doc, previousDoc }) => {
-    await bumpScopes(options, tenantScopes(doc, previousDoc))
+  async ({ doc, previousDoc, req }) => {
+    await bumpScopes(req, options, tenantScopes(doc, previousDoc))
     return doc
   }
 
 /** The same for a tenant delete. */
 export const tenantContentVersionDeleteHook =
   (options: ContentVersionOptions): CollectionAfterDeleteHook =>
-  async ({ doc }) => {
-    await bumpScopes(options, tenantScopes(doc, null))
+  async ({ doc, req }) => {
+    await bumpScopes(req, options, tenantScopes(doc, null))
     return doc
   }
 
@@ -249,8 +261,8 @@ export const withGlobalContentVersions = (
     ...global.hooks,
     afterChange: [
       ...(global.hooks?.afterChange ?? []),
-      async ({ doc }) => {
-        await bumpScopes(options, [options.siteScope ?? 'default', ALL_CONTENT_SCOPE])
+      async ({ doc, req }) => {
+        await bumpScopes(req, options, [options.siteScope ?? 'default', ALL_CONTENT_SCOPE])
         return doc
       },
     ],
