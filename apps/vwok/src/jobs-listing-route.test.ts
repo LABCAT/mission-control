@@ -184,14 +184,16 @@ const render = async (docs: unknown[], search = '', segments: string[] = []): Pr
 }
 
 describe('vwok jobs listing page', () => {
-  it('ships no client script and no island @S-012', async () => {
+  it('ships no client script but "Recently viewed", and no island @S-012 @S-007', async () => {
     const html = await render([chef])
 
     expect(html).toContain('Head Chef')
     expect(html).toContain('href="/jobs/head-chef"')
-    // No bundled or module script, no hydration: the filter bar is a plain GET form.
-    expect(html).not.toMatch(/<script[^>]+(src=|type="module")/)
+    // No hydration, and the one bundled script is "Recently viewed" (S-007): it reads this
+    // browser's storage and nothing else. The filter bar is a plain GET form.
     expect(html).not.toContain('astro-island')
+    expect(html.match(/<script[^>]+(?:src=|type="module")[^>]*>/g) ?? []).toHaveLength(1)
+    expect(html).toMatch(/<section[^>]*data-recently-viewed[^>]*hidden/)
     expect(html).toMatch(/<form[^>]+method="get"/)
   })
 
@@ -249,7 +251,7 @@ describe('"Get these jobs by email" on the listing pages @S-373 @S-085', () => {
     expect(html).toMatch(/<input type="hidden" name="category" value="hospitality"/)
   })
 
-  it('protects it with Turnstile, whose script is inline: no bundle, no island, and no other script @S-372 @S-373', async () => {
+  it('protects it with Turnstile, whose script is inline: adds no bundled script and no island @S-372 @S-373', async () => {
     const html = await renderWithAlerts('')
 
     expect(html).toContain(`&quot;sitekey&quot;:&quot;${KEY}&quot;`)
@@ -257,7 +259,8 @@ describe('"Get these jobs by email" on the listing pages @S-373 @S-085', () => {
     expect(html).toContain('challenges.cloudflare.com/turnstile/v0/api.js?render=explicit')
     // The listing is rendered through the container, which has no bundle: a hoisted script would
     // point at a source path that does not exist in production.
-    expect(html).not.toMatch(/<script[^>]+(src=|type="module")/)
+    // The one bundled script on the page is "Recently viewed" (S-007); Turnstile adds none.
+    expect(html.match(/<script[^>]+(?:src=|type="module")[^>]*>/g) ?? []).toHaveLength(1)
     expect(html).not.toContain('astro-island')
     expect(html).not.toContain('Turnstile.astro')
   })
@@ -310,8 +313,8 @@ describe('vwok listing filters and canonical URLs @S-017 @S-018 @S-024', () => {
     expect(html).toMatch(/<option[^>]*value="50000-100000"[^>]*selected/)
     expect(html).toContain('name="posted"')
     expect(html).toMatch(/<option[^>]*value="week"[^>]*selected/)
-    // The filter bar is a plain GET form: the page still ships no client script.
-    expect(html).not.toMatch(/<script[^>]+(src=|type="module")/)
+    // The filter bar is a plain GET form: the only client script is "Recently viewed" (S-007).
+    expect(html.match(/<script[^>]+(?:src=|type="module")[^>]*>/g) ?? []).toHaveLength(1)
   })
 
   it('asks the CMS for the band and the window, and reads them from the URL @S-017 @S-018', async () => {

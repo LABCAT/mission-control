@@ -1,7 +1,7 @@
 ---
 /**
- * A listing page for this site: the theme's `JobsPage` with this site's head and no client
- * script. Every listing route renders it, so `/jobs`, `/jobs/{category}` and
+ * A listing page for this site: the theme's `JobsPage` with this site's head. The only client
+ * script is "Recently viewed" (S-007), which reads this browser's storage and nothing else. Every listing route renders it, so `/jobs`, `/jobs/{category}` and
  * `/jobs/{location}/{category}` cannot drift apart.
  */
 import JobsPage from '@mission-control/launchpad/components/JobsPage'
@@ -26,6 +26,7 @@ const { alerts, origin, route } = Astro.props as Props
   description={route.description}
   islands={false}
   path={route.path}
+  recentlyViewed
   siteUrl={origin ?? Astro.site?.origin ?? Astro.url.origin}
   tenant={siteTenant}
   title={route.title}

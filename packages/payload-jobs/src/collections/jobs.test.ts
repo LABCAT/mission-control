@@ -390,6 +390,110 @@ describe('jobs', () => {
     })
   })
 
+  describe('description search text @S-013', () => {
+    const lexical = (...paragraphs: string[][]) => ({
+      root: {
+        type: 'root',
+        children: paragraphs.map((runs) => ({
+          type: 'paragraph',
+          children: runs.map((text) => ({ type: 'text', text })),
+        })),
+        direction: null,
+        format: '',
+        indent: 0,
+        version: 1,
+      },
+    })
+    const searchText = async (id: number) =>
+      (
+        (await harness.payload.findByID({
+          collection: JOBS_SLUG,
+          depth: 0,
+          id,
+          overrideAccess: true,
+          showHiddenFields: true,
+        })) as unknown as Record<string, unknown>
+      ).descriptionText
+
+    it('keeps the description as plain text, and follows it when it changes', async () => {
+      const id = await job({
+        description: lexical(['Seeking a ', 'nurse', ' for the Port Vila clinic.'], ['Apply   now']),
+        organisation: ids.orgA,
+        tenant: harness.tenantA.id,
+      })
+      expect(await searchText(id)).toBe('Seeking a nurse for the Port Vila clinic. Apply now')
+
+      await harness.payload.update({
+        collection: JOBS_SLUG,
+        data: { description: lexical(['A driver is needed']) },
+        id,
+        overrideAccess: true,
+      })
+      expect(await searchText(id)).toBe('A driver is needed')
+
+      // A write that leaves the description alone leaves the text alone.
+      await harness.payload.update({ collection: JOBS_SLUG, data: { title: 'Renamed' }, id, overrideAccess: true })
+      expect(await searchText(id)).toBe('A driver is needed')
+
+      await harness.payload.update({ collection: JOBS_SLUG, data: { description: null }, id, overrideAccess: true })
+      expect(await searchText(id)).toBe('')
+    })
+
+    it('never takes the text from the request', async () => {
+      const id = await job({
+        description: lexical(['Real words']),
+        descriptionText: 'forged words',
+        organisation: ids.orgA,
+        tenant: harness.tenantA.id,
+      })
+      expect(await searchText(id)).toBe('Real words')
+      await harness.payload.update({
+        collection: JOBS_SLUG,
+        data: { descriptionText: 'forged again' },
+        id,
+        overrideAccess: true,
+      })
+      expect(await searchText(id)).toBe('Real words')
+    })
+
+    it('lets a site key search it, without ever returning it', async () => {
+      const id = await job({
+        description: lexical(['Must hold a zebracrossing licence']),
+        organisation: ids.orgA,
+        status: 'published',
+        tenant: harness.tenantA.id,
+        title: 'Crossing guard',
+      })
+      const req = await anonymousReq(siteKeyA)
+      const found = await harness.payload.find({
+        collection: JOBS_SLUG,
+        depth: 0,
+        overrideAccess: false,
+        req,
+        where: { descriptionText: { like: 'ZEBRACROSSING' } },
+      })
+      expect(found.docs.map((doc) => doc.id)).toEqual([id])
+      expect(found.docs[0]).not.toHaveProperty('descriptionText')
+
+      // Every word must match, in any order and as part of a longer word; a missing word matches nothing.
+      const search = async (like: string) =>
+        (
+          await harness.payload.find({
+            collection: JOBS_SLUG,
+            depth: 0,
+            overrideAccess: false,
+            req,
+            where: { descriptionText: { like } },
+          })
+        ).docs.map((doc) => doc.id)
+      expect(await search('licence zebra')).toEqual([id])
+      expect(await search('licence helicopter')).toEqual([])
+
+      const one = await harness.payload.findByID({ collection: JOBS_SLUG, depth: 0, id, overrideAccess: false, req })
+      expect(one).not.toHaveProperty('descriptionText')
+    })
+  })
+
   it('runs the placement expiry task against real jobs', async () => {
     const id = await job({
       organisation: ids.orgA,

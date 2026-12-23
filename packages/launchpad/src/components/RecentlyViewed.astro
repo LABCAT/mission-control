@@ -4,13 +4,17 @@
  * empty container when the browser is idle. The server renders the container empty and hidden,
  * so a visitor with no history (or no JavaScript) never sees a placeholder.
  *
- * The component needs a title and url for each id. Give it one of these:
+ * A job page records the job's title and path next to its id (`JobViewTracker`), so by default
+ * the list is drawn from the browser alone: no request, nothing sent to the server. Two optional
+ * sources override it for an id:
  *
  * - `jobs`: entries already on the page, used as-is.
  * - `endpoint`: a URL that accepts `?ids=a,b,c` and returns `{ id, title, url }[]` as JSON.
  *
- * `jobs` wins when both are set. Nothing here fetches on the server; the endpoint is the site
+ * `jobs` wins over `endpoint`. Nothing here fetches on the server; the endpoint is the site
  * app's job, and this component documents the contract rather than building it.
+ *
+ * It also reveals the "Viewed" pill on any card on the page that was drawn with `viewedSlot`.
  */
 type RecentlyViewedJob = {
   id: string
@@ -53,8 +57,9 @@ const jobsJson = jobs ? JSON.stringify(jobs).replace(/</g, '\\u003c') : undefine
 </section>
 
 <script>
-  import { list } from '../viewed-jobs'
+  import { entries, list } from '../viewed-jobs'
   import { whenIdle } from '../viewed-jobs/idle'
+  import { revealViewedLabels } from '../viewed-jobs/reveal'
 
   type RecentlyViewedJob = { id: string; title: string; url: string }
 
@@ -94,13 +99,14 @@ const jobsJson = jobs ? JSON.stringify(jobs).replace(/</g, '\\u003c') : undefine
     const ids = list(parsedLimit)
     if (ids.length === 0) return
 
-    const jobs = jobsOnPage()
-    let entries = jobs
-    if (entries.length === 0 && section.dataset.endpoint) {
-      entries = await jobsFromEndpoint(section.dataset.endpoint, ids)
+    let given = jobsOnPage()
+    if (given.length === 0 && section.dataset.endpoint) {
+      given = await jobsFromEndpoint(section.dataset.endpoint, ids)
     }
 
-    const byId = new Map(entries.map((job) => [String(job.id), job]))
+    // What the browser stored fills the ids nothing else named.
+    const byId = new Map<string, RecentlyViewedJob>(entries().map((job) => [job.id, job]))
+    for (const job of given) byId.set(String(job.id), job)
     const fragment = document.createDocumentFragment()
 
     for (const id of ids) {
@@ -120,7 +126,12 @@ const jobsJson = jobs ? JSON.stringify(jobs).replace(/</g, '\\u003c') : undefine
     section.hidden = false
   }
 
-  if (section && listElement) whenIdle(fill)
+  if (section && listElement) {
+    whenIdle(() => {
+      revealViewedLabels()
+      void fill()
+    })
+  }
 </script>
 
 <style>

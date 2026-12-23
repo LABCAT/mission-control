@@ -8,9 +8,14 @@
  */
 import { defineMiddleware } from 'astro:middleware'
 
+import { headerBannerLoader } from './header-banner'
 import { vwokLegacyAnswer } from './legacy-routes'
 
 export const onRequest = defineMiddleware(async (context, next) => {
+  // The header banner (S-003), as a loader the theme's layout calls when it draws a page. Nothing
+  // is read here, so a redirect or an API answer never costs a CMS request for it.
+  context.locals.headerBanner = headerBannerLoader()
+
   const answer = vwokLegacyAnswer(context.request)
 
   if (answer === null) return next()

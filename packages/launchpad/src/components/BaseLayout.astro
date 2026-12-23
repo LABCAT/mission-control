@@ -2,9 +2,11 @@
 import '@labcat2020/rocketship/styles'
 
 import Container from '@labcat2020/rocketship/components/Container'
+import Banner from '@mission-control/rocketship-payload/astro/banner'
 
 import SiteFooter from './SiteFooter.astro'
 import ViewAsBanner from './ViewAsBanner.astro'
+import type { HeaderBannerLoader } from '../cms/header-banner'
 import { SIGNED_IN_SCRIPT } from '../sign-in'
 import type { MenuLink } from '../pages/menus'
 import { brandingStyleAttribute } from '../tenant/branding'
@@ -53,6 +55,11 @@ const meta = seoMeta({ description, noindex, path, siteUrl, title })
 const branding = brandingStyleAttribute(tenant.branding)
 const locale = resolveLocale(tenant)
 const logoSize = logoDisplaySize(tenant.branding?.logo ?? {})
+
+// The site-wide header banner (S-003). A site app puts a loader on `locals`; a theme page with no
+// app around it (the demo) has none, and then there is no banner. A failed read is no banner.
+const loadBanner = (Astro.locals as { headerBanner?: HeaderBannerLoader }).headerBanner
+const headerBanner = loadBanner ? await loadBanner().catch(() => null) : null
 
 // JSON-LD must not be able to close its own <script> element.
 const jsonLdText = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : undefined
@@ -117,6 +124,15 @@ const jsonLdText = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : un
         )
       }
     </header>
+    {
+      headerBanner && (
+        <div class="lp-site-banner">
+          <Container size="wide">
+            <Banner block={headerBanner} />
+          </Container>
+        </div>
+      )
+    }
     <main id="main">
       <slot />
     </main>
@@ -180,6 +196,11 @@ const jsonLdText = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : un
   .lp-brand img {
     block-size: auto;
     max-inline-size: 100%;
+  }
+
+  /* The image carries its own width, height and aspect ratio, so the box is reserved before it loads. */
+  .lp-site-banner {
+    padding-block-start: var(--rs-space-3);
   }
 
   .lp-footer {
