@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 
-import { expect, test, type APIRequestContext, type BrowserContext } from '@playwright/test'
+import { expect, test, type APIRequestContext, type BrowserContext, type Page } from '@playwright/test'
 
 import { bodyOf, codeIn, linkPathIn, waitForMail } from '../support/mail'
 import { CMS_URL, DATABASE_URL, e2eRoot, readSeed, repoRoot } from '../support/stack'
@@ -47,6 +47,16 @@ const findJob = async (request: APIRequestContext) => {
   expect(response.ok(), 'job lookup').toBe(true)
   const { docs } = (await response.json()) as { docs: { id: number | string; slug: string; status: string }[] }
   return docs[0]
+}
+
+/** Wait for a form post to land on `url`; when it does not, fail with the page's own error text. */
+const expectPageOrReason = async (page: Page, url: RegExp): Promise<void> => {
+  try {
+    await page.waitForURL(url, { timeout: 20_000 })
+  } catch {
+    const reasons = await page.locator('[role="alert"]').allInnerTexts()
+    throw new Error(`Expected ${url} but stayed on ${page.url()}. The page said: ${reasons.join(' | ') || '(no alert)'}`)
+  }
 }
 
 test.describe.configure({ mode: 'serial' })
@@ -117,13 +127,13 @@ test.describe('the main journey', () => {
     await page.locator('select[name="location"]').selectOption(place as string)
     // Step 1 of 2 saves the draft and opens step 2 for the details.
     await page.getByRole('button', { name: 'Save and continue' }).click()
-    await expect(page).toHaveURL(/\/account\/jobs\/[^/]+\/edit/)
+    await expectPageOrReason(page, /\/account\/jobs\/[^/]+\/edit/)
     await page.locator('textarea[name="description"]').fill('Lead our kitchen team at a beachfront resort.')
     await page.locator('input[name="applicationsRecipient"]').fill(employerEmail)
     await page.getByRole('button', { name: 'Save and choose a plan' }).click()
 
     // Then the employer picks a plan and places the order (an invoice).
-    await expect(page).toHaveURL(/\/account\/checkout\/plan\?job=/)
+    await expectPageOrReason(page, /\/account\/checkout\/plan\?job=/)
     await page.getByRole('link', { name: /Choose Regular listing/ }).first().click()
     await page.getByRole('button', { name: 'Place order' }).click()
     await expect(page).toHaveURL(/notice=checkout/)
