@@ -12,7 +12,7 @@ No story status was changed in this PR.
 | Partly built | 24 |
 | Missing | 8 |
 
-- **The catalogue is stale rather than the product thin.** The `planned` list predates the split into S-144..S-397. Most "planned" stories were rebuilt as finer stories that are already `built` (job page S-280..S-289, pages S-290..S-296, share images S-250..S-259, imports S-155/S-200..S-263, legacy URLs S-350..S-359, email S-180..S-189/S-380..S-389). Only 10 of the 97 have a test tagged with their own id (the S-001, S-003, S-004 and S-042 tags are fixtures in `scripts/features/report.test.ts`).
+- **The catalogue is stale rather than the product thin.** The `planned` list predates the split into S-144..S-397. Most "planned" stories were rebuilt as finer stories that are already `built` (job page S-280..S-289, pages S-290..S-296, share images S-250..S-259, imports S-155/S-200..S-263, legacy URLs S-350..S-359, email S-180..S-189/S-380..S-389).
 - **The public listing hole is closed.** At `9999609` `apps/vwok` served no `/jobs`; merged #168, #174 and #175 now serve it with filters, 301s and description search. Featured-first ordering is open #178.
 - **Remaining gaps are small or in open PRs.** Expiry (#154 on #121), job preview, edit and PDF upload (#179), banner and recently viewed (#178), the alert form (#177). Not started: agencies, reject-with-reason, alert settings, audit log breadth, analytics, SMTP transport, welcome email.
 
