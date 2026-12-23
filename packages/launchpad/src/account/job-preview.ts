@@ -46,5 +46,9 @@ export const jobPreviewView = ({ job, previewPath, tenant, toHtml }: JobPreviewI
     tenant,
   })
 
-  return { ...view, jsonLd: undefined, noindex: true, showViews: false }
+  // No Apply button or sign-in link: there is nothing to apply to, and the only page to go to is this one.
+  // The "how to apply" text is not a link, so it stays.
+  const applyMode = view.applyMode === 'form' || view.applyMode === 'sign-in' ? 'none' : view.applyMode
+
+  return { ...view, applyMode, jsonLd: undefined, noindex: true, showViews: false }
 }

@@ -33,7 +33,7 @@ if (page.kind === 'unavailable') Astro.response.status = 503
       <p role="status">
         This is a preview of your job. Only you can see this page. <a href={editJobPath(id)}>Back to the form</a>
       </p>
-      <JobDetail applyHref={previewJobPath(id)} locale={resolveLocale(page.view.tenant)} tenant={page.view.tenant} view={page.view} />
+      <JobDetail locale={resolveLocale(page.view.tenant)} tenant={page.view.tenant} view={page.view} />
     </>
   ) : (
     <p role="alert">We could not show that preview. <a href="/account">Back to your jobs</a></p>

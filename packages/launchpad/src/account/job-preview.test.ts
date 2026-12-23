@@ -37,7 +37,9 @@ describe('job preview @S-035', () => {
 
     expect(view.detail).toEqual({ ...live.detail, url: PATH })
     expect(view.title).toBe(live.title)
-    expect(view.applyMode).toBe(live.applyMode)
+    // The live page offers an Apply button; the preview has nowhere to send it.
+    expect(live.applyMode).toBe('form')
+    expect(view.applyMode).toBe('none')
     expect(view.detail).toMatchObject({
       categories: ['Tourism'],
       displayedSalary: 'VT 60,000',
@@ -75,5 +77,13 @@ describe('job preview @S-035', () => {
     const view = jobPreviewView({ job: { ...job, status: 'expired' }, previewPath: PATH, tenant, toHtml: () => '' })!
     expect(view.expired).toBe(true)
     expect(view.noindex).toBe(true)
+  })
+
+  it('keeps the how-to-apply text, which is not a link, and drops the sign-in link too', () => {
+    const howTo = jobPreviewView({ job: { ...job, applyOnline: false }, previewPath: PATH, tenant, toHtml: () => '' })!
+    expect(howTo.applyMode).toBe('how-to')
+
+    const signIn = jobPreviewView({ job, previewPath: PATH, tenant: { ...tenant, accountRequiredToApply: true }, toHtml: () => '' })!
+    expect(signIn.applyMode).toBe('none')
   })
 })
