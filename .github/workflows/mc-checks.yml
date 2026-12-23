@@ -207,6 +207,14 @@ jobs:
       - name: Run the journey
         working-directory: e2e
         run: npx playwright test --trace retain-on-failure
+      - name: Show the end of the CMS and site logs
+        if: failure()
+        run: |
+          for log in cms site mail; do
+            echo "::group::$log"
+            tail -n 60 "e2e/.run/logs/$log.log" || true
+            echo "::endgroup::"
+          done
       - name: Upload the report, traces and stack logs
         if: failure()
         uses: actions/upload-artifact@v4
