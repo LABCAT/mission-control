@@ -340,6 +340,10 @@ export const legacyRedirect = (
       return attachment ? redirect(attachment) : gone()
     }
 
+    // `/jobs/{slug}/apply` is the site's own apply form (PJ-45), not a legacy child of the job page.
+    // Without this the rule below sent every seeker back to the job page and nobody could apply.
+    if (rest.length === 2 && rest[1] === 'apply') return null
+
     // Anything else under a job (`/jobs/{slug}/feed/`, `/jobs/{slug}/iiss-logo/`) belongs to the
     // job page, which keeps its slug (PJ-37). Left to the app these would be 404s.
     if (rest.length > 1) return redirect(`${paths.job(rest[0]!)}`)

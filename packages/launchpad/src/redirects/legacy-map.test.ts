@@ -113,6 +113,11 @@ describe('legacyRedirect: job taxonomies → clean filter URLs @S-351', () => {
     expect(locationOf(legacyRedirect({ pathname: '/employer/about' }))).toBe('/employers')
   })
 
+  it('leaves the apply form of a job alone, but still sends other job children to the job (PJ-71)', () => {
+    expect(legacyRedirect({ pathname: '/jobs/head-chef/apply' })).toBeNull()
+    expect(locationOf(legacyRedirect({ pathname: '/jobs/head-chef/logo/' }))).toBe('/jobs/head-chef')
+  })
+
   it('keeps a taxonomy feed on its taxonomy page @S-351', () => {
     expect(locationOf(legacyRedirect({ pathname: '/job-category/education/feed/' }))).toBe('/jobs/education')
     expect(locationOf(legacyRedirect({ pathname: '/job-type/contract/feed/' }))).toBe('/jobs/contract')
