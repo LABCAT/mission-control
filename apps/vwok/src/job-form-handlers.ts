@@ -154,6 +154,9 @@ export const runJobFormPage = async (request: Request, env: JobFormEnv, id: null
     }
 
     const input = readForm(data)
+    // mission-control: the first step (no id yet) has no "apply on this site" box, so a missing
+    // field there is not "off". Reading it as off made every new job unappliable (PJ-71).
+    if (id === null) input.applyOnline = true
     const result = await saveJobForm(client, token, { ...input, id })
     if (result.ok) {
       const saved = result.form.id ?? id ?? ''
