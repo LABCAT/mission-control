@@ -18,7 +18,7 @@ E2E_DATABASE_URL=postgres://orbit:orbit@localhost:8900/orbit_e2e npx playwright 
 yours back afterwards.
 
 - **Email** never leaves the machine. The CMS sends to `E2E_MAIL_CAPTURE_URL` (a test hook in
-  `apps/cms/src/email-redirect.ts`, ignored when `ENVIRONMENT=production`); `scripts/mail-server.mjs`
+  `apps/cms/src/email-redirect.ts`, only runs when `ENVIRONMENT=e2e` and the URL is loopback); `scripts/mail-server.mjs`
   keeps the messages and the test reads codes and links from it.
 - **Turnstile** uses Cloudflare's public always-pass test keys, which need `challenges.cloudflare.com`.
 - **Digest**: the hourly task only runs at the digest hour, so the test runs the same

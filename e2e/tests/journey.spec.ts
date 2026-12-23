@@ -66,7 +66,7 @@ test.describe('the main journey', () => {
     await state.employer?.close()
   })
 
-  test('the job listing loads', async ({ page }) => {
+  test('the job listing loads with its job alert form @S-373', async ({ page }) => {
     const errors: string[] = []
     page.on('pageerror', (error) => errors.push(error.message))
     const response = await page.goto('/jobs')
@@ -75,7 +75,7 @@ test.describe('the main journey', () => {
     expect(errors).toEqual([])
   })
 
-  test('a visitor subscribes to a job alert and confirms it', async ({ page, request }) => {
+  test('a visitor subscribes to a job alert and confirms it @S-085 @S-373', async ({ page, request }) => {
     // The "Get these jobs by email" form on the public listing, submitted through the page.
     await page.goto('/jobs')
     const form = page.locator('section.lp-alert-signup form')
@@ -91,7 +91,7 @@ test.describe('the main journey', () => {
     await expect(page.getByRole('heading', { name: 'Job alert confirmed' })).toBeVisible()
   })
 
-  test('an employer signs up with an organisation and signs in with an emailed code', async ({ browser, request }) => {
+  test('an employer signs up with an organisation and signs in with an emailed code @S-025', async ({ browser, request }) => {
     state.employer = await browser.newContext()
     const page = await state.employer.newPage()
 
@@ -112,7 +112,7 @@ test.describe('the main journey', () => {
     await expect(page.getByRole('link', { name: /sign out/i }).or(page.getByRole('button', { name: /sign out/i })).first()).toBeVisible()
   })
 
-  test('the employer posts a job and checks out on invoice', async () => {
+  test('the employer posts a job and checks out on invoice @S-039 @S-094', async () => {
     const page = await (state.employer as BrowserContext).newPage()
     await page.goto('/account/jobs/new')
     await page.locator('input[name="title"]').fill(jobTitle)
@@ -137,7 +137,7 @@ test.describe('the main journey', () => {
     await page.close()
   })
 
-  test('the order is invoiced and the new employer\'s job waits for moderation', async ({ page, request }) => {
+  test('the order is invoiced and the new employer\'s job waits for moderation @S-041 @S-094', async ({ page, request }) => {
     const job = await findJob(request)
     expect(job, 'the job exists').toBeTruthy()
     state.jobId = job.id
@@ -157,7 +157,7 @@ test.describe('the main journey', () => {
     expect((await page.request.get(`/jobs/${job.slug}`)).status()).toBe(404)
   })
 
-  test('a site manager approves it and the job goes live', async ({ page, request }) => {
+  test('a site manager approves it and the job goes live @S-116 @S-015', async ({ page, request }) => {
     const headers = await staffHeaders(request)
     const approved = await request.post(`${CMS_URL}/api/jobs/${state.jobId}/approve`, { headers })
     expect(approved.ok(), 'approve').toBe(true)
@@ -178,7 +178,7 @@ test.describe('the main journey', () => {
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', /\/jobs\/hospitality\/?$/)
   })
 
-  test('a job seeker applies with a CV', async ({ page, request }) => {
+  test('a job seeker applies with a CV @S-050 @S-051 @S-367', async ({ page, request }) => {
     await page.goto(`/jobs/${state.jobSlug}/apply`)
     await page.locator('input[name="name"]').fill(seekerName)
     await page.locator('input[name="email"]').fill(seekerEmail)
@@ -194,7 +194,7 @@ test.describe('the main journey', () => {
     await waitForMail(request, { after: state.startedAt, to: seekerEmail, subject: /applic/i })
   })
 
-  test('the employer sees the application', async () => {
+  test('the employer sees the application @S-052', async () => {
     const page = await (state.employer as BrowserContext).newPage()
     await page.goto(`/account/job-applications?job=${state.jobId}`)
     await expect(page.getByText(seekerName)).toBeVisible()
@@ -202,7 +202,7 @@ test.describe('the main journey', () => {
     await page.close()
   })
 
-  test('the digest emails the alert, and its unsubscribe link works', async ({ page, request }) => {
+  test('the digest emails the alert, and its unsubscribe link works @S-088 @S-087', async ({ page, request }) => {
     const before = new Date().toISOString()
     // The hourly task only runs at the digest hour and queues for the next tick, so a test runs
     // the same digest function directly with the clock moved on.
@@ -230,7 +230,7 @@ test.describe('the main journey', () => {
     await expect(page.getByRole('heading', { name: 'Unsubscribed' })).toBeVisible()
   })
 
-  test('an expired job stays readable, is closed to applications and leaves the listing', async ({ page, request }) => {
+  test('an expired job stays readable, is closed to applications and leaves the listing @S-054 @S-021 @S-282', async ({ page, request }) => {
     const headers = await staffHeaders(request)
     const expired = await request.patch(`${CMS_URL}/api/jobs/${state.jobId}`, { data: { status: 'expired' }, headers })
     expect(expired.ok(), 'expire').toBe(true)
