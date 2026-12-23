@@ -6,6 +6,7 @@ import { getPayload } from 'payload'
 import { seedPlans, seedTenantTax } from '@mission-control/payload-jobs'
 
 import config from '../payload.config'
+import { assertLocalE2eDatabase } from './e2e-guard'
 import { vwokPlans } from './vwok-plans'
 
 /**
@@ -16,15 +17,12 @@ import { vwokPlans } from './vwok-plans'
  *
  * `E2E_SEED_CONFIRM=1 DATABASE_URL=… pnpm --filter cms seed:e2e <output.json>`
  * Run `seed:tenants` and `seed:locations` first (the e2e runner does). It refuses a database
- * whose URL is not local, so it can never touch Neon.
+ * whose URL is not local or whose name does not end in `_e2e`, so it can never touch Neon.
  */
 if (process.env.E2E_SEED_CONFIRM !== '1') {
   throw new Error('Refusing to seed the e2e database. Set E2E_SEED_CONFIRM=1.')
 }
-const databaseUrl = process.env.DATABASE_URL ?? ''
-if (!/@(localhost|127\.0\.0\.1)[:/]/.test(databaseUrl)) {
-  throw new Error('Refusing to seed: the e2e seed only runs against a local database.')
-}
+assertLocalE2eDatabase(process.env.DATABASE_URL, 'seed the e2e database')
 
 const outputPath = resolve(process.argv.at(-1) ?? 'e2e-seed.json')
 const staffEmail = 'e2e-staff@example.com'

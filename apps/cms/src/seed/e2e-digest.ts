@@ -3,6 +3,7 @@ import { getPayload } from 'payload'
 import { runAlertDigest } from '@mission-control/payload-jobs-alerts'
 
 import config from '../payload.config'
+import { assertLocalE2eDatabase } from './e2e-guard'
 
 /**
  * Runs the job alert digest once for the PJ-71 journey test, the same `runAlertDigest` the hourly
@@ -16,9 +17,7 @@ import config from '../payload.config'
 if (process.env.E2E_SEED_CONFIRM !== '1') {
   throw new Error('Refusing to run the e2e digest. Set E2E_SEED_CONFIRM=1.')
 }
-if (!/@(localhost|127\.0\.0\.1)[:/]/.test(process.env.DATABASE_URL ?? '')) {
-  throw new Error('Refusing to run: the e2e digest only runs against a local database.')
-}
+assertLocalE2eDatabase(process.env.DATABASE_URL, 'run the e2e digest')
 
 const payload = await getPayload({ config })
 
