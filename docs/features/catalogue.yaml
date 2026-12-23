@@ -624,7 +624,7 @@ stories:
     steps:
       - "Attach a PDF on a new job."
       - "Open the published job."
-    expected: "The PDF is stored in R2 as the tenant's own document, linked from the job page and only attached, replaced or removed while the job is a draft. The CMS refuses anything that is not a PDF (extension, first bytes, structure) and anything over 10 MB, and a view-as session cannot upload."
+    expected: "The PDF is stored in R2 as the tenant's own document, linked from the job page and only attached, replaced or removed while the job is a draft. The CMS refuses anything that is not a PDF (extension, first bytes, structure) and anything over 10 MB, and a view-as session cannot upload. A site key can read a document only when a job it can read has it attached; drafts', unattached and other tenants' files stay private."
     settings:
       - jobs.descriptionPdf
     mvp: true

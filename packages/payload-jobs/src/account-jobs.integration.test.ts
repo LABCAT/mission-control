@@ -12,6 +12,7 @@ import { addOnCollection } from './add-ons'
 import { jobsCollection } from './collections/jobs'
 import { locationsCollection } from './collections/locations'
 import { organisationField, organisationRoleField, organisationsCollection } from './collections/organisations'
+import { createPublicJobFilesOverride } from './job-files-access'
 import { couponCollection } from './coupons'
 import { creditLedgerCollection, grantCredits, refuseDeleteWhileInCreditLedger } from './credits'
 import { orderCollection, refuseDeleteWhileOrdered } from './orders'
@@ -588,6 +589,57 @@ describe('account jobs and history endpoints', () => {
       expect((await extra('jobs/:id/pdf', 'post', draftId, { file: pdf(), user: viewing })).body.error.code).toBe('view_as_blocked')
       expect((await extra('jobs/:id/pdf', 'delete', draftId, { user: viewing })).status).toBe(403)
       expect(((await harness.payload.findByID({ collection: 'jobs', id: draftId, depth: 0, ...system })) as Doc).jobDescriptionPdf ?? null).toBeNull()
+    })
+  })
+
+  describe('who can read a job PDF (S-034)', () => {
+    const doc = async (title: string, tenant: number): Promise<Doc> =>
+      (await harness.payload.create({
+        collection: 'documents' as never,
+        data: { tenant, title } as never,
+        file: { data: Buffer.from(PDF_BYTES), mimetype: 'application/pdf', name: `${title}.pdf`, size: PDF_BYTES.length },
+        ...system,
+      })) as unknown as Doc
+
+    /** What a site key may read of `documents`: the override's answer, run as a query. */
+    const readable = async (key: string) => {
+      const headers = new Headers({ 'x-site-key': key })
+      const req = await createPayloadRequest({ payload: harness.payload, req: { headers } as never, user: null as never })
+      const where = await createPublicJobFilesOverride()({ accessKey: 'read', accessResult: false, req })
+      const found = await harness.payload.find({ collection: 'documents' as never, limit: 100, where: where as never, ...system })
+
+      return (found.docs as unknown as Doc[]).map((entry) => entry.title).sort()
+    }
+
+    it('lets a site key read a live job’s PDF and nothing else in documents @S-034', async () => {
+      const live = await doc('live-file', harness.tenantA.id)
+      const draft = await doc('draft-file', harness.tenantA.id)
+      const orphan = await doc('orphan-file', harness.tenantA.id)
+      const other = await doc('other-tenant-file', harness.tenantB.id)
+      await harness.payload.update({ collection: 'jobs', data: { jobDescriptionPdf: live.id } as never, id: jobs.bankLive.id, ...system })
+      await harness.payload.update({ collection: 'jobs', data: { jobDescriptionPdf: draft.id } as never, id: jobs.brewDraft.id, ...system })
+      await harness.payload.update({ collection: 'jobs', data: { jobDescriptionPdf: other.id } as never, id: jobs.shopLive.id, ...system })
+      expect(orphan.id).toBeDefined()
+
+      // Tenant A's key: its own live job's file. Not a draft's, an unattached upload, or tenant B's.
+      expect(await readable(keyA)).toEqual(['live-file'])
+      expect(await readable(keyB)).toEqual(['other-tenant-file'])
+    })
+
+    it('leaves signed-in users and keyless requests to the plugin, and never lets a key write @S-034', async () => {
+      const override = createPublicJobFilesOverride()
+      const bare = await createPayloadRequest({ payload: harness.payload, req: { headers: new Headers() } as never, user: null as never })
+      expect(await override({ accessKey: 'read', accessResult: false, req: bare })).toBe(false)
+
+      const signedIn = await createPayloadRequest({ payload: harness.payload, req: { headers: new Headers({ 'x-site-key': keyA }) } as never, user: users.owner as never })
+      expect(await override({ accessKey: 'read', accessResult: { tenant: { equals: 1 } }, req: signedIn })).toEqual({ tenant: { equals: 1 } })
+
+      const keyed = await createPayloadRequest({ payload: harness.payload, req: { headers: new Headers({ 'x-site-key': keyA }) } as never, user: null as never })
+      for (const accessKey of ['create', 'update', 'delete']) {
+        expect(await override({ accessKey, accessResult: true, req: keyed })).toBe(false)
+      }
+      const wrong = await createPayloadRequest({ payload: harness.payload, req: { headers: new Headers({ 'x-site-key': 'not-a-key' }) } as never, user: null as never })
+      expect(await override({ accessKey: 'read', accessResult: true, req: wrong })).toBe(false)
     })
   })
 
