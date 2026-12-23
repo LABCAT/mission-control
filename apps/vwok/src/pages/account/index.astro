@@ -119,7 +119,7 @@ const day = (value: null | string): string => (value ? value.slice(0, 10) : '–
                     {job.status === 'draft' && job.planId == null && (
                       <Button href={`/account/checkout/plan?job=${encodeURIComponent(String(job.id))}`} size="small" aria-label={`Choose a plan for: ${job.title ?? 'job'}`}>Choose plan</Button>
                     )}
-                    {job.status === 'draft' && (
+                    {(job.editable ?? job.status === 'draft') && (
                       <Button href={`/account/jobs/${encodeURIComponent(String(job.id))}/edit`} variant="secondary" size="small" aria-label={`Edit: ${job.title ?? 'job'}`}>Edit</Button>
                     )}
                     {job.actions.map((action) => (

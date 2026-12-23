@@ -99,6 +99,10 @@ describe('payloadJobs tenancy modes', () => {
       'get /:slug/account/jobs/:id',
       'post /:slug/account/jobs',
       'post /:slug/account/jobs/:id',
+      // The job preview (S-035) and the job PDF (S-034).
+      'get /:slug/account/jobs/:id/preview',
+      'post /:slug/account/jobs/:id/pdf',
+      'delete /:slug/account/jobs/:id/pdf',
       'get /:slug/account/organisation',
       'post /:slug/account/organisation',
       'get /:slug/account/history',

@@ -632,12 +632,15 @@ stories:
     steps:
       - "Attach a PDF on a new job."
       - "Open the published job."
-    expected: "The PDF is stored in R2, linked from the job page and only editable while the job is being created."
+    expected: "The PDF is stored in R2 as the tenant's own document, linked from the job page and only attached, replaced or removed while the job is a draft. The CMS refuses anything that is not a PDF (extension, first bytes, structure) and anything over 10 MB, and a view-as session cannot upload. A site key can read a document only when a job it can read has it attached; drafts', unattached and other tenants' files stay private."
     settings:
       - jobs.descriptionPdf
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/account-jobs.integration.test.ts
+      - packages/launchpad/src/account/job-form.test.ts
+      - apps/vwok/src/job-form-handlers.test.ts
 
   - id: S-035
     area: Job posting
@@ -645,11 +648,15 @@ stories:
     story: "An employer previews the job before choosing a plan."
     steps:
       - "Complete the job details and choose Preview."
-    expected: "The preview renders the public job layout exactly, with no live URL and no indexing."
+    expected: "The preview renders the public job layout (the same detail view and component) at a private account URL, with no live URL, noindex, no structured data and no view count. It is the signed-in employer's own job only, any status, and is never cached."
     settings: []
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/account-jobs.integration.test.ts
+      - packages/launchpad/src/account/job-preview.test.ts
+      - packages/launchpad/src/account/job-form.test.ts
+      - apps/vwok/src/job-form-handlers.test.ts
 
   - id: S-036
     area: Job posting
@@ -744,12 +751,16 @@ stories:
     story: "An employer edits a live job and the edit goes live without re-approval."
     steps:
       - "Open a live job in the dashboard, change the title, save."
-    expected: "The live job updates immediately when editing needs approval is off, and the public page reflects the change."
+    expected: "The live job updates immediately when editing needs approval is off, and the public page reflects the change. The setting defaults to on (the old site's rule): the employer cannot open a live job, and the CMS answers 404. There is no re-approval queue yet. A view-as session cannot save, and only the employer's own organisation's live job can be edited; the status, plan and dates are never part of the form."
     settings:
       - jobs.editingNeedsApproval
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/account-jobs.integration.test.ts
+      - packages/payload-jobs/src/publication.test.ts
+      - apps/vwok/src/job-form-handlers.test.ts
+      - packages/launchpad/src/account/job-form.test.ts
 
   - id: S-043
     area: Job posting

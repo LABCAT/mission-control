@@ -64,6 +64,15 @@ export const tenantPublicationField = (condition?: (data: Record<string, unknown
       },
     },
     {
+      name: 'editingNeedsApproval',
+      type: 'checkbox',
+      defaultValue: true,
+      admin: {
+        description:
+          'On by default (the old site’s rule): employers can only edit a job before it is live. When off, an employer can edit their own live job and the change shows on the public page at once, without a second review.',
+      },
+    },
+    {
       name: 'trustOnApproval',
       type: 'checkbox',
       defaultValue: false,
