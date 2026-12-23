@@ -23,7 +23,7 @@ const organisation = `E2E Resort ${run}`
 const jobTitle = `E2E Head Chef ${run}`
 const seekerName = `Sam Seeker ${run}`
 
-const state: { employer?: BrowserContext; jobId?: number | string; jobSlug?: string; startedAt: string } = {
+const state: { employer?: BrowserContext; lastPost?: string; jobId?: number | string; jobSlug?: string; startedAt: string } = {
   startedAt: new Date(Date.now() - 1000).toISOString(),
 }
 
@@ -55,7 +55,7 @@ const expectPageOrReason = async (page: Page, url: RegExp): Promise<void> => {
     await page.waitForURL(url, { timeout: 20_000 })
   } catch {
     const reasons = await page.locator('[role="alert"]').allInnerTexts()
-    throw new Error(`Expected ${url} but stayed on ${page.url()}. The page said: ${reasons.join(' | ') || '(no alert)'}`)
+    throw new Error(`Expected ${url} but stayed on ${page.url()}. The page said: ${reasons.join(' | ') || '(no alert)'}. Last form post: ${state.lastPost ?? 'none'}`)
   }
 }
 
@@ -126,7 +126,9 @@ test.describe('the main journey', () => {
     const place = await page.locator('select[name="location"] option', { hasText: 'Port Vila' }).first().getAttribute('value')
     await page.locator('select[name="location"]').selectOption(place as string)
     // Step 1 of 2 saves the draft and opens step 2 for the details.
+    const posted = page.waitForResponse((response) => response.request().method() === 'POST')
     await page.getByRole('button', { name: 'Save and continue' }).click()
+    state.lastPost = `${(await posted).status()} ${(await posted).url()}`
     await expectPageOrReason(page, /\/account\/jobs\/[^/]+\/edit/)
     await page.locator('textarea[name="description"]').fill('Lead our kitchen team at a beachfront resort.')
     await page.locator('input[name="applicationsRecipient"]').fill(employerEmail)
