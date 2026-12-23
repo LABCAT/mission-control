@@ -115,12 +115,15 @@ test.describe('the main journey', () => {
     await page.locator('select[name="categories"]').selectOption({ label: 'Hospitality' })
     const place = await page.locator('select[name="location"] option', { hasText: 'Port Vila' }).first().getAttribute('value')
     await page.locator('select[name="location"]').selectOption(place as string)
+    // Step 1 of 2 saves the draft and opens step 2 for the details.
+    await page.getByRole('button', { name: 'Save and continue' }).click()
+    await expect(page).toHaveURL(/\/account\/jobs\/[^/]+\/edit/)
     await page.locator('textarea[name="description"]').fill('Lead our kitchen team at a beachfront resort.')
     await page.locator('input[name="applicationsRecipient"]').fill(employerEmail)
-    await page.getByRole('button', { name: /Save and (continue|choose a plan)/ }).click()
+    await page.getByRole('button', { name: 'Save and choose a plan' }).click()
 
-    // The draft is saved; the employer picks a plan, then places the order (an invoice).
-    await page.goto(`/account/checkout/plan?job=${new URL(page.url()).searchParams.get('job') ?? ''}`).catch(() => undefined)
+    // Then the employer picks a plan and places the order (an invoice).
+    await expect(page).toHaveURL(/\/account\/checkout\/plan\?job=/)
     await page.getByRole('link', { name: /Choose Regular listing/ }).first().click()
     await page.getByRole('button', { name: 'Place order' }).click()
     await expect(page).toHaveURL(/notice=checkout/)
@@ -137,7 +140,7 @@ test.describe('the main journey', () => {
     const headers = await staffHeaders(request)
     const orders = await request.get(`${CMS_URL}/api/orders`, {
       headers,
-      params: { depth: '0', limit: '5', 'where[job][equals]': String(job.id) },
+      params: { depth: '0', limit: '5', 'where[jobs][in]': String(job.id) },
     })
     expect(orders.ok(), 'order lookup').toBe(true)
     const { docs } = (await orders.json()) as { docs: { paymentMethod: string; status: string }[] }
