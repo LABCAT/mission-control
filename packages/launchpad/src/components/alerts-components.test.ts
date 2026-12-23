@@ -112,6 +112,7 @@ describe('the listing page offers the alert form only when asked @S-373', () => 
     const facets = {
       categories: [{ id: 1, name: 'Hospitality', slug: 'hospitality' }],
       locations: [],
+      salaryBands: [],
       types: [],
     }
     const view = jobListingView({

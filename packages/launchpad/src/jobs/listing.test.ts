@@ -5,6 +5,7 @@ import {
   jobFilterControls,
   jobListingRoute,
   listingCache,
+  listingRedirect,
   jobListingCacheTags,
   jobListingView,
   listingHref,
@@ -45,6 +46,10 @@ const facets: ListingFacets = {
     { id: 11, name: 'Efate', parentID: 10, slug: 'efate' },
     { id: 12, name: 'Port Vila', parentID: 11, slug: 'port-vila' },
     { id: 13, name: 'Malampa', parentID: null, slug: 'malampa' },
+  ],
+  salaryBands: [
+    { id: 30, name: 'Under 50,000 vatu', slug: 'under-50000' },
+    { id: 31, name: '50,000 to 100,000 vatu', slug: '50000-100000' },
   ],
   types: [
     { id: 20, isVolunteer: false, name: 'Full time', slug: 'full-time' },
@@ -95,6 +100,7 @@ const fakeCms = (answer: (options: { page: number }) => CmsList<never>) => {
     if (collection === 'job-categories') return facets.categories
     if (collection === 'job-types') return facets.types
     if (collection === 'locations') return facets.locations
+    if (collection === 'salary-bands') return facets.salaryBands
     return []
   })
   const find = vi.fn(async (_collection: string, options: { page: number }) => answer(options))
@@ -143,18 +149,69 @@ describe('listingWhere', () => {
     )
   })
 
-  it('searches the job title and the company name for a keyword', () => {
+  it('searches the job title, company name and description for a keyword @S-013', () => {
     const where = listingWhere({ facets, filters: { q: '  chef ' }, now: NOW })
 
     expect(where.and).toContainEqual({
-      or: [{ companyName: { like: 'chef' } }, { title: { like: 'chef' } }],
+      or: [{ companyName: { like: 'chef' } }, { title: { like: 'chef' } }, { descriptionText: { like: 'chef' } }],
     })
+  })
+
+  it('also matches a location named by the keyword, with its sub-locations @S-013', () => {
+    const keywordOr = (q: string) =>
+      listingWhere({ facets, filters: { q }, now: NOW }).and?.find((clause) => 'or' in clause && Array.isArray(clause.or) && clause.or.length > 3)
+
+    expect(keywordOr('EFATE')).toEqual({
+      or: [
+        { companyName: { like: 'EFATE' } },
+        { title: { like: 'EFATE' } },
+        { descriptionText: { like: 'EFATE' } },
+        { location: { in: [11, 12] } },
+      ],
+    })
+    // Every word must be in the name; a keyword that names no place adds no location clause.
+    expect(keywordOr('port vila')).toMatchObject({ or: expect.arrayContaining([{ location: { in: [12] } }]) })
+    expect(keywordOr('port chef')).toBeUndefined()
   })
 
   it('matches a category, a type or a location by the slug the URL carried', () => {
     expect(baseWhere({ category: 'trades' })).toContain('"categories":{"in":[2]}')
     expect(baseWhere({ type: 'voluntary' })).toContain('"jobType":{"equals":22}')
     expect(baseWhere({ location: 'efate' })).toContain('"location":{"in":[11,12]}')
+  })
+
+  it('keeps only the jobs in a salary band, by the slug the URL carried @S-017', () => {
+    expect(baseWhere({ salary: '50000-100000' })).toContain('"salaryBand":{"equals":31}')
+    // A band the tenant does not have filters nothing, like every other unknown slug.
+    expect(baseWhere({ salary: 'nope' })).toBe(baseWhere({}))
+  })
+
+  it('keeps only the jobs published inside the chosen window @S-018', () => {
+    const since = (filters: Record<string, string>) =>
+      listingWhere({ facets, filters, now: NOW }).and?.find((clause) => JSON.stringify(clause).includes('publishedAt'))
+
+    expect(since({ posted: 'today' })).toEqual({
+      and: [
+        { publishedAt: { greater_than_equal: '2026-05-31T00:00:00.000Z' } },
+        { publishedAt: { less_than_equal: '2026-06-01T00:00:00.000Z' } },
+      ],
+    })
+    expect(since({ posted: 'week' })).toEqual({
+      and: [
+        { publishedAt: { greater_than_equal: '2026-05-25T00:00:00.000Z' } },
+        { publishedAt: { less_than_equal: '2026-06-01T00:00:00.000Z' } },
+      ],
+    })
+    expect(since({ posted: 'month' })).toEqual({
+      and: [
+        { publishedAt: { greater_than_equal: '2026-05-02T00:00:00.000Z' } },
+        { publishedAt: { less_than_equal: '2026-06-01T00:00:00.000Z' } },
+      ],
+    })
+    expect(since({})).toBeUndefined()
+    // Not a window: no filter, and no way to reach `Object.prototype` through the value.
+    expect(since({ posted: 'year' })).toBeUndefined()
+    expect(since({ posted: 'constructor' })).toBeUndefined()
   })
 
   it('ignores a filter value the tenant does not have', () => {
@@ -332,8 +389,24 @@ describe('jobFilterControls', () => {
   it('shows one control per filter the listing owns, in order, with the tenant taxonomy as options', () => {
     const controls = jobFilterControls(facets)
 
-    expect(controls.map((control) => control.name)).toEqual(['q', 'category', 'type', 'location', 'voluntary'])
-    expect(controls.map((control) => control.type)).toEqual(['search', 'select', 'select', 'select', 'checkbox'])
+    expect(controls.map((control) => control.name)).toEqual([
+      'q',
+      'category',
+      'type',
+      'location',
+      'salary',
+      'posted',
+      'voluntary',
+    ])
+    expect(controls.map((control) => control.type)).toEqual([
+      'search',
+      'select',
+      'select',
+      'select',
+      'select',
+      'select',
+      'checkbox',
+    ])
 
     const category = controls[1]
     expect(category.type === 'select' && category.options).toEqual([
@@ -341,7 +414,24 @@ describe('jobFilterControls', () => {
       { label: 'Trades', value: 'trades' },
     ])
     // Voluntary is off unless ticked, so the box sends `1` and nothing when unticked.
-    expect(controls[4]).toMatchObject({ name: 'voluntary', type: 'checkbox', value: '1' })
+    expect(controls[6]).toMatchObject({ name: 'voluntary', type: 'checkbox', value: '1' })
+  })
+
+  it('offers the tenant\'s salary bands and the three date windows @S-017 @S-018', () => {
+    const [salary, posted] = jobFilterControls(facets).slice(4, 6)
+
+    expect(salary?.type === 'select' && salary.options).toEqual([
+      { label: 'Under 50,000 vatu', value: 'under-50000' },
+      { label: '50,000 to 100,000 vatu', value: '50000-100000' },
+    ])
+    expect(posted?.type === 'select' && posted.options.map((option) => option.value)).toEqual(['today', 'week', 'month'])
+  })
+
+  it('draws no salary control for a tenant with no salary bands @S-017', () => {
+    const names = jobFilterControls({ ...facets, salaryBands: [] }).map((control) => control.name)
+
+    expect(names).not.toContain('salary')
+    expect(names).toContain('posted')
   })
 
   it('shows every type, including the voluntary one, so a section is reachable from the form', () => {
@@ -352,6 +442,80 @@ describe('jobFilterControls', () => {
 
 const keyFor = (search: string, basePath = '/jobs', site = 'vwok', lockedKeys: string[] = []) =>
   listingCache({ basePath, lockedKeys, search, site })
+
+describe('listingRedirect @S-024', () => {
+  const redirect = (search: string, basePath = '/jobs', lockedKeys: string[] = []) =>
+    listingRedirect({ basePath, lockedKeys, search })
+
+  it('leaves a canonical URL alone', () => {
+    expect(redirect('')).toBeNull()
+    expect(redirect('?')).toBeNull()
+    expect(redirect('?q=chef')).toBeNull()
+    expect(redirect('?q=chef&category=trades&posted=week&voluntary=1&page=2')).toBeNull()
+    expect(redirect('?q=head+chef')).toBeNull()
+  })
+
+  it('sends a parameter the listing does not own to the canonical URL', () => {
+    expect(redirect('?foo=1')).toBe('/jobs')
+    expect(redirect('?q=chef&foo=1&bar')).toBe('/jobs?q=chef')
+  })
+
+  it('sends unsorted filters to the form order', () => {
+    expect(redirect('?location=port-vila&q=chef')).toBe('/jobs?q=chef&location=port-vila')
+    expect(redirect('?page=2&q=chef')).toBe('/jobs?q=chef&page=2')
+  })
+
+  it('sends empty, repeated, malformed and out-of-range values to the clean form', () => {
+    expect(redirect('?q=&category=')).toBe('/jobs')
+    expect(redirect('?q=a&q=b')).toBe('/jobs?q=a')
+    expect(redirect('?page=1')).toBe('/jobs')
+    expect(redirect('?page=abc')).toBe('/jobs')
+    expect(redirect('?page=9999')).toBe('/jobs?page=500')
+    expect(redirect('?voluntary=0')).toBe('/jobs')
+    expect(redirect('?posted=year&salary=a%20b')).toBe('/jobs')
+    expect(redirect('?q=head%20chef')).toBe('/jobs?q=head+chef')
+  })
+
+  it('keeps a well-formed slug the tenant lacks, so a redirect never outlives the taxonomy', () => {
+    expect(redirect('?category=not-yet')).toBeNull()
+  })
+
+  it('keeps tracking parameters, after the canonical query, and never redirects for them alone', () => {
+    expect(redirect('?utm_source=newsletter&utm_medium=email')).toBeNull()
+    expect(redirect('?q=chef&gclid=abc&fbclid=def')).toBeNull()
+    expect(redirect('?utm_source=news&foo=1&q=chef')).toBe('/jobs?q=chef&utm_source=news')
+    expect(redirect('?foo=1&utm_campaign=x', '/jobs/trades')).toBe('/jobs/trades?utm_campaign=x')
+  })
+
+  it('treats a filter the path already fixes as a copy of the path', () => {
+    expect(redirect('?category=trades', '/jobs/trades', ['category'])).toBe('/jobs/trades')
+    expect(redirect('?category=trades&q=chef', '/jobs/trades', ['category'])).toBe('/jobs/trades?q=chef')
+    expect(redirect('?q=chef', '/jobs/trades', ['category'])).toBeNull()
+  })
+
+  it('always lands on a URL that is itself canonical, so it cannot redirect in a loop', () => {
+    const urls = [
+      '?q=%20chef%20&category=trades&page=0&x=y',
+      `?q=${'a'.repeat(99)}%20b`,
+      '?q=%E0%A4%A&page=2&page=3',
+      '?q=a+b&q=c&utm_x=1&page=01',
+      '?salary=&posted=month&voluntary=1&location=efate&type=full-time&category=hospitality&page=4',
+    ]
+
+    for (const search of urls) {
+      const target = redirect(search)
+      if (!target) continue
+      const [path, query = ''] = target.split('?')
+      expect(path).toBe('/jobs')
+      expect(redirect(`?${query}`)).toBeNull()
+    }
+  })
+
+  it('reads the same URL from a URLSearchParams and from a string', () => {
+    expect(listingRedirect({ basePath: '/jobs', search: new URLSearchParams('foo=1&q=chef') })).toBe('/jobs?q=chef')
+    expect(listingRedirect({ basePath: '/jobs', search: null })).toBeNull()
+  })
+})
 
 describe('listingCache', () => {
 
@@ -615,6 +779,64 @@ const renderView = (view: { summary: string }) =>
   )
 
 describe('serveJobListing', () => {
+  it('answers junk and unsorted parameters with a 301 before the cache or the CMS is asked @S-024', async () => {
+    const cache = pageCache()
+    const { cms, find, findAll } = fakeCms(() => listOf([job()]))
+    const render = vi.fn(renderView)
+    const base = { cache, cms, now: NOW, render, site: 'vwok', tenant }
+
+    // Prime the cache with the canonical page: the junk URL shares its key.
+    await serveJobListing({ ...base, search: '?q=chef' })
+    find.mockClear()
+    findAll.mockClear()
+    render.mockClear()
+
+    const junk = await serveJobListing({ ...base, search: '?foo=1&q=chef&utm_source=news' })
+    expect(junk.status).toBe(301)
+    expect(junk.headers.get('location')).toBe('/jobs?q=chef&utm_source=news')
+    expect(find).not.toHaveBeenCalled()
+    expect(findAll).not.toHaveBeenCalled()
+    expect(render).not.toHaveBeenCalled()
+
+    // A tracking tag alone is a hit on the canonical entry, not a redirect.
+    const tagged = await serveJobListing({ ...base, search: '?q=chef&utm_source=news' })
+    expect(tagged.status).toBe(200)
+    expect(render).not.toHaveBeenCalled()
+  })
+
+  it('redirects a clean-path section that repeats its own filter, and caches nothing for it @S-024', async () => {
+    const cache = pageCache()
+    const { cms } = fakeCms(() => listOf([job()]))
+    const base = { cache, cms, now: NOW, render: renderView, site: 'vwok', tenant }
+
+    const copy = await serveJobListing({ ...base, search: '?q=chef&category=trades', segments: ['trades'] })
+
+    expect(copy.status).toBe(301)
+    expect(copy.headers.get('location')).toBe('/jobs/trades?q=chef')
+
+    // Unsorted as well, which only the URL can tell: the path's filter is known after the CMS read.
+    const messy = await serveJobListing({ ...base, search: '?category=trades&q=chef', segments: ['trades'] })
+    const next = new URL(messy.headers.get('location')!, 'https://x.invalid')
+    const settled = await serveJobListing({ ...base, search: next.search, segments: ['trades'] })
+    expect(settled.headers.get('location')).toBe('/jobs/trades?q=chef')
+    expect([...cache.store.keys()].filter((url) => url.includes('/page/'))).toHaveLength(0)
+  })
+
+  it('filters by salary band and date posted, and keys each choice on its own @S-017 @S-018', async () => {
+    const cache = pageCache()
+    const { cms, find } = fakeCms(() => listOf([job()]))
+    const base = { cache, cms, now: NOW, render: renderView, site: 'vwok', tenant }
+
+    await serveJobListing({ ...base, search: '?salary=50000-100000&posted=week' })
+    await serveJobListing({ ...base, search: '?salary=under-50000' })
+
+    const clauses = JSON.stringify(find.mock.calls[0]![1])
+    expect(clauses).toContain('"salaryBand":{"equals":31}')
+    expect(clauses).toContain('"publishedAt":{"greater_than_equal":"2026-05-25T00:00:00.000Z"}')
+    expect(clauses).toContain('"publishedAt":{"less_than_equal":"2026-06-01T00:00:00.000Z"}')
+    expect([...cache.store.keys()].filter((url) => url.includes('/page/'))).toHaveLength(2)
+  })
+
   it('renders once and serves the stored HTML on the next request', async () => {
     const cache = pageCache()
     const { cms } = fakeCms(() => listOf([job()]))
@@ -751,6 +973,7 @@ describe('resolveFilterPath (clean filter URLs) @S-014 @S-015 @S-016', () => {
     const clash: ListingFacets = {
       categories: [{ id: 1, name: 'Boat', slug: 'boat' }],
       locations: [{ id: 2, name: 'Boat', parentID: null, slug: 'boat' }],
+      salaryBands: [],
       types: [],
     }
     expect(resolveFilterPath(['boat'], clash)?.locked).toEqual({ category: 'boat' })

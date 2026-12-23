@@ -113,9 +113,9 @@ const unique = (events: NotificationEvent[]): NotificationEvent[] => {
 
 type Doc = Record<string, unknown>
 
-/** Job fields a bookkeeping write changes; an edit is any other change. */
+/** Job fields a bookkeeping write changes (`descriptionText` follows `description`); an edit is any other change. */
 const JOB_BOOKKEEPING = new Set([
-  'createdAt', 'createdBy', 'expiresAt', 'id', 'legacyId', 'log', 'order', 'organisation', 'plan', 'publishedAt', 'slug', 'status', 'tenant', 'updatedAt', 'updatedBy', 'viewDays', 'views',
+  'createdAt', 'createdBy', 'descriptionText', 'expiresAt', 'id', 'legacyId', 'log', 'order', 'organisation', 'plan', 'publishedAt', 'slug', 'status', 'tenant', 'updatedAt', 'updatedBy', 'viewDays', 'views',
 ])
 
 /** A value as JSON, with a populated relationship reduced to its id, so depth never reads as a change. */
