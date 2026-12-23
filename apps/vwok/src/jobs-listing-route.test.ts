@@ -260,8 +260,8 @@ describe('"Get these jobs by email" on the listing pages @S-373 @S-085', () => {
     expect(html).toContain('challenges.cloudflare.com/turnstile/v0/api.js?render=explicit')
     // The listing is rendered through the container, which has no bundle: a hoisted script would
     // point at a source path that does not exist in production.
-    // The one bundled script on the page is "Recently viewed" (S-007); Turnstile adds none.
-    expect(html.match(/<script[^>]+(?:src=|type="module")[^>]*>/g) ?? []).toHaveLength(1)
+    // "Recently viewed" (S-007) is inline now, so the page has no bundled script at all.
+    expect(html.match(/<script[^>]+(?:src=|type="module")[^>]*>/g) ?? []).toHaveLength(0)
     expect(html).not.toContain('astro-island')
     expect(html).not.toContain('Turnstile.astro')
   })

@@ -14,7 +14,7 @@ import SiteLayout from '../../../../layouts/SiteLayout.astro'
 export const prerender = false
 
 Astro.response.headers.set('cache-control', 'private, no-store')
-Astro.response.headers.set('referrer-policy', 'no-referrer')
+Astro.response.headers.set('referrer-policy', 'same-origin')
 Astro.response.headers.set('x-robots-tag', 'noindex, nofollow')
 
 const id = Astro.params.id ?? ''
