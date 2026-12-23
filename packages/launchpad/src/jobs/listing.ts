@@ -139,6 +139,10 @@ export const FEATURED_PLACEMENT = 'featured-in-listings'
 /** How many featured jobs the block above a listing shows. A page stays bounded however many are paid for. */
 export const FEATURED_BLOCK_LIMIT = 6
 
+/** Candidates read per request while filling the block, and the most requests made. */
+export const FEATURED_CANDIDATE_PAGE_SIZE = 12
+export const FEATURED_CANDIDATE_PAGES = 5
+
 /** The slice of a job document the listing reads. The refs are loose because a Payload document
  * may carry an unpopulated id or a null field; `toJobSummary` treats that as "not there".
  * Fetch with `depth: 2` so the refs arrive populated.
@@ -926,17 +930,28 @@ export const loadJobListing = async (options: LoadJobListingOptions): Promise<Jo
   // The featured block (S-012) is read first because the list leaves its jobs out: a job shown
   // above the list must not be on page 1 again. Every page excludes them, so paging stays
   // consistent; only page 1 draws the block.
-  const featuredResult = await cms.find('jobs', {
-    ...queryOptions,
-    limit: FEATURED_BLOCK_LIMIT,
-    where: featuredWhere({ facets, filters, now }),
-  })
-  const drawn = featuredResult.docs
-    .filter((doc) => isFeatured(doc, now))
-    .slice(0, FEATURED_BLOCK_LIMIT)
-    .map((doc) => ({ id: doc.id, summary: toJobSummary(doc, hrefs, now) }))
-    // A job the card cannot draw stays in the list instead of vanishing from the page.
-    .filter((entry): entry is { id: number; summary: JobSummary } => entry.summary !== null)
+  // The query only prefilters (see `featuredWhere`), so a candidate may fail `isFeatured`. Read
+  // candidates page by page until the block is full or they run out, so a stale candidate
+  // never hides a valid featured job behind it. The page cap bounds the work.
+  const drawn: { id: number; summary: JobSummary }[] = []
+  for (let candidatePage = 1; candidatePage <= FEATURED_CANDIDATE_PAGES && drawn.length < FEATURED_BLOCK_LIMIT; candidatePage += 1) {
+    const candidates = await cms.find('jobs', {
+      ...queryOptions,
+      limit: FEATURED_CANDIDATE_PAGE_SIZE,
+      page: candidatePage,
+      where: featuredWhere({ facets, filters, now }),
+    })
+
+    for (const doc of candidates.docs) {
+      if (drawn.length >= FEATURED_BLOCK_LIMIT || !isFeatured(doc, now)) continue
+
+      // A job the card cannot draw stays in the list instead of vanishing from the page.
+      const summary = toJobSummary(doc, hrefs, now)
+      if (summary) drawn.push({ id: doc.id, summary })
+    }
+
+    if (!candidates.hasNextPage) break
+  }
   const featured = drawn.map((entry) => entry.summary)
   const shown = drawn.map((entry) => entry.id)
 

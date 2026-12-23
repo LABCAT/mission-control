@@ -18,6 +18,8 @@ import {
   toJobSummary,
   JOB_LISTING_HTML_TTL_SECONDS,
   FEATURED_BLOCK_LIMIT,
+  FEATURED_CANDIDATE_PAGE_SIZE,
+  FEATURED_CANDIDATE_PAGES,
   JOB_LISTING_PAGE_SIZE,
   type ListingFacets,
   type ListingJob,
@@ -1029,7 +1031,7 @@ describe('the featured block above the listing @S-012', () => {
     expect(where).toContain('"placements.expiresAt":{"greater_than":"2026-06-01T00:00:00.000Z"}')
     expect(where).toContain('"status":{"equals":"published"}')
     expect(where).toContain('"categories":{"in":[2]}')
-    expect(query.limit).toBe(FEATURED_BLOCK_LIMIT)
+    expect(query.limit).toBe(FEATURED_CANDIDATE_PAGE_SIZE)
     expect(query.sort).toEqual(['-publishedAt', '-id'])
   })
 
@@ -1092,6 +1094,37 @@ describe('the featured block above the listing @S-012', () => {
     if (!result.found) throw new Error('expected a view')
     expect(result.view.featured).toHaveLength(FEATURED_BLOCK_LIMIT)
     expect(result.view.featured[0]?.title).toBe('job-1')
+  })
+
+  it('keeps reading candidates past ones that fail the exact check, so a valid featured job is not hidden behind them', async () => {
+    const stale = (id: number) => job({ id, placements: [{ ...featuredRow, expiresAt: '2026-05-15T00:00:00Z' }], slug: `stale-${id}` })
+    const pages: Partial<ListingJob>[][] = [
+      Array.from({ length: FEATURED_CANDIDATE_PAGE_SIZE }, (_, index) => stale(index + 1)),
+      [featuredJob(99, 'valid')],
+    ]
+    const { cms, find } = fakeCms((options) => {
+      if (!JSON.stringify(options).includes('placements.placement')) return listOf([])
+      return listOf(pages[options.page - 1] ?? [], { hasNextPage: options.page < pages.length, page: options.page })
+    })
+
+    const result = await loadJobListing({ cms, now: NOW, search: '', tenant })
+
+    if (!result.found) throw new Error('expected a view')
+    expect(result.view.featured.map((entry) => entry.title)).toEqual(['valid'])
+    expect(find.mock.calls.filter(([, options]) => JSON.stringify(options).includes('placements.placement'))).toHaveLength(2)
+  })
+
+  it('stops at the page cap however many candidates keep failing', async () => {
+    const stale = job({ id: 1, placements: [{ ...featuredRow, expiresAt: '2026-05-15T00:00:00Z' }] })
+    const { cms, find } = fakeCms((options) =>
+      JSON.stringify(options).includes('placements.placement')
+        ? listOf([stale], { hasNextPage: true, page: options.page })
+        : listOf([]),
+    )
+
+    await loadJobListing({ cms, now: NOW, search: '', tenant })
+
+    expect(find.mock.calls.filter(([, options]) => JSON.stringify(options).includes('placements.placement'))).toHaveLength(FEATURED_CANDIDATE_PAGES)
   })
 
   it('is cached with the page, so a featured block costs no CMS read on a hit', async () => {
