@@ -22,6 +22,10 @@ export type JobForm = {
   jobType: null | number | string
   location: (number | string)[]
   locationDetails: string
+  /** The attached PDF's file name (S-034); null when there is none. */
+  pdfName: null | string
+  /** `published` when the employer is editing a live job (S-042); anything else is a draft being made. */
+  status: string
   title: string
 }
 
@@ -39,6 +43,8 @@ export const EMPTY_JOB_FORM: JobForm = {
   jobType: null,
   location: [],
   locationDetails: '',
+  pdfName: null,
+  status: 'draft',
   title: '',
 }
 
@@ -61,16 +67,21 @@ type CmsResult = { body: null | Record<string, any>; status: number }
 const call = async (
   client: JobFormClient,
   token: string,
-  method: 'GET' | 'POST',
+  method: 'DELETE' | 'GET' | 'POST',
   path: string,
-  body?: Record<string, unknown>,
+  body?: FormData | Record<string, unknown>,
 ): Promise<CmsResult> => {
   try {
     const response = await (client.fetch ?? fetch)(
       `${client.cmsUrl.replace(/\/$/, '')}/api/tenants/${encodeURIComponent(client.tenantSlug)}/account/${path}`,
       {
-        body: body === undefined ? undefined : JSON.stringify(body),
-        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', 'x-site-key': client.siteKey },
+        // A file goes as multipart: the runtime sets the content type and its boundary.
+        body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
+        headers: {
+          authorization: `Bearer ${token}`,
+          ...(body instanceof FormData ? {} : { 'content-type': 'application/json' }),
+          'x-site-key': client.siteKey,
+        },
         method,
       },
     )
@@ -110,6 +121,8 @@ const formOf = (job: Record<string, any>): JobForm => ({
   jobType: typeof job.jobType === 'number' || typeof job.jobType === 'string' ? job.jobType : null,
   location: idList(job.location),
   locationDetails: text(job.locationDetails),
+  pdfName: typeof job.pdf?.filename === 'string' && job.pdf.filename ? job.pdf.filename : job.pdf ? 'PDF attached' : null,
+  status: text(job.status) || 'draft',
   title: text(job.title),
 })
 
@@ -135,7 +148,7 @@ export type SaveJobFormResult =
 export const saveJobForm = async (
   client: JobFormClient,
   token: string,
-  input: Omit<JobForm, 'descriptionPlain' | 'id'> & { id?: null | string },
+  input: Omit<JobForm, 'descriptionPlain' | 'id' | 'pdfName' | 'status'> & { id?: null | string },
 ): Promise<SaveJobFormResult> => {
   if (input.id && !SAFE_ID.test(input.id)) return { code: 'not_found', ok: false, problems: [] }
 
@@ -157,12 +170,57 @@ export const saveJobForm = async (
   return { code: failureOf(result), ok: false, problems }
 }
 
+export type JobPdfResult = { form: JobForm; ok: true } | { code: JobFormFailure; message: null | string; ok: false }
+
+/** Attach (or replace) the PDF of one of the organisation's drafts. The CMS checks the bytes again. */
+export const uploadJobPdf = async (client: JobFormClient, token: string, id: string, file: File): Promise<JobPdfResult> => {
+  if (!SAFE_ID.test(id)) return { code: 'not_found', message: null, ok: false }
+
+  const body = new FormData()
+  body.set('pdf', file)
+  const result = await call(client, token, 'POST', `jobs/${id}/pdf`, body)
+  if (result.status === 200 && result.body?.job && typeof result.body.job === 'object') {
+    return { form: formOf(result.body.job), ok: true }
+  }
+
+  const message = result.body?.error?.problems?.[0]?.message
+  return { code: failureOf(result), message: typeof message === 'string' ? message : null, ok: false }
+}
+
+/** Take the PDF off one of the organisation's drafts. */
+export const removeJobPdf = async (client: JobFormClient, token: string, id: string): Promise<JobPdfResult> => {
+  if (!SAFE_ID.test(id)) return { code: 'not_found', message: null, ok: false }
+
+  const result = await call(client, token, 'DELETE', `jobs/${id}/pdf`)
+  if (result.status === 200 && result.body?.job && typeof result.body.job === 'object') {
+    return { form: formOf(result.body.job), ok: true }
+  }
+
+  return { code: failureOf(result), message: null, ok: false }
+}
+
+/** The job as the public page would render it (S-035): the CMS's whitelist of fields, untyped here. */
+export type JobPreviewResult = { job: Record<string, any>; ok: true } | { code: JobFormFailure; ok: false }
+
+export const loadJobPreview = async (client: JobFormClient, token: string, id: string): Promise<JobPreviewResult> => {
+  if (!SAFE_ID.test(id)) return { code: 'not_found', ok: false }
+
+  const result = await call(client, token, 'GET', `jobs/${id}/preview`)
+  if (result.status !== 200 || !result.body?.job || typeof result.body.job !== 'object') {
+    return { code: failureOf(result), ok: false }
+  }
+
+  return { job: result.body.job, ok: true }
+}
+
 /** What the form pages say: one place, so the pages and the tests agree. */
 export const JOB_FORM_NOTICES: Record<string, string> = {
   forbidden: 'Only employers with an organisation can post jobs.',
   invalid_job: 'Check the form and try again.',
   invalid_request: 'That request was not valid.',
-  not_found: 'We could not find that draft. It may already have been paid for.',
+  not_found: 'We could not find that job. It may already have been paid for, or cannot be edited.',
+  pdf_removed: 'The PDF was removed.',
+  pdf_saved: 'The PDF was attached.',
   rate_limited: 'Too many attempts. Wait a minute and try again.',
   unavailable: 'Something went wrong. Try again in a few minutes.',
   view_as_blocked: 'Jobs cannot be changed while viewing as a user.',

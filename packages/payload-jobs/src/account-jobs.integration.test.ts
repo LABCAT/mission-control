@@ -1,3 +1,7 @@
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+
 import { createPayloadRequest, type CollectionConfig, type Field } from 'payload'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
@@ -31,6 +35,33 @@ const SiteKeys: CollectionConfig = {
   versions: false,
 }
 
+/** The tenant's own documents, as `apps/cms` has them: a PDF upload with a tenant. */
+const Documents: CollectionConfig = {
+  slug: 'documents',
+  fields: [{ name: 'title', type: 'text', required: true }],
+  upload: { mimeTypes: ['application/pdf'], staticDir: mkdtempSync(path.join(tmpdir(), 'mc-documents-')) },
+  versions: false,
+}
+
+/** A small PDF with a real cross-reference table, so Payload's own structure check passes. */
+const PDF_BYTES = (() => {
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>',
+  ]
+  let body = '%PDF-1.4\n'
+  const offsets = objects.map((object, index) => {
+    const offset = body.length
+    body += `${index + 1} 0 obj\n${object}\nendobj\n`
+    return offset
+  })
+  const xref = body.length
+  body += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`
+  for (const offset of offsets) body += `${String(offset).padStart(10, '0')} 00000 n \n`
+  return `${body}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`
+})()
+
 const userFields: Field[] = [organisationField(), organisationRoleField()]
 const tenantFields: Field[] = [{ name: 'currency', type: 'text' }, { name: 'timezone', type: 'text' }, tenantPublicationField()]
 
@@ -46,8 +77,8 @@ describe('account jobs and history endpoints', () => {
   let keyA = ''
   let keyB = ''
 
-  const endpoints = accountJobsEndpoints()
-  const endpoint = (path: string, method: 'get' | 'post' = 'get') =>
+  const endpoints = accountJobsEndpoints({ documentsSlug: 'documents' })
+  const endpoint = (path: string, method: 'delete' | 'get' | 'post' = 'get') =>
     endpoints.find((entry) => entry.path === `/:slug/account/${path}` && entry.method === method)!
 
   const makeUser = async (label: string, tenants: User['tenants'], extra: Record<string, unknown> = {}): Promise<User> => {
@@ -98,6 +129,26 @@ describe('account jobs and history endpoints', () => {
     return { body: (await response.json()) as Record<string, any>, status: response.status }
   }
 
+  /** A preview, a PDF upload (`file`) or a PDF removal: the routes the JSON form does not use. */
+  const extra = async (
+    path: 'jobs/:id/pdf' | 'jobs/:id/preview',
+    method: 'delete' | 'get' | 'post',
+    id: number | string,
+    { file, user = users.owner as null | User, size }: { file?: File; size?: number; user?: null | User } = {},
+  ) => {
+    const headers = new Headers({ 'x-site-key': keyA })
+    const data = new FormData()
+    if (file) data.set('pdf', file)
+    headers.set('content-length', String(size ?? file?.size ?? 0))
+    const req = await createPayloadRequest({
+      payload: harness.payload,
+      req: { formData: async () => data, headers, routeParams: { id: String(id), slug: harness.tenantA.slug } } as never,
+      user: user as never,
+    })
+    const response = (await endpoint(path, method).handler(req)) as Response
+    return { body: (await response.json()) as Record<string, any>, status: response.status }
+  }
+
   /** A GET as `user`, on the tenant named by `slug`, with `key` as the site key. */
   const call = async (
     path: 'history' | 'jobs',
@@ -119,7 +170,8 @@ describe('account jobs and history endpoints', () => {
       collections: [
         creditLedgerCollection(),
         orderCollection(),
-        withHooksGuards(jobsCollection({ richTextDescription: false, withOrder: true })),
+        withHooksGuards(jobsCollection({ documentsSlug: 'documents', richTextDescription: false, withOrder: true })),
+        Documents,
         couponCollection(),
         organisationsCollection({ mediaSlug: null }),
         planCollection(),
@@ -193,7 +245,7 @@ describe('account jobs and history endpoints', () => {
     expect(byTitle['Brew barista']).toMatchObject({ actions: ['end-early'], status: 'published' })
     expect(byTitle['Brew old'].actions).toEqual(['relist'])
     // Only what the dashboard shows: no organisation, order or tenant internals (a draft's plan id is how it is paid for).
-    expect(Object.keys(byTitle['Brew draft']).slice().sort()).toEqual(['actions', 'expiresAt', 'id', 'planId', 'publishedAt', 'status', 'title'])
+    expect(Object.keys(byTitle['Brew draft']).slice().sort()).toEqual(['actions', 'editable', 'expiresAt', 'id', 'planId', 'publishedAt', 'status', 'title'])
   })
 
   it('shows a colleague in the same organisation the same jobs @S-044', async () => {
@@ -339,7 +391,7 @@ describe('account jobs and history endpoints', () => {
     expect(JSON.stringify(result.body)).toMatch(/categories/)
   })
 
-  it('only lets the owning organisation edit its own drafts, never a published job @S-026', async () => {
+  it('only lets the owning organisation edit its own drafts, and a live job only when the site allows it @S-026 @S-042', async () => {
     // Another organisation, another tenant, and a job that is no longer a draft are all a 404.
     expect((await form('jobs/:id', 'get', { id: jobs.brewDraft.id, user: users.stranger })).status).toBe(404)
     expect((await form('jobs/:id', 'post', { body: { title: 'Hijack' }, id: jobs.brewDraft.id, user: users.stranger })).status).toBe(404)
@@ -370,6 +422,173 @@ describe('account jobs and history endpoints', () => {
     expect((await form('jobs/:id', 'get', { id: draft.body.job.id })).body.job.title).toBe('Mine')
     // Reading is still allowed, so an admin can see what the employer sees.
     expect((await form('jobs/:id', 'get', { id: draft.body.job.id, user: viewing })).status).toBe(200)
+  })
+
+  describe('editing a live job (S-042)', () => {
+    const setEditing = (value: boolean | undefined) =>
+      harness.payload.update({
+        collection: 'tenants',
+        data: { jobPublication: { editingNeedsApproval: value } } as never,
+        id: harness.tenantA.id,
+        ...system,
+      })
+
+    it('keeps the old rule by default: editable is false for a live job, and a save is a 404 @S-042', async () => {
+      await setEditing(undefined)
+      const list = (await call('jobs')).body.jobs as Doc[]
+      expect(list.find((entry) => entry.title === 'Brew barista')!.editable).toBe(false)
+      expect(list.find((entry) => entry.title === 'Brew draft')!.editable).toBe(true)
+      expect((await form('jobs/:id', 'post', { body: { title: 'Changed' }, id: jobs.brewLive.id })).status).toBe(404)
+      expect(((await harness.payload.findByID({ collection: 'jobs', id: jobs.brewLive.id, depth: 0, ...system })) as Doc).title).toBe('Brew barista')
+    })
+
+    it('lets the employer edit their own live job at once when editing needs no approval @S-042', async () => {
+      await setEditing(false)
+      try {
+        const list = (await call('jobs')).body.jobs as Doc[]
+        expect(list.find((entry) => entry.title === 'Brew barista')!.editable).toBe(true)
+        // Expired and other organisations' jobs stay out of reach.
+        expect(list.find((entry) => entry.title === 'Brew old')!.editable).toBe(false)
+
+        const opened = await form('jobs/:id', 'get', { id: jobs.brewLive.id })
+        expect(opened.body.job).toMatchObject({ status: 'published', title: 'Brew barista' })
+
+        const saved = await form('jobs/:id', 'post', { body: { description: 'New words', title: 'Brew head barista' }, id: jobs.brewLive.id, user: users.member })
+        expect(saved.status).toBe(200)
+        expect(saved.body.job).toMatchObject({ status: 'published', title: 'Brew head barista' })
+
+        const doc = (await harness.payload.findByID({ collection: 'jobs', id: jobs.brewLive.id, depth: 0, ...system })) as Doc
+        expect(doc).toMatchObject({ description: 'New words', status: 'published', title: 'Brew head barista' })
+        // Still live on the same dates, and still the same slug (the public URL does not move).
+        expect(doc.publishedAt).toBe(jobs.brewLive.publishedAt)
+        expect(doc.expiresAt).toBe(jobs.brewLive.expiresAt)
+        expect(doc.slug).toBe(jobs.brewLive.slug)
+
+        // Not the form's to set, even on a live job.
+        await form('jobs/:id', 'post', { body: { status: 'expired', title: 'Brew head barista' }, id: jobs.brewLive.id })
+        expect(((await harness.payload.findByID({ collection: 'jobs', id: jobs.brewLive.id, depth: 0, ...system })) as Doc).status).toBe('published')
+
+        expect((await form('jobs/:id', 'get', { id: jobs.brewOld.id })).status).toBe(404)
+        expect((await form('jobs/:id', 'post', { body: { title: 'Hijack' }, id: jobs.brewLive.id, user: users.stranger })).status).toBe(404)
+        expect((await form('jobs/:id', 'post', { body: { title: 'Hijack' }, id: jobs.shopLive.id })).status).toBe(404)
+        expect(((await harness.payload.findByID({ collection: 'jobs', id: jobs.shopLive.id, depth: 0, ...system })) as Doc).title).toBe('Shop assistant')
+      } finally {
+        await setEditing(undefined)
+      }
+    })
+
+    it('refuses a live-job save during a view-as session, whatever the setting says @S-042', async () => {
+      await setEditing(false)
+      try {
+        const viewing = { ...users.owner, _viewAs: { by: 1, expiresAt: Date.now() + 60_000, sid: 'v', tenant: harness.tenantA.id } } as unknown as User
+        const blocked = await form('jobs/:id', 'post', { body: { title: 'Viewed' }, id: jobs.brewLive.id, user: viewing })
+        expect(blocked.status).toBe(403)
+        expect(blocked.body.error.code).toBe('view_as_blocked')
+        expect(((await harness.payload.findByID({ collection: 'jobs', id: jobs.brewLive.id, depth: 0, ...system })) as Doc).title).not.toBe('Viewed')
+      } finally {
+        await setEditing(undefined)
+      }
+    })
+
+    it('answers every one of these with no-store @S-042', async () => {
+      const headers = new Headers({ 'x-site-key': keyA })
+      const req = await createPayloadRequest({ payload: harness.payload, req: { headers, routeParams: { id: String(jobs.brewDraft.id), slug: harness.tenantA.slug } } as never, user: users.owner as never })
+      const response = (await endpoint('jobs/:id').handler(req)) as Response
+      expect(response.headers.get('cache-control')).toMatch(/no-store/)
+    })
+  })
+
+  describe('previewing a job (S-035)', () => {
+    it('shows the employer their own draft and live job, with only what the page renders @S-035', async () => {
+      const draft = await extra('jobs/:id/preview', 'get', jobs.brewDraft.id)
+      expect(draft.status).toBe(200)
+      expect(draft.body.job).toMatchObject({ slug: expect.any(String), status: 'draft', title: 'Brew draft' })
+      expect(draft.body.job.organisation).toEqual({ name: 'Brew', slug: expect.any(String) })
+      // No tenant, plan, order, recipient or other internals.
+      for (const key of ['tenant', 'plan', 'order', 'applicationsRecipient', 'views', 'viewCount']) expect(draft.body.job).not.toHaveProperty(key)
+
+      expect((await extra('jobs/:id/preview', 'get', jobs.brewLive.id, { user: users.member })).body.job.title).toMatch(/^Brew/)
+      expect((await extra('jobs/:id/preview', 'get', jobs.brewOld.id)).status).toBe(200)
+    })
+
+    it('is a 404 for another organisation, another tenant, a missing job and a signed-out caller @S-035', async () => {
+      expect((await extra('jobs/:id/preview', 'get', jobs.brewDraft.id, { user: users.stranger })).status).toBe(404)
+      expect((await extra('jobs/:id/preview', 'get', jobs.shopLive.id)).status).toBe(404)
+      expect((await extra('jobs/:id/preview', 'get', 999999)).status).toBe(404)
+      expect((await extra('jobs/:id/preview', 'get', jobs.brewDraft.id, { user: null })).status).toBe(401)
+      expect((await extra('jobs/:id/preview', 'get', jobs.brewDraft.id, { user: users.seeker })).status).toBe(403)
+    })
+
+    it('is a read, so a view-as session may open it @S-035', async () => {
+      const viewing = { ...users.owner, _viewAs: { by: 1, expiresAt: Date.now() + 60_000, sid: 'v', tenant: harness.tenantA.id } } as unknown as User
+      expect((await extra('jobs/:id/preview', 'get', jobs.brewDraft.id, { user: viewing })).status).toBe(200)
+    })
+  })
+
+  describe('the job PDF (S-034)', () => {
+    const pdf = (name = 'brief.pdf', content: BlobPart = PDF_BYTES) => new File([content], name, { type: 'application/pdf' })
+    let draftId: number
+
+    beforeAll(async () => {
+      draftId = ((await job(orgs.brew, 'Needs a PDF')) as Doc).id
+    })
+
+    it('attaches a PDF to the employer’s own draft and names it on the form @S-034', async () => {
+      const result = await extra('jobs/:id/pdf', 'post', draftId, { file: pdf() })
+      expect(result.status).toBe(200)
+      expect(result.body.job.pdf.filename).toMatch(/brief.*\.pdf$/)
+      const saved = (await harness.payload.findByID({ collection: 'jobs', id: draftId, depth: 1, ...system })) as Doc
+      expect(saved.jobDescriptionPdf).toMatchObject({ mimeType: 'application/pdf' })
+      expect(String(saved.jobDescriptionPdf.tenant?.id ?? saved.jobDescriptionPdf.tenant)).toBe(String(harness.tenantA.id))
+      expect((await form('jobs/:id', 'get', { id: draftId })).body.job.pdf.filename).toMatch(/brief/)
+    })
+
+    it('replaces the PDF without leaving the old file behind, and removes it on request @S-034', async () => {
+      const first = ((await harness.payload.findByID({ collection: 'jobs', id: draftId, depth: 0, ...system })) as Doc).jobDescriptionPdf
+      expect((await extra('jobs/:id/pdf', 'post', draftId, { file: pdf('second.pdf') })).status).toBe(200)
+      expect(await harness.payload.findByID({ collection: 'documents' as never, id: first, depth: 0, disableErrors: true, ...system })).toBeFalsy()
+
+      const removed = await extra('jobs/:id/pdf', 'delete', draftId)
+      expect(removed.status).toBe(200)
+      expect(removed.body.job.pdf).toBeNull()
+      expect(((await harness.payload.findByID({ collection: 'jobs', id: draftId, depth: 0, ...system })) as Doc).jobDescriptionPdf ?? null).toBeNull()
+    })
+
+    it('refuses what is not a PDF: another extension, the wrong bytes, an empty or oversized file @S-034', async () => {
+      for (const attempt of [
+        pdf('brief.docx'),
+        pdf('brief.pdf', 'not really a pdf'),
+        pdf('brief.pdf', ''),
+        new File([PDF_BYTES], 'brief.html', { type: 'text/html' }),
+      ]) {
+        const result = await extra('jobs/:id/pdf', 'post', draftId, { file: attempt })
+        expect(result.status).toBe(400)
+        expect(result.body.error.code).toBe('invalid_job')
+      }
+      expect((await extra('jobs/:id/pdf', 'post', draftId, { file: pdf(), size: 11 * 1024 * 1024 })).status).toBe(400)
+      expect(((await harness.payload.findByID({ collection: 'jobs', id: draftId, depth: 0, ...system })) as Doc).jobDescriptionPdf ?? null).toBeNull()
+    })
+
+    it('only works on the employer’s own draft: never a live job, another organisation or another tenant @S-034', async () => {
+      await harness.payload.update({ collection: 'tenants', data: { jobPublication: { editingNeedsApproval: false } } as never, id: harness.tenantA.id, ...system })
+      try {
+        // Even when a live job can be edited, its file is only set while the job is made.
+        expect((await extra('jobs/:id/pdf', 'post', jobs.brewLive.id, { file: pdf() })).status).toBe(404)
+      } finally {
+        await harness.payload.update({ collection: 'tenants', data: { jobPublication: { editingNeedsApproval: undefined } } as never, id: harness.tenantA.id, ...system })
+      }
+      expect((await extra('jobs/:id/pdf', 'post', draftId, { file: pdf(), user: users.stranger })).status).toBe(404)
+      expect((await extra('jobs/:id/pdf', 'post', jobs.shopLive.id, { file: pdf() })).status).toBe(404)
+      expect((await extra('jobs/:id/pdf', 'delete', jobs.brewLive.id)).status).toBe(404)
+      expect((await extra('jobs/:id/pdf', 'post', draftId, { file: pdf(), user: null })).status).toBe(401)
+    })
+
+    it('refuses an upload or a removal during a view-as session @S-034', async () => {
+      const viewing = { ...users.owner, _viewAs: { by: 1, expiresAt: Date.now() + 60_000, sid: 'v', tenant: harness.tenantA.id } } as unknown as User
+      expect((await extra('jobs/:id/pdf', 'post', draftId, { file: pdf(), user: viewing })).body.error.code).toBe('view_as_blocked')
+      expect((await extra('jobs/:id/pdf', 'delete', draftId, { user: viewing })).status).toBe(403)
+      expect(((await harness.payload.findByID({ collection: 'jobs', id: draftId, depth: 0, ...system })) as Doc).jobDescriptionPdf ?? null).toBeNull()
+    })
   })
 
   it('refuses a signed-out caller, a seeker and a user with no organisation @S-026', async () => {

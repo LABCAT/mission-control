@@ -577,6 +577,10 @@ export interface Tenant {
      */
     allowEndEarly?: boolean | null;
     /**
+     * On by default (the old site’s rule): employers can only edit a job before it is live. When off, an employer can edit their own live job and the change shows on the public page at once, without a second review.
+     */
+    editingNeedsApproval?: boolean | null;
+    /**
      * Off by default (no automatic trust). When on, a tenant admin approving a job also marks its organisation as trusted, so its later jobs go live before payment.
      */
     trustOnApproval?: boolean | null;
@@ -3398,6 +3402,7 @@ export interface TenantsSelect<T extends boolean = true> {
         trustedGoLive?: T;
         newEmployerGoLive?: T;
         allowEndEarly?: T;
+        editingNeedsApproval?: T;
         trustOnApproval?: T;
       };
   employerSignup?:

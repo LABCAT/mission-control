@@ -1,0 +1,41 @@
+---
+/**
+ * `/account/jobs/{id}/preview` (S-035): the employer's own job as the public page shows it, with
+ * no live URL. Server-rendered, never cached, never indexed.
+ */
+import JobDetail from '@mission-control/launchpad/components/JobDetail'
+import { resolveLocale } from '@mission-control/launchpad/tenant/locale'
+
+import { siteTenant } from '../../../../brand'
+import { siteEnv } from '../../../../env'
+import { editJobPath, loadJobPreviewPage, previewJobPath } from '../../../../job-form-handlers'
+import SiteLayout from '../../../../layouts/SiteLayout.astro'
+
+export const prerender = false
+
+Astro.response.headers.set('cache-control', 'private, no-store')
+Astro.response.headers.set('referrer-policy', 'no-referrer')
+Astro.response.headers.set('x-robots-tag', 'noindex, nofollow')
+
+const id = Astro.params.id ?? ''
+const page = await loadJobPreviewPage(Astro.request, await siteEnv(), id)
+if (page.kind === 'redirect') {
+  for (const cookie of page.cookies) Astro.response.headers.append('set-cookie', cookie)
+  return Astro.redirect(page.location, 303)
+}
+if (page.kind === 'not-found') Astro.response.status = 404
+if (page.kind === 'unavailable') Astro.response.status = 503
+---
+
+<SiteLayout noindex path={previewJobPath(id)} title={`Preview | ${siteTenant.name}`}>
+  {page.kind === 'ready' ? (
+    <>
+      <p role="status">
+        This is a preview of your job. Only you can see this page. <a href={editJobPath(id)}>Back to the form</a>
+      </p>
+      <JobDetail applyHref={previewJobPath(id)} locale={resolveLocale(page.view.tenant)} tenant={page.view.tenant} view={page.view} />
+    </>
+  ) : (
+    <p role="alert">We could not show that preview. <a href="/account">Back to your jobs</a></p>
+  )}
+</SiteLayout>
