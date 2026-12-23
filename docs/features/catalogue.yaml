@@ -67,12 +67,15 @@ stories:
     steps:
       - "Add a desktop image, a mobile image, alt text and a link in site settings."
       - "Open the public site at desktop and mobile widths."
-    expected: "The matching banner renders above the content on every page, links to the target and does not shift layout."
+    expected: "The matching banner renders above the content on every page (the desktop image, or the mobile one under 48rem), links to the target and does not shift layout: the image carries its width, height and aspect ratio. It is read once per five minutes at the edge, the same for every visitor and with no script; a site with no banner, or a CMS that is down, draws none and the page still renders."
     settings:
       - site.headerBanner
     mvp: false
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/launchpad/src/cms/header-banner.test.ts
+      - packages/launchpad/src/components/launch-gaps.test.ts
+      - apps/vwok/src/header-banner.test.ts
 
   - id: S-004
     area: Public site
@@ -123,12 +126,15 @@ stories:
     steps:
       - "Open two job pages."
       - "Return to a listing or the home page."
-    expected: "The last viewed jobs appear from browser storage, labelled Viewed, with no server-side tracking."
+    expected: "A job page records the job's title and path in the browser once it is idle; the listing, its filtered pages and the home page then show the last five viewed jobs under Recently viewed, and a listing card for a viewed job carries a Viewed label. It reads only this browser's storage, so nothing is sent to the server and the cached HTML is the same for everyone; with no history, no storage or no script the section stays hidden. Only live jobs are recorded, and only a path on the site is ever drawn as a link."
     settings:
       - jobs.recentlyViewed
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/launchpad/src/viewed-jobs/viewed-jobs.test.ts
+      - packages/launchpad/src/components/launch-gaps.test.ts
+      - packages/launchpad/demo/build.test.ts
 
   # ---------------------------------------------------------------------------
   # Contact form and map (PJ-102)
@@ -277,13 +283,15 @@ stories:
     story: "A visitor browses all live jobs, newest first, with featured jobs above the list."
     steps:
       - "Open /jobs."
-    expected: "Only live, unexpired jobs appear; the featured block comes first, then all jobs newest first."
+    expected: "Only live, unexpired jobs appear. On page 1 the featured block (jobs with a live featured-in-listings placement that match the filters, newest first, at most six) comes first under Featured jobs, then every other job newest first under All jobs; a featured job is not repeated in the list, and later pages are the rest of the jobs. With no featured jobs the page is the plain list."
     settings:
       - jobs.listingOrder
       - jobs.featuredEnabled
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/launchpad/src/jobs/listing.test.ts
+      - packages/launchpad/src/components/launch-gaps.test.ts
 
   - id: S-013
     area: Search and listings
@@ -3277,10 +3285,10 @@ stories:
   - id: S-289
     area: Public site
     role: seeker
-    story: "The job page ships no client JavaScript beyond the view beacon."
+    story: "The job page ships no client JavaScript beyond the view beacon and the recently viewed recorder."
     steps:
       - "Build the demo site and count the scripts on a job page."
-    expected: "The page's only script is the view-count beacon, and it is served as one small module; the page HTML renders with JavaScript turned off."
+    expected: "The page's only scripts are the view-count beacon and the recorder that stores the job in this browser for the recently viewed list (S-007), together under 1.1 KB min+gzip (the beacon alone was 876 B); nothing is hydrated, and the page HTML renders with JavaScript turned off."
     settings:
       - jobs.publicJobViews
     mvp: true

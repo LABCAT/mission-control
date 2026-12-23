@@ -7,19 +7,22 @@
 type Props = {
   /** The same id `JobCard` puts in `data-job-id`: the job's id, or its url. */
   jobId: number | string
+  /** What the "Recently viewed" list shows for this job. Without both, the job is counted but not listed. */
+  title?: string
+  url?: string
 }
 
-const { jobId } = Astro.props as Props
+const { jobId, title, url } = Astro.props as Props
 ---
 
-<span data-viewed-job-id={String(jobId)} hidden></span>
+<span data-viewed-job-id={String(jobId)} data-viewed-job-title={title} data-viewed-job-url={url} hidden></span>
 
 <script>
   import { record } from '../viewed-jobs'
   import { whenIdle } from '../viewed-jobs/idle'
 
   const marker = document.querySelector<HTMLElement>('[data-viewed-job-id]')
-  const jobId = marker?.dataset.viewedJobId
+  const { viewedJobId: jobId, viewedJobTitle: title, viewedJobUrl: url } = marker?.dataset ?? {}
 
-  if (jobId) whenIdle(() => record(jobId))
+  if (jobId) whenIdle(() => record(jobId, title && url ? { title, url } : undefined))
 </script>
