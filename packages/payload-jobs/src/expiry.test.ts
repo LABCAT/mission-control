@@ -122,12 +122,15 @@ const fakeRequest = (jobs: Row[], tenants: Row[] = [{ id: 1, timezone: 'Pacific/
     )
   }
   const payload = {
-    find: vi.fn(async ({ collection, limit, sort, where }: { collection: string; limit?: number; sort?: string; where?: Record<string, unknown> }) => {
+    find: vi.fn(async ({ collection, limit, page, sort, where }: { collection: string; limit?: number; page?: number; sort?: string; where?: Record<string, unknown> }) => {
       const source = collection === 'tenants' ? tenants : collection === 'email-log' ? log : jobs
       const docs = source.filter((row) => !where || matches(row, where))
       if (sort === '-sentAt') docs.sort((a, b) => String(b.sentAt).localeCompare(String(a.sentAt)))
 
-      return { docs: docs.slice(0, limit ?? 100) }
+      const size = limit ?? 100
+      const from = ((page ?? 1) - 1) * size
+
+      return { docs: docs.slice(from, from + size), hasNextPage: from + size < docs.length }
     }),
     logger: { error: vi.fn() },
     update: vi.fn(async ({ data, id }: { data: Record<string, unknown>; id: number }) => {
@@ -304,6 +307,23 @@ describe('expireJobsTask @S-244', () => {
       req: Object.assign(fake.reqObject, { payload: fake.payload }),
     })
     expect(notify).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads every logged row, so a sent recipient is never emailed again when the log is long', async () => {
+    const tz = 'Pacific/Efate'
+    const jobs = [job(1, endOfLocalDay('2026-11-20', tz))]
+    const fake = fakeRequest(jobs)
+    // 150 failed attempts for one address, newest last, then the one that went through.
+    for (let i = 0; i < 150; i += 1) {
+      fake.log.push({ event: 'job-expiring-soon', linkedID: '1', recipient: 'billing@x.test', sentAt: '2026-11-19T00:05:00.000Z', status: 'failed' })
+    }
+    fake.log.push({ event: 'job-expiring-soon', linkedID: '1', recipient: 'billing@x.test', sentAt: '2026-11-19T01:00:00.000Z', status: 'sent' })
+    const notify = vi.fn(async (_args: NotifyArgs) => 1)
+    await (expireJobsTask({ clock: () => new Date('2026-11-19T02:00:00.000Z'), notify }).handler as (a: { req: unknown }) => Promise<unknown>)({
+      req: Object.assign(fake.reqObject, { payload: fake.payload }),
+    })
+
+    expect(notify).not.toHaveBeenCalled()
   })
 
   it('uses each tenant’s own lead times', async () => {

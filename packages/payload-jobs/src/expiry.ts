@@ -217,7 +217,12 @@ export type ExpireJobsTaskOptions = {
   tenantsSlug?: string
 }
 
-/** The reminder emails logged for a job since `since`, one per recipient. */
+const LOG_PAGE_SIZE = 100
+
+/**
+ * The reminder emails logged for a job since `since`, one per recipient. Every matching row is
+ * read, page by page: a cap would let a recipient's sent row fall out of view and be emailed again.
+ */
 const loggedReminders = async (
   payload: Payload,
   req: PayloadRequest,
@@ -225,31 +230,34 @@ const loggedReminders = async (
   jobID: number | string,
   since: number,
 ): Promise<LoggedReminder[]> => {
-  const { docs } = await payload.find({
-    collection: logSlug as CollectionSlug,
-    depth: 0,
-    limit: 50,
-    overrideAccess: true,
-    pagination: false,
-    req,
-    select: { recipient: true, sentAt: true, status: true },
-    sort: '-sentAt',
-    where: {
-      and: [
-        { event: { equals: EXPIRING_SOON_EVENT } },
-        { linkedID: { equals: String(jobID) } },
-        { sentAt: { greater_than_equal: new Date(since).toISOString() } },
-      ],
-    },
-  })
+  const rows: LoggedReminder[] = []
 
-  return docs
-    .map((row) => {
-      const { recipient, sentAt, status } = row as { recipient?: unknown; sentAt?: unknown; status?: unknown }
-
-      return { at: Date.parse(String(sentAt)), recipient: String(recipient ?? ''), status: String(status ?? '') }
+  for (let page = 1; ; page += 1) {
+    const result = await payload.find({
+      collection: logSlug as CollectionSlug,
+      depth: 0,
+      limit: LOG_PAGE_SIZE,
+      overrideAccess: true,
+      page,
+      req,
+      select: { recipient: true, sentAt: true, status: true },
+      sort: 'id',
+      where: {
+        and: [
+          { event: { equals: EXPIRING_SOON_EVENT } },
+          { linkedID: { equals: String(jobID) } },
+          { sentAt: { greater_than_equal: new Date(since).toISOString() } },
+        ],
+      },
     })
-    .filter((row) => Number.isFinite(row.at))
+
+    for (const row of result.docs) {
+      const { recipient, sentAt, status } = row as { recipient?: unknown; sentAt?: unknown; status?: unknown }
+      const at = Date.parse(String(sentAt))
+      if (Number.isFinite(at)) rows.push({ at, recipient: String(recipient ?? ''), status: String(status ?? '') })
+    }
+    if (!result.hasNextPage) return rows
+  }
 }
 
 export const expireJobsTask = ({
