@@ -1890,6 +1890,7 @@ export interface Job {
   id: number;
   tenant?: (number | null) | Tenant;
   title: string;
+  descriptionText?: string | null;
   /**
    * Made from the title when left empty. Unique in the tenant.
    */
@@ -3750,6 +3751,7 @@ export interface AddOnsSelect<T extends boolean = true> {
 export interface JobsSelect<T extends boolean = true> {
   tenant?: T;
   title?: T;
+  descriptionText?: T;
   slug?: T;
   status?: T;
   publishedAt?: T;
