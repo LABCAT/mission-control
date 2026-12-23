@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { has, list, record, VIEWED_JOBS_KEY, VIEWED_JOBS_LIMIT } from './index'
+import { entries, has, list, record, VIEWED_JOBS_ENTRIES_KEY, VIEWED_JOBS_KEY, VIEWED_JOBS_LIMIT } from './index'
 
 /** A minimal in-memory Storage, so the tests never depend on the Node version's globals. */
 class MemoryStorage {
@@ -95,5 +95,63 @@ describe('viewed jobs', () => {
 
     storage.setItem(VIEWED_JOBS_KEY, '["a", 2, "", "b", "a"]')
     expect(list()).toEqual(['a', 'b'])
+  })
+})
+
+describe('recently viewed entries @S-007', () => {
+  const chef = { title: 'Head Chef', url: '/jobs/head-chef' }
+
+  it('keeps the title and path of each viewed job in this browser, newest first', () => {
+    record('/jobs/head-chef', chef)
+    record('/jobs/baker', { title: 'Baker', url: '/jobs/baker' })
+
+    expect(entries()).toEqual([
+      { id: '/jobs/baker', title: 'Baker', url: '/jobs/baker' },
+      { id: '/jobs/head-chef', ...chef },
+    ])
+    expect(entries(1)).toHaveLength(1)
+  })
+
+  it('counts a job with no title as viewed but does not list it', () => {
+    record('7')
+
+    expect(has('7')).toBe(true)
+    expect(entries()).toEqual([])
+  })
+
+  it('drops the title of a job that has left the last 20', () => {
+    for (let index = 0; index < VIEWED_JOBS_LIMIT + 3; index += 1) {
+      record(String(index), { title: `Job ${index}`, url: `/jobs/${index}` })
+    }
+
+    const stored = JSON.parse(storage.getItem(VIEWED_JOBS_ENTRIES_KEY)!) as Record<string, unknown>
+    expect(Object.keys(stored)).toHaveLength(VIEWED_JOBS_LIMIT)
+    expect(stored['0']).toBeUndefined()
+  })
+
+  it('never lists an entry whose link is not a path on this site, whatever storage holds', () => {
+    storage.setItem(VIEWED_JOBS_KEY, JSON.stringify(['a', 'b', 'c', 'd', 'e']))
+    storage.setItem(
+      VIEWED_JOBS_ENTRIES_KEY,
+      JSON.stringify({
+        a: { title: 'Script', url: 'javascript:alert(1)' },
+        b: { title: 'Elsewhere', url: 'https://evil.example/' },
+        c: { title: 'Protocol-relative', url: '//evil.example/' },
+        d: { title: '', url: '/jobs/blank' },
+        e: { title: 'Fine', url: '/jobs/fine' },
+      }),
+    )
+
+    expect(entries()).toEqual([{ id: 'e', title: 'Fine', url: '/jobs/fine' }])
+  })
+
+  it('survives malformed storage and does nothing when storage is unavailable', () => {
+    storage.setItem(VIEWED_JOBS_ENTRIES_KEY, '[1,2')
+    expect(entries()).toEqual([])
+    expect(() => record('x', chef)).not.toThrow()
+
+    vi.stubGlobal('localStorage', undefined)
+    expect(() => record('y', chef)).not.toThrow()
+    expect(entries()).toEqual([])
   })
 })

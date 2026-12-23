@@ -136,6 +136,9 @@ export type ListingFacets = {
 /** A placement that puts a job above the others in listings (add-on or manual feature). */
 export const FEATURED_PLACEMENT = 'featured-in-listings'
 
+/** How many featured jobs the block above a listing shows. A page stays bounded however many are paid for. */
+export const FEATURED_BLOCK_LIMIT = 6
+
 /** The slice of a job document the listing reads. The refs are loose because a Payload document
  * may carry an unpopulated id or a null field; `toJobSummary` treats that as "not there".
  * Fetch with `depth: 2` so the refs arrive populated.
@@ -177,6 +180,12 @@ export type ListingHrefs = {
 }
 
 export type JobListingView = {
+  /**
+   * Jobs with a live `featured-in-listings` placement that match the filters, newest first (S-012).
+   * They are drawn above the list and left out of it, so no card appears twice. Only page 1 shows
+   * them; later pages are the rest of the jobs.
+   */
+  featured: JobSummary[]
   /**
    * URL the filter form submits to. On a section page this is `/jobs`: changing a control leaves
    * the section instead of half-applying it, and the value stays visible in the form.
@@ -336,6 +345,25 @@ export const listingWhere = ({
   }
 
   return { and }
+}
+
+/**
+ * The query for the featured block: the listing's own filters, narrowed to jobs with a placement
+ * that has started and not ended. The conditions are a coarse prefilter (Postgres may match them
+ * on different rows of the placements array); `isFeatured` makes the final call on each job.
+ */
+export const featuredWhere = (options: ListingWhereOptions): CmsWhere => {
+  const now = options.now ?? new Date()
+  const base = listingWhere({ ...options, now })
+
+  return {
+    and: [
+      ...(base.and ?? []),
+      { 'placements.placement': { equals: FEATURED_PLACEMENT } },
+      { 'placements.startsAt': { less_than_equal: now.toISOString() } },
+      { 'placements.expiresAt': { greater_than: now.toISOString() } },
+    ],
+  }
 }
 
 const timeOf = (value: unknown): number => {
@@ -702,6 +730,8 @@ export type JobListingViewInput = {
   basePath: string
   definitions: readonly FilterDefinition[]
   facets: ListingFacets
+  /** The featured jobs shown above the list; the view keeps them for page 1 only. */
+  featured?: JobSummary[]
   filters: FilterValues
   inexact?: boolean
   /** One page of jobs, already mapped and in CMS order. */
@@ -728,6 +758,7 @@ export const jobListingView = (input: JobListingViewInput): JobListingView => {
   return {
     definitions: input.definitions,
     facets: input.facets,
+    featured: page === 1 ? (input.featured ?? []) : [],
     filters: input.filters,
     formAction: lockedKeys.length > 0 ? '/jobs' : input.basePath,
     hasActiveFilters: Object.values(queryOnly).some((value) => value.trim() !== ''),
@@ -865,11 +896,32 @@ export const loadJobListing = async (options: LoadJobListingOptions): Promise<Jo
 
   // `locale` covers the job's localized fields: the title the card shows, and the title the
   // keyword filter matches. Both must be in the tenant's language, not Payload's default.
-  const queryOptions = { depth: 2, limit: pageSize, locale, sort, where }
-  let result = await cms.find('jobs', { ...queryOptions, page })
+  const queryOptions = { depth: 2, locale, sort }
+
+  // The featured block (S-012) is read first because the list leaves its jobs out: a job shown
+  // above the list must not be on page 1 again. Every page excludes them, so paging stays
+  // consistent; only page 1 draws the block.
+  const featuredResult = await cms.find('jobs', {
+    ...queryOptions,
+    limit: FEATURED_BLOCK_LIMIT,
+    where: featuredWhere({ facets, filters, now }),
+  })
+  const drawn = featuredResult.docs
+    .filter((doc) => isFeatured(doc, now))
+    .slice(0, FEATURED_BLOCK_LIMIT)
+    .map((doc) => ({ id: doc.id, summary: toJobSummary(doc, hrefs, now) }))
+    // A job the card cannot draw stays in the list instead of vanishing from the page.
+    .filter((entry): entry is { id: number; summary: JobSummary } => entry.summary !== null)
+  const featured = drawn.map((entry) => entry.summary)
+  const shown = drawn.map((entry) => entry.id)
+
+  const listWhere: CmsWhere =
+    shown.length > 0 ? { and: [...(where.and ?? []), { id: { not_in: shown } }] } : where
+  const listOptions = { ...queryOptions, limit: pageSize, where: listWhere }
+  let result = await cms.find('jobs', { ...listOptions, page })
   // `?page=99` on a two-page listing: serve the last page rather than an empty one.
   if (result.docs.length === 0 && result.totalDocs > 0 && page > result.totalPages) {
-    result = await cms.find('jobs', { ...queryOptions, page: result.totalPages })
+    result = await cms.find('jobs', { ...listOptions, page: result.totalPages })
   }
 
   const jobs = result.docs
@@ -882,6 +934,7 @@ export const loadJobListing = async (options: LoadJobListingOptions): Promise<Jo
       basePath,
       definitions,
       facets,
+      featured,
       filters,
       inexact: inexact || result.page !== page,
       jobs,

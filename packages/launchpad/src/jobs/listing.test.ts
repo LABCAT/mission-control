@@ -17,6 +17,7 @@ import {
   serveJobListing,
   toJobSummary,
   JOB_LISTING_HTML_TTL_SECONDS,
+  FEATURED_BLOCK_LIMIT,
   JOB_LISTING_PAGE_SIZE,
   type ListingFacets,
   type ListingJob,
@@ -89,6 +90,10 @@ const listOf = (docs: Partial<ListingJob>[], overrides: Partial<CmsList<never>> 
 }
 
 type ListingCms = LoadJobListingOptions['cms']
+
+/** The list's own jobs query: the featured block (S-012) is asked first, with a smaller limit. */
+const listCall = (find: { mock: { calls: unknown[][] } }): [string, any] =>
+  find.mock.calls.find(([, options]) => (options as { limit?: number }).limit === 20) as [string, any]
 
 /**
  * A CMS client that answers the three taxonomy reads and the jobs query from `answer`. The
@@ -575,10 +580,7 @@ describe('loadJobListing', () => {
     expect(result.view.pageSize).toBe(20)
 
     // The query carries the live-jobs rule and the keyword, and asks for the page limit.
-    const [, query] = find.mock.calls[0]! as unknown as [
-      string,
-      { depth: number; limit: number; where: unknown },
-    ]
+    const [, query] = listCall(find) as [string, { depth: number; limit: number; where: unknown }]
     expect(query.limit).toBe(20)
     expect(query.depth).toBe(2)
     expect(JSON.stringify(query.where)).toContain('"title":{"like":"chef"}')
@@ -634,7 +636,7 @@ describe('loadJobListing', () => {
 
     if (!result.found) throw new Error('expected a view')
     expect(result.view.filters.q).toHaveLength(100)
-    const [, query] = find.mock.calls[0]! as unknown as [string, { where: unknown }]
+    const [, query] = listCall(find) as [string, { where: unknown }]
     expect(JSON.stringify(query.where)).toContain(`"like":"${'x'.repeat(100)}"`)
   })
 
@@ -657,7 +659,7 @@ describe('loadJobListing', () => {
       const result = await loadJobListing({ cms, now: NOW, search, tenant })
       if (!result.found) throw new Error('expected a view')
 
-      const [, query] = find.mock.calls[0]! as unknown as [string, { page: number }]
+      const [, query] = listCall(find) as [string, { page: number }]
       const keyPage = cache.key.includes('page=') ? Number(cache.key.split('page=')[1]) : 1
 
       // The key's page is the page queried, unless the CMS answered a different one because the
@@ -864,7 +866,8 @@ describe('serveJobListing', () => {
     expect(await one.text()).toBe(await two.text())
     expect(one.headers.get('cache-control')).toBe('no-store')
     expect([...cache.store.keys()].filter((url) => url.includes('/page/'))).toHaveLength(0)
-    expect(find).toHaveBeenCalledTimes(2)
+    // Two requests, each asking for the featured block and then the list.
+    expect(find).toHaveBeenCalledTimes(4)
   })
 
   it('still caches a slug the tenant does have, so real filters are held', async () => {
@@ -982,5 +985,116 @@ describe('resolveFilterPath (clean filter URLs) @S-014 @S-015 @S-016', () => {
       loadJobListing({ cms: none.cms, now: NOW, search: '', segments: ['nope'], tenant }),
     ).resolves.toEqual({ found: false, reason: 'unknown-section' })
     expect(none.find).not.toHaveBeenCalled()
+  })
+})
+
+describe('the featured block above the listing @S-012', () => {
+  const featuredRow = { expiresAt: '2026-07-01T00:00:00Z', placement: 'featured-in-listings', startsAt: '2026-05-01T00:00:00Z' }
+  const featuredJob = (id: number, slug: string) => job({ id, placements: [featuredRow], slug, title: slug })
+
+  /** Answers the featured query (it carries the placement filter) and the list query apart. */
+  const split = (featured: Partial<ListingJob>[], rest: Partial<ListingJob>[], restTotal = rest.length) =>
+    fakeCms((options) =>
+      JSON.stringify(options).includes('placements.placement')
+        ? listOf(featured)
+        : listOf(rest, { page: options.page, totalDocs: restTotal }),
+    )
+
+  it('asks for live, started, unended featured jobs that match the filters, newest first', async () => {
+    const { cms, find } = split([], [])
+
+    await loadJobListing({ cms, now: NOW, search: 'category=trades', tenant })
+
+    const [, query] = find.mock.calls[0]! as unknown as [string, { limit: number; sort: string[]; where: unknown }]
+    const where = JSON.stringify(query.where)
+    expect(where).toContain('"placements.placement":{"equals":"featured-in-listings"}')
+    expect(where).toContain('"placements.startsAt":{"less_than_equal":"2026-06-01T00:00:00.000Z"}')
+    expect(where).toContain('"placements.expiresAt":{"greater_than":"2026-06-01T00:00:00.000Z"}')
+    expect(where).toContain('"status":{"equals":"published"}')
+    expect(where).toContain('"categories":{"in":[2]}')
+    expect(query.limit).toBe(FEATURED_BLOCK_LIMIT)
+    expect(query.sort).toEqual(['-publishedAt', '-id'])
+  })
+
+  it('puts the featured jobs first and leaves them out of the list, so no card shows twice', async () => {
+    const { cms, find } = split([featuredJob(1, 'welder'), featuredJob(2, 'baker')], [job({ id: 3, slug: 'clerk', title: 'Clerk' })])
+
+    const result = await loadJobListing({ cms, now: NOW, search: '', tenant })
+
+    if (!result.found) throw new Error('expected a view')
+    expect(result.view.featured.map((entry) => entry.title)).toEqual(['welder', 'baker'])
+    expect(result.view.featured.every((entry) => entry.featured === true)).toBe(true)
+    expect(result.view.jobs.map((entry) => entry.title)).toEqual(['Clerk'])
+    expect(JSON.stringify(listCall(find)[1].where)).toContain('"id":{"not_in":[1,2]}')
+  })
+
+  it('shows the block on page 1 only, but leaves the same jobs out of every page', async () => {
+    const { cms, find } = split([featuredJob(1, 'welder')], [job({ id: 3 })], 45)
+
+    const first = await loadJobListing({ cms, now: NOW, search: '', tenant })
+    const second = await loadJobListing({ cms, now: NOW, search: 'page=2', tenant })
+
+    if (!first.found || !second.found) throw new Error('expected views')
+    expect(first.view.featured).toHaveLength(1)
+    expect(second.view.page).toBe(2)
+    expect(second.view.featured).toEqual([])
+    expect(JSON.stringify(listCall(find)[1].where)).toContain('"id":{"not_in":[1]}')
+  })
+
+  it('does not feature a job whose placement ended or has not started, whatever the query returned', async () => {
+    const ended = job({ id: 1, placements: [{ ...featuredRow, expiresAt: '2026-05-15T00:00:00Z' }], slug: 'ended' })
+    const later = job({ id: 2, placements: [{ ...featuredRow, startsAt: '2026-06-10T00:00:00Z' }], slug: 'later' })
+    const { cms, find } = split([ended, later], [ended, later])
+
+    const result = await loadJobListing({ cms, now: NOW, search: '', tenant })
+
+    if (!result.found) throw new Error('expected a view')
+    expect(result.view.featured).toEqual([])
+    // Nothing is left out of the list when nothing is shown above it.
+    expect(JSON.stringify(listCall(find)[1].where)).not.toContain('"id":{"not_in"')
+    expect(result.view.jobs).toHaveLength(2)
+  })
+
+  it('keeps a featured job the card cannot draw in the list instead of losing it', async () => {
+    const nameless = job({ companyName: null, id: 1, organisation: null, placements: [featuredRow], slug: 'no-org' })
+    const { cms, find } = split([nameless, featuredJob(2, 'baker')], [])
+
+    const result = await loadJobListing({ cms, now: NOW, search: '', tenant })
+
+    if (!result.found) throw new Error('expected a view')
+    expect(result.view.featured.map((entry) => entry.title)).toEqual(['baker'])
+    expect(JSON.stringify(listCall(find)[1].where)).toContain('"not_in":[2]')
+  })
+
+  it('shows at most the block limit, newest first, and keeps the rest in the list', async () => {
+    const many = Array.from({ length: FEATURED_BLOCK_LIMIT + 3 }, (_, index) => featuredJob(index + 1, `job-${index + 1}`))
+    const { cms } = split(many, [])
+
+    const result = await loadJobListing({ cms, now: NOW, search: '', tenant })
+
+    if (!result.found) throw new Error('expected a view')
+    expect(result.view.featured).toHaveLength(FEATURED_BLOCK_LIMIT)
+    expect(result.view.featured[0]?.title).toBe('job-1')
+  })
+
+  it('is cached with the page, so a featured block costs no CMS read on a hit', async () => {
+    const cache = pageCache()
+    const { cms, find } = split([featuredJob(1, 'welder')], [job({ id: 3 })])
+    const options = {
+      cache,
+      cms,
+      now: NOW,
+      render: async (view: { featured: unknown[] }) => new Response(`featured:${view.featured.length}`),
+      search: '',
+      site: 'vwok',
+      tenant,
+    }
+
+    await serveJobListing(options as never)
+    find.mockClear()
+    const hit = await serveJobListing(options as never)
+
+    expect(await hit.text()).toBe('featured:1')
+    expect(find).not.toHaveBeenCalled()
   })
 })
