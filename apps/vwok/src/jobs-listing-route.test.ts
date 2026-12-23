@@ -189,10 +189,11 @@ describe('vwok jobs listing page', () => {
 
     expect(html).toContain('Head Chef')
     expect(html).toContain('href="/jobs/head-chef"')
-    // No hydration, and the one bundled script is "Recently viewed" (S-007): it reads this
-    // browser's storage and nothing else. The filter bar is a plain GET form.
+    // No hydration and no bundled script. The one script is "Recently viewed" (S-007), inline: it
+    // reads this browser's storage and nothing else. The filter bar is a plain GET form.
     expect(html).not.toContain('astro-island')
-    expect(html.match(/<script[^>]+(?:src=|type="module")[^>]*>/g) ?? []).toHaveLength(1)
+    expect(html.match(/<script[^>]+(?:src=|type="module")[^>]*>/g) ?? []).toHaveLength(0)
+    expect(html).toContain("localStorage.getItem('lp:viewed-jobs')")
     expect(html).toMatch(/<section[^>]*data-recently-viewed[^>]*hidden/)
     expect(html).toMatch(/<form[^>]+method="get"/)
   })
@@ -247,8 +248,8 @@ describe('vwok listing filters and canonical URLs @S-017 @S-018 @S-024', () => {
     expect(html).toMatch(/<option[^>]*value="50000-100000"[^>]*selected/)
     expect(html).toContain('name="posted"')
     expect(html).toMatch(/<option[^>]*value="week"[^>]*selected/)
-    // The filter bar is a plain GET form: the only client script is "Recently viewed" (S-007).
-    expect(html.match(/<script[^>]+(?:src=|type="module")[^>]*>/g) ?? []).toHaveLength(1)
+    // The filter bar is a plain GET form: no bundled script (the inline "Recently viewed" one is S-007's).
+    expect(html.match(/<script[^>]+(?:src=|type="module")[^>]*>/g) ?? []).toHaveLength(0)
   })
 
   it('asks the CMS for the band and the window, and reads them from the URL @S-017 @S-018', async () => {
