@@ -8,8 +8,8 @@ No story status was changed in this PR.
 
 | Verdict | Stories |
 | --- | --- |
-| Built (code and tests exist, catalogue just not updated) | 65 |
-| Partly built | 24 |
+| Built (code and tests exist, catalogue just not updated) | 63 |
+| Partly built | 26 |
 | Missing | 8 |
 
 - **The catalogue is stale rather than the product thin.** The `planned` list predates the split into S-144..S-397. Most "planned" stories were rebuilt as finer stories that are already `built` (job page S-280..S-289, pages S-290..S-296, share images S-250..S-259, imports S-155/S-200..S-263, legacy URLs S-350..S-359, email S-180..S-189/S-380..S-389).
@@ -22,7 +22,7 @@ Ranked by launch impact. Each ticket is independent unless it says otherwise.
 
 ### Blockers
 
-**L-1. Serve the job listing in vwok** — **done** by merged #168, #174 and #175. `/jobs`, the clean category/type/location pages, the empty-page `noindex`, salary and date filters, the 301 for junk parameters and description and location search are on `main` with tagged tests. Left: featured jobs above the list (S-012, open #178) and the alert form on the listing (open #177). The keyword search is word-by-word `ILIKE`, not Postgres full text. Founder decision: is that enough?
+**L-1. Serve the job listing in vwok** — **done** by merged #168, #174 and #175. `/jobs`, the clean category/type/location pages, the empty-page `noindex`, salary and date filters, the 301 for junk parameters and description and location search are on `main` with tagged tests. Left: featured jobs above the list (S-012, open #178) and the alert form on the listing (open #177). The keyword search is word-by-word `ILIKE`, not Postgres full text. Founder decision: is that enough? The "volunteer jobs listed separately" rule is also hard-coded (S-016).
 
 **L-2. Employer posts a job** — **mostly done** by merged #166 (two-step form, plan chooser, checkout). Left: the rich-text editor (S-027), chip picker (S-030) and tenant settings for required and editable category (S-028); the Voluntary default band (S-029) is not confirmed.
 
@@ -36,7 +36,7 @@ Ranked by launch impact. Each ticket is independent unless it says otherwise.
 
 **L-5. Organisation self-service** — **done** by merged #173 (profile, billing email, ask for a public page).
 
-**L-6. Job form leftovers** (employer). Stories: S-034 (PDF upload), S-035 (preview), S-042 (edit a live job). All three are in **open PR #179**. S-042 needs a setting for "editing needs approval"; check whether #179 adds it and whether it carries `needs-migration`.
+**L-6. Job form leftovers** (employer). Stories: S-034 (PDF upload), S-035 (preview), S-042 (edit a live job). All three are in **open PR #179** (migration `20261223_001355_job_editing_setting`, label `migration`, so the founder merges it). Its S-042 setting defaults to on, the old site's rule, so employers keep being unable to edit live jobs until a site manager switches it off.
 
 **L-7. Email transport and the missing mail** (super admin). Stories: S-115, S-108.
 - `apps/cms/src/payload.config.ts` wires Cloudflare Email Sending only. The SMTP/Gmail OAuth2 adapter is built but not selectable per tenant. There is no welcome email, and verify and password-reset use Payload's default text.
@@ -84,7 +84,7 @@ Verdicts: **Built** = the code and a test exist; **Partly** = something real exi
 | S-013 | Built | A visitor uses keyword search across job titles, descriptions, organisations and locations | Merged #175: title, company, description (`description_text` column, migration) and location, matched word by word with `ILIKE`. It is not Postgres full text, which the story names. `listing.test.ts` is tagged. |
 | S-014 | Built | A visitor filters jobs by location using a clean URL, including sub-locations | Merged #168: `/jobs/location/{slug}` clean routes (`pages/jobs/[slug]/[category].astro`, `jobs-listing-route.ts`); tagged tests. |
 | S-015 | Built | A visitor filters jobs by category using a clean URL | Merged #168: `/jobs/category/{slug}` clean routes (`pages/jobs/[slug]/[category].astro`, `jobs-listing-route.ts`); tagged tests. |
-| S-016 | Built | A visitor opens a job type page, and volunteer jobs can be listed separately as in the old site | Merged #168: `/jobs/type/{slug}` clean routes (`pages/jobs/[slug]/[category].astro`, `jobs-listing-route.ts`); tagged tests. |
+| S-016 | Partly | A visitor opens a job type page, and volunteer jobs can be listed separately as in the old site | Merged #168: `/jobs/type/{slug}` pages list their live jobs, and volunteer jobs are left off the main listing and search by a hard-coded rule (`VOLUNTARY_PARAM` in `listing.ts`). The `jobs.typesListedSeparately` switch is not a tenant setting, so a site manager cannot turn it off. |
 | S-017 | Built | A visitor filters jobs by salary band | Merged #174 (salary filter); tagged tests. |
 | S-018 | Built | A visitor filters jobs by date posted | Merged #174 (date-posted filter, bounded above by now); tagged tests. |
 | S-019 | Partly | A visitor combines keyword, location, category, type, salary and date filters | All six filters now exist (#168, #174, #175). No test that combines all six with AND was found. |
@@ -97,13 +97,13 @@ Verdicts: **Built** = the code and a test exist; **Partly** = something real exi
 | S-029 | Partly | An employer picks a job type and an optional salary band, with volunteer types defaulting to Voluntary | Merged #166 selects type and salary band. The Voluntary default is not confirmed. |
 | S-030 | Partly | An employer tags a job with one or more locations using the chip picker | Merged #166 uses a multi-select, not the chip picker. |
 | S-031 | Built | An employer chooses a close date up to the plan's maximum | Close-date input on `apps/vwok/src/pages/account/checkout/index.astro:102`; `checkout.ts` `closeDateProblem`; tagged `checkout.test.ts`, `job-status.test.ts`; JSON-LD `validThrough` via S-347. Ready to flip. |
-| S-034 | Missing | An employer uploads a PDF job description and it appears on the job page | Not on main. Open PR #179 adds the PDF upload. The field, job-page link and importer exist. |
-| S-035 | Missing | An employer previews the job before choosing a plan | Not on main. Open PR #179 adds the preview. |
+| S-034 | Missing | An employer uploads a PDF job description and it appears on the job page | Not on main. Open PR #179: draft-only PDF upload, `.pdf` extension, `%PDF` bytes and 10 MB checks, stored in R2. |
+| S-035 | Missing | An employer previews the job before choosing a plan | Not on main. Open PR #179: `/account/jobs/{id}/preview` renders the real `JobDetail`, `noindex`, no JobPosting, no view count. |
 | S-036 | Built | An employer chooses a plan that applies to the job's category and type and sees the price | Merged #166: plan chooser at `/account/checkout/plan`; eligibility and price come from `pricing.ts`. |
 | S-037 | Built | An employer applies a coupon and the quoted total is reduced correctly | Coupon field on the checkout page; tagged `coupons.test.ts`, `checkout.integration.test.ts`. Ready to flip. |
 | S-040 | Built | A trusted organisation's job goes live immediately and is invoiced afterwards | `publication.ts` (S-192/S-193), `organisations.ts` `trusted`; `publication.test.ts`. |
 | S-041 | Built | When moderation is on, a submitted job waits for a site manager before it goes live | `approval.ts`, `admin/ApproveJobButton.tsx` (S-194/S-195). |
-| S-042 | Missing | An employer edits a live job and the edit goes live without re-approval | Not on main. Open PR #179 adds editing a live job. No `editingNeedsApproval` setting was found on main. |
+| S-042 | Missing | An employer edits a live job and the edit goes live without re-approval | Not on main. Open PR #179 adds the per-tenant setting `jobPublication.editingNeedsApproval` (default on = the employer cannot edit a live job; off = edits go live at once) with a migration. There is no re-approval queue. |
 | S-044 | Built | An employer ends a job early or cancels a draft | `job-actions.ts`, `pages/account/jobs/[id]/[action].ts`; tagged in four test files. Ready to flip. |
 | S-045 | Missing | An agency posts a job for a client, as confidential or for an existing organisation | `agency` is only an organisation-kind flag. No client-on-job fields, no Confidential. |
 | S-046 | Partly | A site manager posts or edits a job for any organisation, and the organisation is invoiced | Staff can create and edit jobs in the Payload admin (jobs access). No verified path that raises the order and invoice for an admin-posted job. |
@@ -123,7 +123,7 @@ Verdicts: **Built** = the code and a test exist; **Partly** = something real exi
 | S-066 | Built | Organisation pages need site-manager approval when the tenant turns that on | `organisations.ts` `approved`/`listingRequested`; S-220 and S-382 emails (`notifications.integration.test.ts`). |
 | S-067 | Built | A site manager marks an organisation as trusted, so its jobs publish before payment | `organisations.ts:667` `trusted`; `publication.ts`; imported flag kept by the importer. |
 | S-068 | Built | An organisation sets the billing email that receives invoices | Merged #173: billing email on `/account/organisation`; copies on order emails (S-383); the catalogue marks it built. |
-| S-069 | Built | An owner sees the organisation history of orders, credit movements and job events with a running balance | `/account?tab=history` with balance; tagged `launchpad/src/account/index.test.ts`, `account-jobs.integration.test.ts`. Ready to flip. |
+| S-069 | Partly | An owner sees the organisation history of orders, credit movements and job events with a running balance | `/account?tab=history` lists newest first with a running credit balance (tagged tests), and shows the job title as plain text. There are no links to the affected job or order. |
 | S-070 | Missing | An agency keeps a reusable Clients list of names and logos | No Clients list. |
 | S-071 | Missing | A client organisation lists jobs that agencies posted for it, once linked | No agency-job link to a client organisation. |
 | S-072 | Built | Deleting a user removes personal data but keeps orders and invoices on an anonymised link | `anonymise-user.ts`, S-311 admin action; `anonymise-user.test.ts`, `personal-data-removal.test.ts`. |
