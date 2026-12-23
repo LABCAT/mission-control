@@ -21,12 +21,15 @@ describe('page referrer policy (PJ-71)', () => {
     expect(offenders).toEqual([])
   })
 
-  // These two carry a one-time token in the URL. `same-origin` would send that URL as the Referer
-  // of their own form POST, into request logs; `origin` sends the site's origin only, and a
+  // A page with a one-time token in the URL. `same-origin` would send that URL as the Referer
+  // of its own form POST, into request logs; `origin` sends the site's origin only, and a
   // browser still sends the real `Origin` header (only `no-referrer` makes it `null`).
-  it('pages with a token in the URL send only the origin as referrer', () => {
-    for (const page of ['account/sign-in/verify.astro', 'account/accept-invite/index.astro']) {
-      expect(readFileSync(join(__dirname, 'pages', page), 'utf8'), page).toMatch(/referrer-policy['"],\s*['"]origin['"]/)
-    }
+  it('every page that reads a token from the URL sends only the origin as referrer', () => {
+    const pages = files(join(__dirname, 'pages')).filter((path) => path.endsWith('.astro'))
+    const withToken = pages.filter((path) => /searchParams\.get\(['"]token['"]\)/.test(readFileSync(path, 'utf8')))
+    // The three that exist today; a new one is covered by the check below as well.
+    expect(withToken.length).toBeGreaterThanOrEqual(3)
+    const wrong = withToken.filter((path) => !/referrer-policy['"],\s*['"]origin['"]/.test(readFileSync(path, 'utf8')))
+    expect(wrong).toEqual([])
   })
 })
