@@ -18,6 +18,8 @@ describe('which paths the public edge cache serves @S-242', () => {
     ['/jobseekers', true],
     ['/account', false],
     ['/alerts/manage', false],
+    ['/employer/sign-up', false],
+    ['/jobs/chef-vila/apply', false],
     ['/account/view-as', false],
     ['/api/me', false],
     ['/health', false],
@@ -35,6 +37,13 @@ describe('servePublic @S-241', () => {
     expect(servePublic({ env, next: render, request: request('/', 'POST') })).toBeNull()
     expect(servePublic({ env, next: render, request: request('/account') })).toBeNull()
     expect(servePublic({ env, next: render, request: request('/health') })).toBeNull()
+  })
+
+  it('leaves a form page and its query alone, so ?error and ?returnTo reach the page @S-241', () => {
+    const request = (path: string) => new Request(`https://vanuatuwok.vu${path}`)
+
+    expect(servePublic({ env, next: render, request: request('/employer/sign-up?error=taken&returnTo=%2Fjobs') })).toBeNull()
+    expect(servePublic({ env, next: render, request: request('/jobs/chef-vila/apply?error=1') })).toBeNull()
   })
 
   it('301s a junk query to the canonical path before rendering', async () => {

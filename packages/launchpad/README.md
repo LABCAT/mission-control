@@ -148,7 +148,7 @@ hitting it is long. A post-commit bump is the follow-up. A single-tenant host mu
 - `servePublicPage({ normalise, render, site, store, versionScope? })` (`tenant/page-cache`) redirects a
   non-canonical URL (301, before any lookup), reads the version once (an aggregate site passes `versionScope: 'all'`, the scope every content write bumps; a tenant's own site reads its slug) and stores the page under
   `<site>:html:<version>:<canonical url>`. `apps/vwok` applies it in `src/middleware.ts` to every
-  page except `/account`, `/api`, `/health`, assets and files. The job listing (`/jobs`, `/jobs/category/*`, `/jobs/type/*`) is skipped: `serveJobListing` canonicalises and caches it itself. `/organisations` keeps `?type=` and `?size=` for values that exist (`cacheRulesFor`); a job page and every other page take no parameters.
+  page except `/account`, `/alerts`, `/employer`, `/jobs/<slug>/apply`, `/api`, `/health`, assets and files (the form pages read their own query, so it must reach them). The job listing (`/jobs`, `/jobs/category/*`, `/jobs/type/*`) is skipped: `serveJobListing` canonicalises and caches it itself. `/organisations` keeps `?type=` and `?size=` for values that exist (`cacheRulesFor`); a job page and every other page take no parameters.
 - Normalisation (`tenant/cache-key`): unknown parameters dropped, values validated, parameters
   sorted, `?page=1` dropped. **Tracking parameters** (`utm_*`, `gclid`, `gbraid`, `wbraid`,
   `fbclid`, `msclkid`, `ttclid`, `li_fat_id`, `ref`; add more with `tracking.extra`) are ignored

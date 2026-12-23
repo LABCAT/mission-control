@@ -12,7 +12,13 @@ import type { SiteEnv } from './env'
  * `/health` and anything with a file extension (sitemaps, robots, assets) answer for themselves.
  * `/account` and forms are never cached; a form is a POST, which this never touches.
  */
-const UNCACHED_PREFIXES = ['/account', '/alerts', '/api', '/health', '/_'] as const
+const UNCACHED_PREFIXES = ['/account', '/alerts', '/api', '/employer', '/health', '/_'] as const
+
+/**
+ * The apply form (`/jobs/<slug>/apply`) is per visitor and reads its own query, so like the other
+ * form pages it is never cached and its query is never canonicalised away.
+ */
+const APPLY_PATH = /^\/jobs\/[^/]+\/apply\/?$/
 
 /**
  * The query parameters a path owns, as cache-key rules. Only the organisation directory takes
@@ -32,6 +38,7 @@ const isListingPath = (pathname: string): boolean => jobListingRoute(pathname) !
 export const isCacheablePath = (pathname: string): boolean =>
   !UNCACHED_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)) &&
   !isListingPath(pathname) &&
+  !APPLY_PATH.test(pathname) &&
   !/\.[a-z0-9]{1,8}$/i.test(pathname)
 
 /**
