@@ -19,7 +19,7 @@
 meta:
   title: Mission Control features catalogue
   version: 1
-  updated: 2026-11-24
+  updated: 2026-12-22
   sources:
     - docs/migration/STATUS.md
     - docs/migration/PROPOSAL-ROLES.md
@@ -42,7 +42,9 @@ stories:
       - jobs.listingOrder
     mvp: true
     status: planned
-    tests: []
+    tests:
+      - packages/payload-jobs/src/index.test.ts
+      - apps/vwok/src/components/JobSearchBlock.test.ts
 
   - id: S-002
     area: Public site
@@ -65,12 +67,15 @@ stories:
     steps:
       - "Add a desktop image, a mobile image, alt text and a link in site settings."
       - "Open the public site at desktop and mobile widths."
-    expected: "The matching banner renders above the content on every page, links to the target and does not shift layout."
+    expected: "The matching banner renders above the content on every page (the desktop image, or the mobile one under 48rem), links to the target and does not shift layout: the image carries its width, height and aspect ratio. It is read once per five minutes at the edge, the same for every visitor and with no script; a site with no banner, or a CMS that is down, draws none and the page still renders."
     settings:
       - site.headerBanner
     mvp: false
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/launchpad/src/cms/header-banner.test.ts
+      - packages/launchpad/src/components/launch-gaps.test.ts
+      - apps/vwok/src/header-banner.test.ts
 
   - id: S-004
     area: Public site
@@ -121,12 +126,17 @@ stories:
     steps:
       - "Open two job pages."
       - "Return to a listing or the home page."
-    expected: "The last viewed jobs appear from browser storage, labelled Viewed, with no server-side tracking."
+    expected: "A job page records the job's title and path in the browser once it is idle; the listing, its filtered pages and the home page then show the last five viewed jobs under Recently viewed, and a listing card for a viewed job carries a Viewed label. It reads only this browser's storage, so nothing is sent to the server and the cached HTML is the same for everyone; with no history, no storage or no script the section stays hidden. Only live jobs are recorded, and only a path on the site is ever drawn as a link."
     settings:
       - jobs.recentlyViewed
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/launchpad/src/viewed-jobs/viewed-jobs.test.ts
+      - packages/launchpad/src/viewed-jobs/inline.test.ts
+      - packages/launchpad/src/components/launch-gaps.test.ts
+      - packages/launchpad/demo/build.test.ts
+      - apps/vwok/src/listing-scripts.test.ts
 
   # ---------------------------------------------------------------------------
   # Contact form and map (PJ-102)
@@ -275,13 +285,15 @@ stories:
     story: "A visitor browses all live jobs, newest first, with featured jobs above the list."
     steps:
       - "Open /jobs."
-    expected: "Only live, unexpired jobs appear; the featured block comes first, then all jobs newest first."
+    expected: "Only live, unexpired jobs appear. On page 1 the featured block (jobs with a live featured-in-listings placement that match the filters, newest first, at most six) comes first under Featured jobs, then every other job newest first under All jobs; a featured job is not repeated in the list, and later pages are the rest of the jobs. With no featured jobs the page is the plain list."
     settings:
       - jobs.listingOrder
       - jobs.featuredEnabled
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/launchpad/src/jobs/listing.test.ts
+      - packages/launchpad/src/components/launch-gaps.test.ts
 
   - id: S-013
     area: Search and listings
@@ -289,12 +301,15 @@ stories:
     story: "A visitor uses keyword search across job titles, descriptions, organisations and locations."
     steps:
       - "Enter a keyword in the search box and submit."
-    expected: "Results match the keyword through Postgres full-text search, with a clean results URL and empty-state copy."
+    expected: "Results contain every word of the keyword, in any order and as part of longer words, in the job title, the organisation name, the description (kept as plain text in a hidden, stored column) or a location name (with its sub-locations), via Postgres ILIKE matching on stored text, with a clean results URL and empty-state copy."
     settings:
       - search.keyword
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/launchpad/src/jobs/listing.test.ts
+      - packages/payload-jobs/src/job-search-text.test.ts
+      - packages/payload-jobs/src/collections/jobs.test.ts
 
   - id: S-014
     area: Search and listings
@@ -306,8 +321,10 @@ stories:
     settings:
       - search.filters.location
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - apps/vwok/src/jobs-listing-route.test.ts
+      - packages/launchpad/src/jobs/listing.test.ts
 
   - id: S-015
     area: Search and listings
@@ -319,8 +336,10 @@ stories:
     settings:
       - search.filters.category
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - apps/vwok/src/jobs-listing-route.test.ts
+      - packages/launchpad/src/jobs/listing.test.ts
 
   - id: S-016
     area: Search and listings
@@ -333,8 +352,10 @@ stories:
       - search.filters.type
       - jobs.typesListedSeparately
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - apps/vwok/src/jobs-listing-route.test.ts
+      - packages/launchpad/src/jobs/listing.test.ts
 
   - id: S-017
     area: Search and listings
@@ -346,8 +367,10 @@ stories:
     settings:
       - search.filters.salary
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/launchpad/src/jobs/listing.test.ts
+      - apps/vwok/src/jobs-listing-route.test.ts
 
   - id: S-018
     area: Search and listings
@@ -359,8 +382,10 @@ stories:
     settings:
       - search.filters.datePosted
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/launchpad/src/jobs/listing.test.ts
+      - apps/vwok/src/jobs-listing-route.test.ts
 
   - id: S-019
     area: Search and listings
@@ -391,8 +416,10 @@ stories:
     settings:
       - search.emptyPages
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - apps/vwok/src/jobs-listing-route.test.ts
+      - packages/launchpad/src/seo/sitemap.test.ts
 
   - id: S-021
     area: Search and listings
@@ -449,8 +476,10 @@ stories:
     settings:
       - seo.canonical
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/launchpad/src/jobs/listing.test.ts
+      - apps/vwok/src/jobs-listing-route.test.ts
 
   # ---------------------------------------------------------------------------
   # Job posting (employer)
@@ -467,8 +496,10 @@ stories:
       - organisations.allowMembers
       - security.blockDisposableEmails
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/launchpad/src/employer/employer.test.ts
+      - apps/vwok/src/employer-handlers.test.ts
 
   - id: S-026
     area: Job posting
@@ -481,8 +512,12 @@ stories:
     settings:
       - jobs.drafts
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/job-form.test.ts
+      - packages/payload-jobs/src/account-jobs.integration.test.ts
+      - packages/launchpad/src/account/job-form.test.ts
+      - apps/vwok/src/job-form-handlers.test.ts
 
   - id: S-027
     area: Job posting
@@ -599,12 +634,15 @@ stories:
     steps:
       - "Attach a PDF on a new job."
       - "Open the published job."
-    expected: "The PDF is stored in R2, linked from the job page and only editable while the job is being created."
+    expected: "The PDF is stored in R2 as the tenant's own document, linked from the job page and only attached, replaced or removed while the job is a draft. The CMS refuses anything that is not a PDF (extension, first bytes, structure) and anything over 10 MB, and a view-as session cannot upload. A site key can read a document only when a job it can read has it attached; drafts', unattached and other tenants' files stay private."
     settings:
       - jobs.descriptionPdf
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/account-jobs.integration.test.ts
+      - packages/launchpad/src/account/job-form.test.ts
+      - apps/vwok/src/job-form-handlers.test.ts
 
   - id: S-035
     area: Job posting
@@ -612,11 +650,15 @@ stories:
     story: "An employer previews the job before choosing a plan."
     steps:
       - "Complete the job details and choose Preview."
-    expected: "The preview renders the public job layout exactly, with no live URL and no indexing."
+    expected: "The preview renders the public job layout (the same detail view and component) at a private account URL, with no live URL, noindex, no structured data and no view count. It is the signed-in employer's own job only, any status, and is never cached."
     settings: []
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/account-jobs.integration.test.ts
+      - packages/launchpad/src/account/job-preview.test.ts
+      - packages/launchpad/src/account/job-form.test.ts
+      - apps/vwok/src/job-form-handlers.test.ts
 
   - id: S-036
     area: Job posting
@@ -711,12 +753,16 @@ stories:
     story: "An employer edits a live job and the edit goes live without re-approval."
     steps:
       - "Open a live job in the dashboard, change the title, save."
-    expected: "The live job updates immediately when editing needs approval is off, and the public page reflects the change."
+    expected: "The live job updates immediately when editing needs approval is off, and the public page reflects the change. The setting defaults to on (the old site's rule): the employer cannot open a live job, and the CMS answers 404. There is no re-approval queue yet. A view-as session cannot save, and only the employer's own organisation's live job can be edited; the status, plan and dates are never part of the form."
     settings:
       - jobs.editingNeedsApproval
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/account-jobs.integration.test.ts
+      - packages/payload-jobs/src/publication.test.ts
+      - apps/vwok/src/job-form-handlers.test.ts
+      - packages/launchpad/src/account/job-form.test.ts
 
   - id: S-043
     area: Job posting
@@ -725,15 +771,17 @@ stories:
     steps:
       - "Choose Relist on an expired job."
       - "Complete the plan and close date."
-    expected: "The expired job stays in history, a draft duplicates its listing fields, and the endpoint returns the tenant checkout URL and the original plan id. Checkout and its price/payment flow are PJ-82/PJ-32."
+    expected: "The expired job stays in history, a draft duplicates its listing fields, and the endpoint returns the tenant checkout URL and the original plan id. The checkout page (PJ-82) prices it with the CMS and places the order; publishing is PJ-32."
     settings:
       - plan.price
     mvp: true
-    status: planned
+    status: built
     tests:
       - packages/payload-jobs/src/checkout.integration.test.ts
       - packages/launchpad/src/account/index.test.ts
       - apps/vwok/src/account-handlers.test.ts
+      - apps/vwok/src/checkout-handlers.test.ts
+      - packages/launchpad/src/account/checkout.test.ts
 
   - id: S-044
     area: Job posting
@@ -792,8 +840,9 @@ stories:
     expected: "The page shows title, organisation, locations, type, salary, description, PDF, how to apply, close date and print styles."
     settings: []
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/launchpad/src/components/components.test.ts
 
   - id: S-048
     area: Job page
@@ -870,9 +919,11 @@ stories:
     settings:
       - applications.dashboard
     mvp: true
-    status: planned
+    status: built
     tests:
       - packages/payload-jobs/src/collections/applications.test.ts
+      - packages/payload-jobs/src/application-endpoints.test.ts
+      - apps/vwok/src/job-applications-handlers.test.ts
 
   - id: S-053
     area: Applications
@@ -972,7 +1023,11 @@ stories:
       - organisations.profile
     mvp: true
     status: planned
-    tests: []
+    tests:
+      - packages/payload-jobs/src/account-organisation.integration.test.ts
+      - packages/payload-jobs/src/organisation-profile.test.ts
+      - packages/launchpad/src/account/organisation.test.ts
+      - apps/vwok/src/organisation-handlers.test.ts
 
   - id: S-060
     area: Organisations
@@ -985,8 +1040,11 @@ stories:
     settings:
       - organisations.allowMembers
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/launchpad/src/employer/employer.test.ts
+      - apps/vwok/src/employer-handlers.test.ts
+      - apps/vwok/src/team-handlers.test.ts
 
   - id: S-061
     area: Organisations
@@ -1026,8 +1084,10 @@ stories:
     settings:
       - organisations.duplicateHandling
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/launchpad/src/employer/employer.test.ts
+      - apps/vwok/src/employer-handlers.test.ts
 
   - id: S-064
     area: Organisations
@@ -1056,7 +1116,10 @@ stories:
       - organisations.pagesPublicByDefault
     mvp: true
     status: planned
-    tests: []
+    tests:
+      - packages/payload-jobs/src/account-organisation.integration.test.ts
+      - packages/payload-jobs/src/organisation-profile.test.ts
+      - apps/vwok/src/organisation-handlers.test.ts
 
   - id: S-066
     area: Organisations
@@ -1070,7 +1133,8 @@ stories:
       - organisations.pageApproval
     mvp: true
     status: planned
-    tests: []
+    tests:
+      - packages/payload-jobs/src/account-organisation.integration.test.ts
 
   - id: S-067
     area: Organisations
@@ -1096,8 +1160,12 @@ stories:
     settings:
       - billing.invoiceEmail
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/account-organisation.integration.test.ts
+      - packages/payload-jobs/src/organisation-profile.test.ts
+      - packages/launchpad/src/account/organisation.test.ts
+      - apps/vwok/src/organisation-handlers.test.ts
 
   - id: S-069
     area: Organisations
@@ -2772,6 +2840,9 @@ stories:
     status: built
     tests:
       - packages/payload-wp-import/src/importers/pages.test.ts
+      - packages/payload-wp-import/src/importers/pages.integration.test.ts
+      - packages/rocketship-payload/src/blocks.test.ts
+      - packages/rocketship-payload/src/astro/renderers.test.ts
 
   - id: S-262
     area: Import and cutover
@@ -2845,8 +2916,9 @@ stories:
     settings:
       - security.blockDisposableEmails
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/account-auth.test.ts
 
   - id: S-138
     area: Security
@@ -3226,10 +3298,10 @@ stories:
   - id: S-289
     area: Public site
     role: seeker
-    story: "The job page ships no client JavaScript beyond the view beacon."
+    story: "The job page ships no client JavaScript beyond the view beacon and the recently viewed recorder."
     steps:
       - "Build the demo site and count the scripts on a job page."
-    expected: "The page's only script is the view-count beacon, and it is served as one small module; the page HTML renders with JavaScript turned off."
+    expected: "The page's only scripts are the view-count beacon and the recorder that stores the job in this browser for the recently viewed list (S-007), together under 1.1 KB min+gzip (the beacon alone was 876 B); nothing is hydrated, and the page HTML renders with JavaScript turned off."
     settings:
       - jobs.publicJobViews
     mvp: true
@@ -4551,3 +4623,50 @@ stories:
       - packages/payload-jobs/src/my-applications-endpoint.test.ts
       - packages/launchpad/src/my-applications/my-applications.test.ts
       - apps/vwok/src/my-applications-handlers.test.ts
+
+  - id: S-395
+    area: Seeker account
+    role: seeker
+    story: "A signed-in seeker edits their name and changes their password or signs out other devices, from the account."
+    steps:
+      - "Open My details in the account, change the name, save."
+      - "Open Sign-in options, change the password with the current one, or sign out other devices."
+    expected: "Only the signed-in seeker's own details are read or changed. A wrong current password changes nothing, a new password ends the other sessions but not this one, and nothing can be changed while a super admin is viewing as the user."
+    settings: []
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/seeker-account.test.ts
+      - packages/launchpad/src/seeker-account/seeker-account.test.ts
+      - apps/vwok/src/seeker-account-handlers.test.ts
+
+  - id: S-396
+    area: Seeker account
+    role: seeker
+    story: "A signed-in seeker manages their job alerts from the account: frequency, pause and delete."
+    steps:
+      - "Open Job alerts in the account."
+      - "Change one alert to weekly, pause another, delete a third."
+    expected: "The list is the alerts of the seeker's own address on this site and nothing else; changes save in place, and no change is possible during a view-as session."
+    settings:
+      - alerts.multiple
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs-alerts/src/account-alerts.test.ts
+      - packages/launchpad/src/seeker-account/seeker-account.test.ts
+      - apps/vwok/src/seeker-account-handlers.test.ts
+
+  - id: S-397
+    area: Migration
+    role: super admin
+    story: "A super admin compares the legacy counts with what was imported, entity by entity."
+    steps:
+      - "Run pnpm wp-verify --tenant <slug> after the import, against a copy of the legacy database."
+      - "Open summary.md and the report of any entity marked FAIL."
+    expected: "Each entity shows legacy, skipped, failed and new counts, the command exits non-zero when the counts differ by more than the skipped total or a row failed, nothing is written, and the alert meta keys are checked against the legacy database."
+    settings: []
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-wp-import/src/verify/verify.test.ts

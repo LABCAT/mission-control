@@ -1,0 +1,143 @@
+---
+/**
+ * The employer's job form (PJ-82, S-026), shared by `/account/jobs/new` and
+ * `/account/jobs/{id}/edit`. Plain HTML that posts back to the page that shows it, so a refused
+ * form comes back with what was typed. No status, plan or price is on it: the plan is chosen next.
+ */
+import Button from '@labcat2020/rocketship/components/Button'
+import Checkbox from '@labcat2020/rocketship/components/Checkbox'
+import Field from '@labcat2020/rocketship/components/Field'
+import FileInput from '@labcat2020/rocketship/components/FileInput'
+import Input from '@labcat2020/rocketship/components/Input'
+import Label from '@labcat2020/rocketship/components/Label'
+import Select from '@labcat2020/rocketship/components/Select'
+import Textarea from '@labcat2020/rocketship/components/Textarea'
+import { JOB_FORM_NOTICES, type JobForm, type JobFormProblem } from '@mission-control/launchpad/account'
+
+import { jobPdfPath, previewJobPath, type JobFormOptions } from '../job-form-handlers'
+
+type Props = { action: string; step?: 'details' | 'full'; error: null | string; form: JobForm; options: JobFormOptions; problems: JobFormProblem[] }
+
+const { action, error, form, options, problems, step = 'full' } = Astro.props
+const full = step === 'full'
+const live = form.status === 'published'
+const saved = form.id !== null
+const notice = error ? (JOB_FORM_NOTICES[error] ?? JOB_FORM_NOTICES.unavailable) : null
+const problem = (field: string) => problems.find((entry) => entry.field === field)?.message
+const has = (list: (number | string)[], id: number | string) => list.some((entry) => String(entry) === String(id))
+---
+
+{!full && <p>Step 1 of 2: the basics. Your draft is saved when you continue, and you can come back to it any time.</p>}
+{live && <p>This job is live. Your changes show on the public page as soon as you save.</p>}
+{!live && full && saved && <p>Step 2 of 2: the details. This draft is saved; leave and come back from your dashboard whenever you like.</p>}
+{notice && <p role="alert">{notice}</p>}
+{
+  problems.length > 0 && (
+    <ul role="alert">
+      {problems.map((entry) => <li>{entry.message}</li>)}
+    </ul>
+  )
+}
+
+<form action={action} method="post">
+  <Field>
+    <Label for="job-title">Job title</Label>
+    <Input aria-invalid={problem('title') ? 'true' : undefined} id="job-title" maxlength={200} name="title" required type="text" value={form.title} />
+  </Field>
+
+  <Field>
+    <Label for="job-type">Job type</Label>
+    <Select id="job-type" name="jobType">
+      <option value="">Choose a type</option>
+      {options.types.map((type) => <option value={String(type.id)} selected={String(form.jobType) === String(type.id)}>{type.name}</option>)}
+    </Select>
+  </Field>
+
+  <Field>
+    <Label for="job-categories">Categories (hold Ctrl or Cmd to choose more than one)</Label>
+    <Select id="job-categories" multiple name="categories" size={6}>
+      {options.categories.map((category) => <option value={String(category.id)} selected={has(form.categories, category.id)}>{category.name}</option>)}
+    </Select>
+  </Field>
+
+  <Field>
+    <Label for="job-location">Location (hold Ctrl or Cmd to choose more than one)</Label>
+    <Select id="job-location" multiple name="location" size={6}>
+      {options.locations.map((place) => <option value={String(place.id)} selected={has(form.location, place.id)}>{place.name}</option>)}
+    </Select>
+  </Field>
+
+  <Field>
+    <Label for="job-location-details">Where exactly (optional)</Label>
+    <Input id="job-location-details" maxlength={500} name="locationDetails" type="text" value={form.locationDetails} />
+  </Field>
+
+  {full && (
+    <>
+  <Field>
+    <Label for="job-description">Description</Label>
+    {!form.descriptionPlain && <p>This job has formatting that a plain text box would lose. Saving here replaces it with plain text.</p>}
+    <Textarea id="job-description" name="description" rows={12}>{form.description}</Textarea>
+  </Field>
+
+  <Field>
+    <Label for="job-salary">Salary shown on the job (optional)</Label>
+    <Input id="job-salary" maxlength={200} name="displayedSalary" type="text" value={form.displayedSalary} />
+  </Field>
+
+  <Field>
+    <Label for="job-company">Company name (optional)</Label>
+    <Input id="job-company" maxlength={200} name="companyName" type="text" value={form.companyName} />
+  </Field>
+
+  <Field>
+    <Label for="job-company-url">Company website (optional)</Label>
+    <Input aria-invalid={problem('companyUrl') ? 'true' : undefined} id="job-company-url" maxlength={500} name="companyUrl" type="url" value={form.companyUrl} />
+  </Field>
+
+  <Field inline>
+    <Checkbox checked={form.applyOnline} id="job-apply-online" name="applyOnline" />
+    <Label for="job-apply-online">People apply on this site</Label>
+  </Field>
+
+  <Field>
+    <Label for="job-recipient">Send applications to (email, optional)</Label>
+    <Input aria-invalid={problem('applicationsRecipient') ? 'true' : undefined} id="job-recipient" maxlength={254} name="applicationsRecipient" type="email" value={form.applicationsRecipient} />
+  </Field>
+
+  <Field>
+    <Label for="job-how-to-apply">How to apply (optional)</Label>
+    <Textarea id="job-how-to-apply" name="howToApply" rows={4}>{form.howToApply}</Textarea>
+  </Field>
+
+    </>
+  )}
+
+  <Button type="submit">{live ? 'Save changes' : full ? 'Save and choose a plan' : 'Save and continue'}</Button>
+  {full && saved && <Button href={previewJobPath(form.id!)} variant="secondary">Preview</Button>}
+</form>
+
+{
+  full && saved && !live && (
+    <section aria-labelledby="job-pdf-heading">
+      <h2 id="job-pdf-heading">Job description PDF (optional)</h2>
+      <p>Preview shows the last saved version. Save the form first if you changed it.</p>
+      {form.pdfName && <p>Attached: {form.pdfName}</p>}
+      <form action={jobPdfPath(form.id!)} enctype="multipart/form-data" method="post">
+        <Field>
+          <Label for="job-pdf">{form.pdfName ? 'Replace the PDF' : 'Attach a PDF'} (up to 10 MB)</Label>
+          <FileInput accept="application/pdf,.pdf" id="job-pdf" name="pdf" required />
+        </Field>
+        <Button type="submit" variant="secondary">Upload PDF</Button>
+      </form>
+      {form.pdfName && (
+        <form action={jobPdfPath(form.id!)} method="post">
+          <input name="remove" type="hidden" value="1" />
+          <Button type="submit" variant="secondary">Remove the PDF</Button>
+        </form>
+      )}
+    </section>
+  )
+}
+
+{full && saved && live && <p>The preview shows the last saved version. <a href={previewJobPath(form.id!)}>Preview this job</a></p>}

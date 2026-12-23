@@ -27,22 +27,10 @@ const props = Astro.props as Props
 <JobCardBody {...props} saveAction={props.saveAction ?? SAVED_JOBS_SAVE_PATH} viewedSlot />
 
 <script>
-  import { has } from '../viewed-jobs'
+  import { revealViewedLabels } from '../viewed-jobs/reveal'
   import { markSavedJobs } from '../saved-jobs/state'
   import { whenIdle } from '../viewed-jobs/idle'
 
-  const revealViewed = (): void => {
-    for (const card of document.querySelectorAll<HTMLElement>('[data-job-id]')) {
-      const jobId = card.dataset.jobId
-      if (!jobId || !has(jobId)) continue
-
-      const label = card.querySelector<HTMLElement>('[data-viewed-label]')
-      if (!label) continue
-      label.classList.add('lp-job__viewed--shown')
-      label.removeAttribute('aria-hidden')
-    }
-  }
-
-  whenIdle(revealViewed)
+  whenIdle(() => revealViewedLabels())
   markSavedJobs()
 </script>

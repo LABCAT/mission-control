@@ -1,0 +1,53 @@
+---
+/**
+ * The home page's `job-search` block: a keyword box that sends the visitor to the job listing.
+ * A plain GET form to `/jobs?q=`, so it works with JavaScript off and ships none.
+ */
+import Button from '@labcat2020/rocketship/components/Button'
+import Container from '@labcat2020/rocketship/components/Container'
+import Field from '@labcat2020/rocketship/components/Field'
+import Input from '@labcat2020/rocketship/components/Input'
+import Label from '@labcat2020/rocketship/components/Label'
+import Stack from '@labcat2020/rocketship/components/Stack'
+import Typography from '@labcat2020/rocketship/components/Typography'
+
+type Props = {
+  block: { heading?: null | string; placeholder?: null | string; submitLabel?: null | string }
+}
+
+const { block } = Astro.props as Props
+
+/** Block fields are editor input, so only a non-empty string is drawn. */
+const text = (value: unknown, fallback: string): string =>
+  typeof value === 'string' && value.trim() ? value.trim() : fallback
+
+const heading = typeof block.heading === 'string' && block.heading.trim() ? block.heading.trim() : undefined
+---
+
+<section>
+  <Container size="wide">
+    <form action="/jobs" method="get" role="search">
+      <Stack gap="small">
+        {
+          heading && (
+            <Typography>
+              <h2>{heading}</h2>
+            </Typography>
+          )
+        }
+        <Field>
+          <Label for="job-search-q">Search jobs</Label>
+          <Input
+            id="job-search-q"
+            name="q"
+            placeholder={text(block.placeholder, 'Job title, skill or employer')}
+            type="search"
+          />
+        </Field>
+        <div>
+          <Button type="submit">{text(block.submitLabel, 'Search')}</Button>
+        </div>
+      </Stack>
+    </form>
+  </Container>
+</section>

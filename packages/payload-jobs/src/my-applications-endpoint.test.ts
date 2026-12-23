@@ -36,7 +36,7 @@ describe('my applications endpoint @S-394', () => {
     expect(appFind(find)).toMatchObject({
       where: { and: [{ applicant: { equals: 5 } }, { tenant: { in: [1, 2] } }] },
     })
-    expect(body.docs[0]).toEqual({ id: 1, createdAt: '2026-12-01', job: { id: 7, expiresAt: null, slug: 'cook', status: 'published', title: 'Cook' }, tenant: 1 })
+    expect(body.docs[0]).toEqual({ id: 1, createdAt: '2026-12-01', job: { id: 7, expiresAt: null, slug: 'cook', status: 'published', title: 'Cook' }, status: 'open', tenant: 1 })
     expect(JSON.stringify(body)).not.toMatch(/secret|phone/)
   })
 
@@ -50,6 +50,20 @@ describe('my applications endpoint @S-394', () => {
       expect(await (await myApplicationsEndpoint().handler(none.req)).json()).toEqual({ docs: [], totalDocs: 0, totalPages: 0 })
       expect(appFind(none.find)).toBeUndefined()
     }
+  })
+
+  it('derives a status from the job: open, closed or removed', async () => {
+    const rows = [
+      { id: 1, job: { id: 7, slug: 'a', status: 'published', title: 'A' }, tenant: 1 },
+      { id: 2, job: { id: 8, slug: 'b', status: 'expired', title: 'B' }, tenant: 1 },
+      { id: 3, job: { id: 9, expiresAt: '2020-01-01T00:00:00.000Z', slug: 'c', status: 'published', title: 'C' }, tenant: 1 },
+      { id: 4, job: 12, tenant: 1 },
+    ]
+    const { req } = reqFor(seeker)
+    ;(req.payload.find as ReturnType<typeof vi.fn>).mockImplementation(async () => ({ docs: rows, totalDocs: 4, totalPages: 1 }))
+    const body = await (await myApplicationsEndpoint().handler(req)).json()
+
+    expect(body.docs.map((doc: { status: string }) => doc.status)).toEqual(['open', 'closed', 'closed', 'unavailable'])
   })
 
   it('pages, and ignores a bad page number', async () => {

@@ -17,6 +17,7 @@
   },
   "devDependencies": {
     "@mission-control/payload-jobs": "workspace:*",
+    "@mission-control/rocketship-payload": "workspace:*",
     "@types/node": "24.12.3",
     "payload": "4.0.0-beta.7",
     "typescript": "6.0.3"

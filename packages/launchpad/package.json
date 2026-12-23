@@ -10,6 +10,7 @@
     "./alerts": "./src/alerts/index.ts",
     "./components/*": "./src/components/*.astro",
     "./cms": "./src/cms/index.ts",
+    "./employer": "./src/employer/index.ts",
     "./jobs": "./src/jobs/listing.ts",
     "./organisations": "./src/organisations/index.ts",
     "./jobs/*": "./src/jobs/*.ts",
@@ -23,6 +24,7 @@
     "./tenant/*": "./src/tenant/*.ts",
     "./view-as": "./src/view-as/index.ts",
     "./my-applications": "./src/my-applications/index.ts",
+    "./seeker-account": "./src/seeker-account/index.ts",
     "./og/*": "./src/og/*.ts"
   },
   "scripts": {

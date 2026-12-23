@@ -30,6 +30,10 @@ type Props = {
   noindex?: boolean
   /** "Get these jobs by email" (PJ-47): pass where the tenant has the alerts add-on on. */
   alerts?: { action?: string; language?: string; turnstileSiteKey?: string }
+  /** `false` ships no client script from the cards (see `JobsListing`). */
+  islands?: boolean
+  /** "Recently viewed" below the list and the "Viewed" pill on cards (S-007); the one script such a page ships. */
+  recentlyViewed?: boolean
   /** The trail from the home page, when the section nests under CMS pages. */
   trail?: Breadcrumb[]
 }
@@ -44,14 +48,17 @@ const {
   clearHref = '/jobs',
   noindex = false,
   alerts,
+  islands = true,
+  recentlyViewed = false,
   trail = [
     { name: 'Home', path: '/' },
     { name: title, path },
   ],
 } = Astro.props as Props
 
-// A filtered or paged view is a variant of the section, not a page of its own.
-const variant = view.hasActiveFilters || view.page > 1
+// A filtered or paged view is a variant of the section, not a page of its own, and an empty one
+// is not worth indexing (S-020).
+const variant = view.hasActiveFilters || view.page > 1 || view.total === 0
 
 // The listing's own markup (PJ-104); a filtered or paged variant gets none.
 const jsonLd = listingStructuredData({ description, siteUrl, tenant, title, trail, view })
@@ -68,6 +75,6 @@ const jsonLd = listingStructuredData({ description, siteUrl, tenant, title, trai
 >
   <slot name="head" slot="head" />
   <Container size="wide">
-    <JobsListing alerts={alerts} clearHref={clearHref} description={description} timezone={tenant.timezone} title={title} view={view} />
+    <JobsListing alerts={alerts} islands={islands} recentlyViewed={recentlyViewed} clearHref={clearHref} description={description} timezone={tenant.timezone} title={title} view={view} />
   </Container>
 </BaseLayout>

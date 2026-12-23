@@ -1,0 +1,72 @@
+---
+/**
+ * `/account/alerts` (PJ-83): the seeker's own job alerts: change how often one is sent, pause or
+ * resume it, or delete it. Server-rendered with no JavaScript, never cached, never indexed. A
+ * guest is sent to sign in and back. The alerts are those of the signed-in address on this site.
+ */
+import Alert from '@labcat2020/rocketship/components/Alert'
+import Button from '@labcat2020/rocketship/components/Button'
+import Container from '@labcat2020/rocketship/components/Container'
+import Select from '@labcat2020/rocketship/components/Select'
+import { noticeFor } from '@mission-control/launchpad/seeker-account'
+
+import SiteLayout from '../../../layouts/SiteLayout.astro'
+import { siteTenant } from '../../../brand'
+import { siteEnv } from '../../../env'
+import { loadAlertsPage } from '../../../seeker-account-handlers'
+
+export const prerender = false
+
+Astro.response.headers.set('cache-control', 'private, no-store')
+
+const page = await loadAlertsPage(Astro.request, await siteEnv())
+if (page.kind === 'redirect') {
+  for (const cookie of page.cookies) Astro.response.headers.append('set-cookie', cookie)
+  return Astro.redirect(page.location, 303)
+}
+if (page.kind === 'unavailable') Astro.response.status = 503
+const notice = noticeFor(Astro.url.searchParams.get('notice'))
+---
+
+<SiteLayout noindex path="/account/alerts" title={`Job alerts | ${siteTenant.name}`}>
+  <Container>
+    <h1>Job alerts</h1>
+    <p><a href="/account">Back to My account</a></p>
+    {notice && <Alert role="status">{notice}</Alert>}
+    {page.kind === 'unavailable' && <Alert role="alert" variant="error">Job alerts are not available right now. Try again in a few minutes.</Alert>}
+    {page.kind === 'seekers-only' && <p>Job alerts are managed here for job seeker accounts.</p>}
+    {
+      page.kind === 'data' &&
+        (page.value.length === 0 ? (
+          <p>You have no job alerts. Search for jobs and choose "Get these jobs by email" to add one.</p>
+        ) : (
+          <ul>
+            {page.value.map((alert) => (
+              <li>
+                <h2>{alert.summary}</h2>
+                {!alert.confirmed && <p>Waiting for you to confirm this alert from the email we sent.</p>}
+                <form action="/account/alerts/update" method="post">
+                  <input type="hidden" name="id" value={String(alert.id)} />
+                  <label for={`frequency-${alert.id}`}>How often</label>
+                  <Select id={`frequency-${alert.id}`} name="frequency">
+                    <option value="daily" selected={alert.frequency === 'daily'}>Daily</option>
+                    <option value="weekly" selected={alert.frequency === 'weekly'}>Weekly</option>
+                  </Select>
+                  <label for={`active-${alert.id}`}>Status</label>
+                  <Select id={`active-${alert.id}`} name="active">
+                    <option value="true" selected={alert.active}>Active</option>
+                    <option value="false" selected={!alert.active}>Paused</option>
+                  </Select>
+                  <Button type="submit" variant="secondary" aria-label={`Save: ${alert.summary}`}>Save</Button>
+                </form>
+                <form action="/account/alerts/remove" method="post">
+                  <input type="hidden" name="id" value={String(alert.id)} />
+                  <Button type="submit" variant="secondary" aria-label={`Delete: ${alert.summary}`}>Delete</Button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        ))
+    }
+  </Container>
+</SiteLayout>

@@ -11,6 +11,7 @@
     "build": "pnpm --filter cms build",
     "wp-import": "pnpm --filter cms wp-import",
     "wp-import-media": "pnpm --filter cms wp-import-media",
+    "wp-verify": "pnpm --filter cms wp-verify",
     "typecheck": "pnpm -r --if-present typecheck",
     "lint": "oxlint packages tools apps/vwok",
     "test": "vitest run",

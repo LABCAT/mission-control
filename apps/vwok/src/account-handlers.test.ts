@@ -45,12 +45,19 @@ describe('dashboard job actions @S-044 @S-043', () => {
     expect(spy).not.toHaveBeenCalled()
   })
 
-  it('does not relist yet, and never asks the CMS to make a draft nobody can pay for', async () => {
-    const spy = mockCMS({})
+  it('relists to the checkout page for the new draft and its plan @S-043', async () => {
+    const spy = mockCMS({ body: { changed: true, checkoutInput: { jobId: 31, planId: 7 }, checkoutUrl: '/api/x' } })
     const response = await handleJobAction(post(), env, '12', 'relist')
 
-    expect(response.status).toBe(404)
-    expect(spy).not.toHaveBeenCalled()
+    expect(response.status).toBe(303)
+    expect(response.headers.get('location')).toBe('/account/checkout?job=31&plan=7')
+    expect(String(spy.mock.calls[0]![0])).toMatch(/\/12\/relist$/)
+  })
+
+  it('falls back to the dashboard notice when the CMS names no draft to pay for', async () => {
+    mockCMS({ body: { changed: true } })
+
+    expect((await handleJobAction(post(), env, '12', 'relist')).headers.get('location')).toBe('/account?notice=relist')
   })
 
   it('shows a view-as refusal as a known notice and keeps the session', async () => {

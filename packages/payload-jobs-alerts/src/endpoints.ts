@@ -1,12 +1,18 @@
 import type { Endpoint, PayloadRequest } from 'payload'
 
+import { Forbidden } from 'payload'
+
 import {
   AccountAuthError,
   accountResponse,
+  assertNotViewingAs,
   DEFAULT_PAYLOAD_JOBS_SLUGS,
   enforceRateLimit,
+  ERRORS as ACCOUNT_ERRORS,
   getTenantRole,
+  hasTenantRole,
   resolveAccountTenant,
+  resolveAccountUser,
   verifyTurnstileWithCloudflare,
   type MissionControlUser,
   type PayloadJobsCollectionSlugs,
@@ -22,11 +28,14 @@ import {
   confirmAlert,
   DEFAULT_ALERT_PATHS,
   listAlerts,
+  listAlertsForEmail,
   removeAlert,
+  removeAlertForEmail,
   requestManageLink,
   subscribeToAlert,
   unsubscribeAlert,
   updateAlert,
+  updateAlertForEmail,
   type AlertPaths,
   type AlertsContext,
   type AlertTenant,
@@ -77,6 +86,8 @@ export type AlertEndpointsOptions = {
   slugs?: PayloadJobsCollectionSlugs
   tenantsSlug?: string
   turnstile?: AlertTurnstileOptions
+  /** The users collection the account endpoints read the signed-in seeker from. Default `users`. */
+  usersSlug?: string
 }
 
 const ERRORS = {
@@ -212,6 +223,35 @@ const limitMail = async (
   if (!success) throw new AccountAuthError(ERRORS.tooManyEmails, { 'retry-after': '3600' })
 }
 
+const NOT_SIGNED_IN = { code: 'not_authenticated', message: 'Not signed in.', status: 401 } as const
+const NOT_SEEKER = { code: 'forbidden', message: 'Only job seekers can use this.', status: 403 } as const
+
+/**
+ * The address of the signed-in seeker of this site (PJ-83), from the session and nothing else.
+ * The email is the user's own, so a seeker only ever reaches their own alerts. A write is refused
+ * during a view-as session.
+ */
+const seekerEmail = async (
+  options: ResolvedOptions,
+  req: PayloadRequest,
+  tenant: AlertTenant,
+  { write }: { write: boolean },
+): Promise<string> => {
+  const user = await resolveAccountUser(req, tenant as never, { usersSlug: options.usersSlug ?? 'users' })
+  if (!user) throw new AccountAuthError(NOT_SIGNED_IN)
+  if (!hasTenantRole(user, tenant.id, ['seeker'])) throw new AccountAuthError(NOT_SEEKER)
+  if (write) {
+    try {
+      await assertNotViewingAs(req, 'account.alerts')
+    } catch (error) {
+      if (error instanceof Forbidden) throw new AccountAuthError(ACCOUNT_ERRORS.viewAsBlocked)
+      throw error
+    }
+  }
+
+  return user.email
+}
+
 const handle =
   (
     options: ResolvedOptions,
@@ -270,7 +310,45 @@ export const alertEndpoints = (incoming: AlertEndpointsOptions = {}): Endpoint[]
     path: `${ALERT_ENDPOINTS_BASE_PATH}/${path}`,
   })
 
+  const get = (path: string, handler: NonNullable<Endpoint['handler']>): Endpoint => ({
+    handler,
+    method: 'get',
+    path: `${ALERT_ENDPOINTS_BASE_PATH}/${path}`,
+  })
+
   return [
+    // The signed-in seeker's own alerts, by their account address (PJ-83).
+    get(
+      'account/alerts',
+      handle(options, async ({ context, options: opts, req, tenant }) =>
+        accountResponse({
+          alerts: await listAlertsForEmail(context, await seekerEmail(opts, req, tenant, { write: false })),
+          ok: true,
+        }),
+      ),
+    ),
+    post(
+      'account/alerts/update',
+      handle(options, async ({ context, options: opts, req, tenant }, body) =>
+        accountResponse({
+          alert: await updateAlertForEmail(
+            context,
+            await seekerEmail(opts, req, tenant, { write: true }),
+            body.id,
+            { active: body.active, frequency: body.frequency },
+          ),
+          ok: true,
+        }),
+      ),
+    ),
+    post(
+      'account/alerts/remove',
+      handle(options, async ({ context, options: opts, req, tenant }, body) => {
+        await removeAlertForEmail(context, await seekerEmail(opts, req, tenant, { write: true }), body.id)
+
+        return accountResponse({ ok: true })
+      }),
+    ),
     post(
       'subscribe',
       handle(options, async ({ context, options: opts, req, tenant }, body) => {

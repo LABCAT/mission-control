@@ -33,3 +33,10 @@ export const safeHref = (value: unknown): string | null => {
   const scheme = /^([a-z][a-z0-9+.-]*):/.exec(compact)?.[1]
   return scheme && ALLOWED_SCHEMES.has(scheme) ? trimmed : null
 }
+
+/**
+ * Whether an optional link (a card or feature-box link) was filled in. An empty group comes back
+ * from the database as nulls, not as a missing key, so `link` alone is not a test.
+ */
+export const hasLink = (link: { label?: null | string } | null | undefined): boolean =>
+  typeof link?.label === 'string' && link.label.trim() !== ''

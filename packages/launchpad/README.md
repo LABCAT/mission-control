@@ -94,15 +94,16 @@ private modes and cleared storage simply show no history. `record(jobId)`, `list
 `has(jobId)` are the whole API.
 
 Use `JobViewTracker` on a job detail page (pass the same id `JobCard` uses in `data-job-id`:
-the job's id, or its url). `JobCard` reserves the "Viewed" pill's space and reveals it on idle,
-so the label never shifts the layout. `RecentlyViewed` renders an empty hidden section and fills
-it on idle from `list(5)`. Give it one of:
+the job's id, or its url; also its `title` and `url`, which the list shows). `JobCard` reserves
+the "Viewed" pill's space and reveals it on idle, so the label never shifts the layout.
+`RecentlyViewed` renders an empty hidden section and fills it on idle from what the job pages
+stored in this browser, so it needs no request. Pass `jobs` (`{ id, title, url }[]` already on the
+page) to override an entry.
 
-- `jobs`: `{ id, title, url }[]` already on the page (used as-is), or
-- `endpoint`: a URL that accepts `?ids=a,b,c` and returns the same array as JSON.
-
-The site app owns the endpoint; the component only documents the contract. Place the list where
-it can grow without moving content above it (for example, the last block on the page).
+Its script is inline (`viewed-jobs/inline.ts`), not bundled: a page rendered through Astro's
+container (the vwok listing) has no bundle manifest, and a bundled script there gets a source-path
+`src` that 404s. Place the list where it can grow without moving content above it (for example,
+the last block on the page).
 
 `Pagination` is local on purpose: a pagination component is generic, so it belongs in
 Rocketship. When Rocketship releases one, delete `src/components/Pagination.astro`, import the
@@ -147,7 +148,7 @@ hitting it is long. A post-commit bump is the follow-up. A single-tenant host mu
 - `servePublicPage({ normalise, render, site, store, versionScope? })` (`tenant/page-cache`) redirects a
   non-canonical URL (301, before any lookup), reads the version once (an aggregate site passes `versionScope: 'all'`, the scope every content write bumps; a tenant's own site reads its slug) and stores the page under
   `<site>:html:<version>:<canonical url>`. `apps/vwok` applies it in `src/middleware.ts` to every
-  page except `/account`, `/api`, `/health`, assets and files. Only the job listing (`/jobs`, `/jobs/category/*`, `/jobs/type/*`) and `/organisations` keep query filters, each under its own rules (`cacheRulesFor`); a job page takes none.
+  page except `/account`, `/api`, `/health`, assets and files. The job listing (`/jobs`, `/jobs/category/*`, `/jobs/type/*`) is skipped: `serveJobListing` canonicalises and caches it itself. `/organisations` keeps `?type=` and `?size=` for values that exist (`cacheRulesFor`); a job page and every other page take no parameters.
 - Normalisation (`tenant/cache-key`): unknown parameters dropped, values validated, parameters
   sorted, `?page=1` dropped. **Tracking parameters** (`utm_*`, `gclid`, `gbraid`, `wbraid`,
   `fbclid`, `msclkid`, `ttclid`, `li_fat_id`, `ref`; add more with `tracking.extra`) are ignored

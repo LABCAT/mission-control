@@ -2,6 +2,7 @@ import type { CollectionSlug, Endpoint, PayloadRequest, Where } from 'payload'
 
 import { getUserTenantIDs, isSeekerOnly, type MissionControlUser } from './access'
 import { tenantIDOf } from './catalog'
+import { isLiveJob } from './job-status'
 import { getSiteKeyHeader, resolveSiteKey } from './site-keys'
 import { APPLICATIONS_SLUG } from './collections/applications'
 
@@ -13,6 +14,10 @@ import { APPLICATIONS_SLUG } from './collections/applications'
  * Tenancy: with a site key, only that site's tenant (and only if the seeker belongs to it). A key
  * that is sent but unknown sees nothing. Without a key, or with an aggregate one, the seeker's own
  * tenants. Applications made as a guest have no applicant and are never listed.
+ *
+ * Each row has a `status` derived from the job, since the CMS keeps no employer-set application
+ * status: `open` (the job is still live), `closed` (it expired or was ended) or `unavailable` (the
+ * job was removed). The application itself is always "sent".
  *
  * Paged (`?page=N`, 50 a page, `totalPages`), newest first. Only what the seeker needs to recognise
  * the application: the job's title and link, and when it was sent. Not the cover message, the
@@ -77,6 +82,7 @@ export const myApplicationsEndpoint = (options: MyApplicationsOptions = {}): End
             job: job
               ? { id: job.id, expiresAt: job.expiresAt ?? null, slug: job.slug ?? null, status: job.status ?? null, title: job.title ?? null }
               : null,
+            status: job ? (isLiveJob(job) ? 'open' : 'closed') : 'unavailable',
             tenant: tenantIDOf(doc.tenant),
           }
         }),

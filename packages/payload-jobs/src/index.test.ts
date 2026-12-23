@@ -85,6 +85,23 @@ describe('payloadJobs', () => {
     })
   })
 
+  it('registers the job-search, latest-jobs and organisation-directory blocks once, when pages are on @S-001', async () => {
+    const slugsOf = (config: Config) => (config.blocks ?? []).map((block) => block.slug)
+
+    const result = await payloadJobs()(baseConfig)
+    expect(slugsOf(result)).toEqual(expect.arrayContaining(['job-search', 'latest-jobs', 'organisation-directory']))
+
+    // A host that already registered one is not given a second copy.
+    const hosted = await payloadJobs()({
+      ...baseConfig,
+      blocks: [{ slug: 'latest-jobs', fields: [] }],
+    } as unknown as Config)
+    expect(slugsOf(hosted).filter((slug) => slug === 'latest-jobs')).toHaveLength(1)
+
+    const off = await payloadJobs({ features: { pages: false } })(baseConfig)
+    expect(slugsOf(off)).not.toContain('latest-jobs')
+  })
+
   it('returns the config untouched when disabled', async () => {
     expect(await payloadJobs({ enabled: false })(baseConfig)).toBe(baseConfig)
   })

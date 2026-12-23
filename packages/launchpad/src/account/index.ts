@@ -85,12 +85,15 @@ export const runJobAction = async (
 /** What the dashboard says after an action: one place, so the page and the tests agree. */
 export const JOB_ACTION_NOTICES: Record<string, string> = {
   cancel: 'The job was cancelled.',
+  checkout: 'Your order was placed.',
+  checkout_waiting: 'Your order was placed. It is waiting for the owner of your organisation to approve it.',
   'end-early': 'The job has ended.',
   end_early_disabled: 'This site does not allow ending a job early.',
   invalid_request: 'That request was not valid.',
   invalid_status: 'That job cannot be changed from its current status.',
   not_found: 'We could not find that job.',
   relist: 'The job was copied to a new draft.',
+  job_updated: 'Your changes are saved and live.',
   unavailable: 'Something went wrong. Try again in a few minutes.',
   view_as_blocked: 'Jobs cannot be changed while viewing as a user.',
 }
@@ -98,8 +101,12 @@ export const JOB_ACTION_NOTICES: Record<string, string> = {
 /** One row of the employer's jobs list: only what the page shows. The CMS (PJ-82) filters by organisation and tenant. */
 export type AccountJob = {
   actions: JobAction[]
+  /** The job form may open it: a draft, or a live job when the site lets employers edit one (S-042). */
+  editable?: boolean
   expiresAt: null | string
   id: number | string
+  /** A draft's plan, so it can be paid for on the checkout page; null for any other job. */
+  planId?: null | number | string
   publishedAt: null | string
   status: null | string
   title: null | string
@@ -177,3 +184,9 @@ export const loadAccountHistory = (client: AccountReadClient, token: string): Pr
     (body): body is AccountHistory =>
       isRecord(body) && Array.isArray(body.entries) && body.entries.every(isRecord) && isRecord(body.totals),
   )
+
+export * from './checkout'
+
+export * from './job-form'
+export * from './job-preview'
+export * from './organisation'

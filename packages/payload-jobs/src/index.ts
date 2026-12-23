@@ -10,6 +10,7 @@ import type {
 
 import { accountAuthEndpoints } from './account-auth'
 import { accountJobsEndpoints } from './account-jobs'
+import { seekerAccountEndpoints } from './seeker-account'
 import { withApplicationEndpoints } from './application-endpoints'
 import { savedJobsCollection } from './collections/saved-jobs'
 import { withSavedJobsCleanup } from './saved-jobs-cleanup'
@@ -31,6 +32,8 @@ import { accountCheckoutEndpoints, jobCheckoutEndpoint, type PurchaseRightsCheck
 import { jobActionEndpoints } from './job-actions'
 import type { LocationsOptions } from './collections/locations'
 import { locationsCollection, locationsTenantSlugIndex } from './collections/locations'
+import { JOB_SEARCH_BLOCK, jobSearchBlock } from './blocks/job-search'
+import { LATEST_JOBS_BLOCK, latestJobsBlock } from './blocks/latest-jobs'
 import { ORGANISATION_DIRECTORY_BLOCK, organisationDirectoryBlock } from './blocks/organisation-directory'
 import { organisationsCollection, withOrganisationField } from './collections/organisations'
 import {
@@ -111,6 +114,7 @@ import { jobViewEndpoint, type JobViewOptions } from './views'
 export * from './access'
 export * from './admin'
 export * from './account-auth'
+export * from './seeker-account'
 export * from './account-jobs'
 export * from './anonymise-user'
 export * from './apply'
@@ -121,6 +125,8 @@ export * from './view-as'
 export * from './collections/locations'
 export * from './collections/menus'
 export * from './collections/organisations'
+export * from './blocks/job-search'
+export * from './blocks/latest-jobs'
 export * from './blocks/organisation-directory'
 export * from './collections/pages'
 export * from './collections/site-settings'
@@ -146,6 +152,7 @@ export * from './saved-jobs-endpoints'
 export * from './approval'
 export * from './job-log'
 export * from './job-actions'
+export * from './job-search-text'
 export * from './job-status'
 export { addLocalDays, endOfLocalDayAfter, validTimeZone } from './local-time'
 export * from './publication'
@@ -169,6 +176,7 @@ export * from './retention'
 export * from './seed/vanuatu'
 export * from './seo-fields'
 export * from './slugs'
+export * from './job-files-access'
 export * from './site-keys'
 export * from './tenant-settings'
 export * from './system-pages'
@@ -629,6 +637,17 @@ const jobBoardPlugin =
       config = { ...config, blocks: [...(config.blocks ?? []), organisationDirectoryBlock] }
     }
 
+    // mission-control: the latest-jobs block (PJ-39) is the plugin's own too: the theme renders it
+    // from the page's data, and without a definition no editor could put it on the home page.
+    if (features.pages && !(config.blocks ?? []).some((block) => typeof block !== 'string' && block.slug === LATEST_JOBS_BLOCK)) {
+      config = { ...config, blocks: [...(config.blocks ?? []), latestJobsBlock] }
+    }
+
+    // mission-control: the home page's job-search block (PJ-84), registered the same way.
+    if (features.pages && !(config.blocks ?? []).some((block) => typeof block !== 'string' && block.slug === JOB_SEARCH_BLOCK)) {
+      config = { ...config, blocks: [...(config.blocks ?? []), jobSearchBlock] }
+    }
+
     const added = jobBoardCollections(
       tenancy,
       features,
@@ -703,7 +722,20 @@ const jobBoardPlugin =
         return [
           ...accountAuthEndpoints(accountAuth),
           // The employer's organisation, jobs and history for /account (PJ-82).
-          ...accountJobsEndpoints({ slugs, tenantsSlug, usersSlug: accountUsersSlug }),
+          ...accountJobsEndpoints({
+            // Where an employer's job PDF is stored (S-034); none, no upload.
+            documentsSlug:
+              options.documentsSlug === undefined
+                ? hostSlugs.has('documents')
+                  ? 'documents'
+                  : null
+                : options.documentsSlug,
+            slugs,
+            tenantsSlug,
+            usersSlug: accountUsersSlug,
+          }),
+          // The seeker's own profile and sign-in options for /account (PJ-83).
+          ...seekerAccountEndpoints({ rateLimiter: accountAuth.rateLimiter, tenantsSlug, usersSlug: accountUsersSlug }),
           // Email sign-in: magic link + code (PJ-109).
           ...signInEndpoints(accountAuth),
           // Employer sign-up, invites, join requests and member management (PJ-29).

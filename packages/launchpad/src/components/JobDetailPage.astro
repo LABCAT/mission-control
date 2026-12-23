@@ -8,6 +8,7 @@
  */
 import BaseLayout from './BaseLayout.astro'
 import JobDetail, { type Labels } from './JobDetail.astro'
+import JobViewTracker from './JobViewTracker.astro'
 import type { JobDetailView } from '../jobs/detail'
 import { jobStructuredData } from '../seo/structured-data'
 import type { SiteTenant } from '../tenant/types'
@@ -70,6 +71,13 @@ const jsonLd = jobStructuredData({ siteUrl, view })
   title={view.detail.seoTitle ?? view.title}
 >
   <slot name="head" slot="head" />
+  {
+    // Live jobs only: the list sends a visitor back to a job they can still apply for. The id is
+    // the card's own (`data-job-id` falls back to the job's path), so the "Viewed" pill matches.
+    view.status === 'live' && (
+      <JobViewTracker jobId={view.detail.url} title={view.detail.title} url={view.detail.url} />
+    )
+  }
   <JobDetail
     applyHref={applyHref}
     saveAction={saveAction}

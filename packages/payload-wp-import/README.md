@@ -276,6 +276,15 @@ resumes, viewed jobs and MailChimp data are not read. Options on `alertsImporter
 The filter meta key names are in `LEGACY_ALERT_META` and are a best reading of the legacy plugin: confirm them
 with a dry run against the live copy (targets: 248 alerts, 240 users with saved jobs).
 
+## Verification report (PJ-68)
+
+`pnpm wp-verify --tenant <slug> [--only a,b] [--expect alerts=N] [--expect saved-job-users=N] [--out <dir>]`
+compares the legacy counts with the new ones, entity by entity, and writes a markdown report per entity
+(`<entity>.md`), `summary.md` and `legacy-meta-keys.md` to `--out` (default `wp-verify-report/`). It never writes
+to Payload: the legacy side is a dry run of the real importers, the new side counts the tenant's documents that
+carry a legacy key. Exit codes: `0` everything matches (warnings allowed), `1` a mismatch, `2` bad usage.
+How to run it, and what is not verified yet: `docs/migration/VERIFICATION.md`.
+
 ## Sync mode (PJ-121)
 
 `pnpm wp-import sync --tenant <slug> [--dry-run] [--refresh-credentials] [--apply-deletions]` runs

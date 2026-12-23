@@ -73,18 +73,18 @@ export type LexicalNodes_FD1CD0FA =
   | SerializedLinkNode<LexicalNodes_FD1CD0FA, LexicalLinkFields>;
 /**
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "LexicalNodes_B3AD4ABD".
+ * via the `definition` "LexicalNodes_9DC5A45B".
  */
-export type LexicalNodes_B3AD4ABD =
+export type LexicalNodes_9DC5A45B =
   | SerializedTextNode
   | SerializedTabNode
   | SerializedLineBreakNode
-  | SerializedParagraphNode<LexicalNodes_B3AD4ABD>
+  | SerializedParagraphNode<LexicalNodes_9DC5A45B>
   | SerializedHorizontalRuleNode
   | SerializedUploadNode<'media'>
   | SerializedUploadNode<'documents'>
   | SerializedUploadNode<'application-files'>
-  | SerializedQuoteNode<LexicalNodes_B3AD4ABD>
+  | SerializedQuoteNode<LexicalNodes_9DC5A45B>
   | SerializedRelationshipNode<
       | 'users'
       | 'folders'
@@ -121,11 +121,11 @@ export type LexicalNodes_B3AD4ABD =
       | 'payload-preferences'
       | 'payload-migrations'
     >
-  | SerializedAutoLinkNode<LexicalNodes_B3AD4ABD, LexicalLinkFields>
-  | SerializedLinkNode<LexicalNodes_B3AD4ABD, LexicalLinkFields>
-  | SerializedListNode<LexicalNodes_B3AD4ABD>
-  | SerializedListItemNode<LexicalNodes_B3AD4ABD>
-  | SerializedHeadingNode<LexicalNodes_B3AD4ABD>;
+  | SerializedAutoLinkNode<LexicalNodes_9DC5A45B, LexicalLinkFields>
+  | SerializedLinkNode<LexicalNodes_9DC5A45B, LexicalLinkFields>
+  | SerializedListNode<LexicalNodes_9DC5A45B>
+  | SerializedListItemNode<LexicalNodes_9DC5A45B>
+  | SerializedHeadingNode<LexicalNodes_9DC5A45B>;
 /**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "LexicalNodes_C0EC2B4B".
@@ -169,6 +169,8 @@ export interface Config {
     form: FormBlock;
     map: MapBlock;
     'organisation-directory': OrganisationDirectoryBlock;
+    'latest-jobs': LatestJobsBlock;
+    'job-search': JobSearchBlock;
   };
   collections: {
     users: User;
@@ -575,6 +577,10 @@ export interface Tenant {
      * On by default (the old site’s rule). When off, employers and site managers cannot end a live job early; only a super admin can.
      */
     allowEndEarly?: boolean | null;
+    /**
+     * On by default (the old site’s rule): employers can only edit a job before it is live. When off, an employer can edit their own live job and the change shows on the public page at once, without a second review.
+     */
+    editingNeedsApproval?: boolean | null;
     /**
      * Off by default (no automatic trust). When on, a tenant admin approving a job also marks its organisation as trusted, so its later jobs go live before payment.
      */
@@ -1017,9 +1023,9 @@ export interface FeatureBoxesBlock {
     icon?: string | null;
     title: string;
     body?: string | null;
-    link: {
-      label: string;
-      href: string;
+    link?: {
+      label?: string | null;
+      href?: string | null;
       variant?: ('primary' | 'secondary') | null;
     };
     id?: string | null;
@@ -1034,7 +1040,7 @@ export interface FeatureBoxesBlock {
  */
 export interface RichTextBlock {
   heading?: string | null;
-  content: LexicalRichText<LexicalNodes_B3AD4ABD>;
+  content: LexicalRichText<LexicalNodes_9DC5A45B>;
   id?: string | null;
   blockName?: string | null;
   blockType: 'rich-text';
@@ -1051,9 +1057,9 @@ export interface CardGridBlock {
     image?: (number | null) | Media;
     title: string;
     body?: string | null;
-    link: {
-      label: string;
-      href: string;
+    link?: {
+      label?: string | null;
+      href?: string | null;
       variant?: ('primary' | 'secondary') | null;
     };
     id?: string | null;
@@ -1089,7 +1095,7 @@ export interface FaqBlock {
   heading?: string | null;
   items: {
     question: string;
-    answer: LexicalRichText<LexicalNodes_B3AD4ABD>;
+    answer: LexicalRichText<LexicalNodes_9DC5A45B>;
     id?: string | null;
   }[];
   id?: string | null;
@@ -1149,7 +1155,7 @@ export interface Form {
   fields?: (Checkbox | Country | Email | Message | Number | Select | State | Text | Textarea)[] | null;
   submitButtonLabel?: string | null;
   confirmationType?: ('message' | 'redirect') | null;
-  confirmationMessage?: LexicalRichText<LexicalNodes_B3AD4ABD>;
+  confirmationMessage?: LexicalRichText<LexicalNodes_9DC5A45B>;
   redirect?: {
     url: string;
   };
@@ -1161,7 +1167,7 @@ export interface Form {
         replyTo?: string | null;
         emailFrom?: string | null;
         subject: string;
-        message?: LexicalRichText<LexicalNodes_B3AD4ABD> | null;
+        message?: LexicalRichText<LexicalNodes_9DC5A45B> | null;
         id?: string | null;
       }[]
     | null;
@@ -1221,7 +1227,7 @@ export interface Email {
  * via the `definition` "Message".
  */
 export interface Message {
-  message?: LexicalRichText<LexicalNodes_B3AD4ABD> | null;
+  message?: LexicalRichText<LexicalNodes_9DC5A45B> | null;
   id?: string | null;
   blockName?: string | null;
   blockType: 'message';
@@ -1347,6 +1353,38 @@ export interface OrganisationDirectoryBlock {
   blockType: 'organisation-directory';
 }
 /**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "LatestJobsBlock".
+ */
+export interface LatestJobsBlock {
+  heading?: string | null;
+  /**
+   * How many jobs to show (1 to 50). Blank shows 10.
+   */
+  limit?: number | null;
+  rssLink?: boolean | null;
+  rssLabel?: string | null;
+  /**
+   * Shown when there are no live jobs.
+   */
+  emptyLabel?: string | null;
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'latest-jobs';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "JobSearchBlock".
+ */
+export interface JobSearchBlock {
+  heading?: string | null;
+  placeholder?: string | null;
+  submitLabel?: string | null;
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'job-search';
+}
+/**
  * Keys public sites use to read their own tenant. The raw key is shown once.
  *
  * This interface was referenced by `Config`'s JSON-Schema
@@ -1456,6 +1494,8 @@ export interface Page {
         | FormBlock
         | MapBlock
         | OrganisationDirectoryBlock
+        | LatestJobsBlock
+        | JobSearchBlock
       )[]
     | null;
   /**
@@ -1864,6 +1904,7 @@ export interface Job {
   id: number;
   tenant?: (number | null) | Tenant;
   title: string;
+  descriptionText?: string | null;
   /**
    * Made from the title when left empty. Unique in the tenant.
    */
@@ -1872,7 +1913,7 @@ export interface Job {
   publishedAt?: string | null;
   expiresAt?: string | null;
   organisation: number | Organisation;
-  description?: LexicalRichText<LexicalNodes_B3AD4ABD> | null;
+  description?: LexicalRichText<LexicalNodes_9DC5A45B> | null;
   jobType?: (number | null) | JobType;
   categories?: (number | JobCategory)[] | null;
   salaryBand?: (number | null) | SalaryBand;
@@ -3375,6 +3416,7 @@ export interface TenantsSelect<T extends boolean = true> {
         trustedGoLive?: T;
         newEmployerGoLive?: T;
         allowEndEarly?: T;
+        editingNeedsApproval?: T;
         trustOnApproval?: T;
       };
   employerSignup?:
@@ -3733,6 +3775,7 @@ export interface AddOnsSelect<T extends boolean = true> {
 export interface JobsSelect<T extends boolean = true> {
   tenant?: T;
   title?: T;
+  descriptionText?: T;
   slug?: T;
   status?: T;
   publishedAt?: T;
@@ -4676,6 +4719,7 @@ export interface TaskRunAlertDigest {
     alertsChecked?: number | null;
     emailsFailed?: number | null;
     emailsSent?: number | null;
+    emailsSkipped?: number | null;
     missedRuns?: number | null;
   };
 }

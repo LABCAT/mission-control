@@ -1,0 +1,136 @@
+---
+/**
+ * `/account/organisation` (S-059, S-065, S-068): the owner edits the organisation's profile and
+ * billing email and asks for a public page. The page shows the form and takes its post, so a
+ * refused form comes back with what was typed. The CMS allows only the owner of the organisation,
+ * and never in a view-as session. Server-rendered, never cached and never indexed. No session
+ * goes to sign-in and comes back here.
+ */
+import Button from '@labcat2020/rocketship/components/Button'
+import Checkbox from '@labcat2020/rocketship/components/Checkbox'
+import Container from '@labcat2020/rocketship/components/Container'
+import Field from '@labcat2020/rocketship/components/Field'
+import Input from '@labcat2020/rocketship/components/Input'
+import Label from '@labcat2020/rocketship/components/Label'
+import Select from '@labcat2020/rocketship/components/Select'
+import Textarea from '@labcat2020/rocketship/components/Textarea'
+import { ORGANISATION_NOTICES, ORGANISATION_PATH } from '@mission-control/launchpad/account'
+import { ACCOUNT_PATH } from '@mission-control/launchpad/sign-in'
+
+import { siteTenant } from '../../../brand'
+import { siteEnv } from '../../../env'
+import SiteLayout from '../../../layouts/SiteLayout.astro'
+import { runOrganisationPage } from '../../../organisation-handlers'
+
+export const prerender = false
+
+Astro.response.headers.set('cache-control', 'private, no-store')
+Astro.response.headers.set('referrer-policy', 'no-referrer')
+
+const page = await runOrganisationPage(Astro.request, await siteEnv())
+if (page.kind === 'redirect') {
+  for (const cookie of page.cookies) Astro.response.headers.append('set-cookie', cookie)
+  return Astro.redirect(page.location, 303)
+}
+if (page.kind === 'forbidden') Astro.response.status = 403
+if (page.kind === 'unavailable') Astro.response.status = 503
+
+const ready = page.kind === 'ready' ? page : null
+const notice = ready?.error ? (ORGANISATION_NOTICES[ready.error] ?? ORGANISATION_NOTICES.unavailable) : null
+const refused = ready !== null && ready.error !== null && ready.error !== 'saved'
+const problem = (field: string) => ready?.problems.find((entry) => entry.field === field)?.message
+const invalid = (field: string) => (problem(field) ? 'true' : undefined)
+const form = ready?.organisation.form
+const SOCIALS = [
+  ['facebook', 'Facebook'],
+  ['instagram', 'Instagram'],
+  ['linkedin', 'LinkedIn'],
+  ['x', 'X'],
+  ['youtube', 'YouTube'],
+] as const
+---
+
+<SiteLayout noindex path={ORGANISATION_PATH} title={`Organisation | ${siteTenant.name}`}>
+  <Container>
+    <h1>Your organisation</h1>
+    <p><a href={ACCOUNT_PATH}>Back to your jobs</a></p>
+    {page.kind === 'unavailable' && <p role="alert">{ORGANISATION_NOTICES.unavailable}</p>}
+    {page.kind === 'forbidden' && <p role="alert">{ORGANISATION_NOTICES.forbidden}</p>}
+    {notice && <p role={refused ? 'alert' : 'status'}>{notice}</p>}
+    {
+      ready && ready.problems.length > 0 && (
+        <ul role="alert">
+          {ready.problems.map((entry) => <li>{entry.message}</li>)}
+        </ul>
+      )
+    }
+
+    {
+      ready && form && (
+        <form action={ORGANISATION_PATH} method="post">
+          <h2>Profile</h2>
+          <Field>
+            <Label for="org-name">Name</Label>
+            <Input aria-invalid={invalid('name')} id="org-name" maxlength={120} name="name" required type="text" value={form.name} />
+          </Field>
+          <Field>
+            <Label for="org-type">Type</Label>
+            <Select id="org-type" name="type">
+              <option value="">Choose a type</option>
+              {ready.organisation.options.types.map((option) => <option value={option.value} selected={form.type === option.value}>{option.label}</option>)}
+            </Select>
+          </Field>
+          <Field>
+            <Label for="org-size">Size</Label>
+            <Select id="org-size" name="size">
+              <option value="">Choose a size</option>
+              {ready.organisation.options.sizes.map((option) => <option value={option.value} selected={form.size === option.value}>{option.label}</option>)}
+            </Select>
+          </Field>
+          <Field>
+            <Label for="org-about">About</Label>
+            <Textarea id="org-about" maxlength={5000} name="about" rows={8}>{form.about}</Textarea>
+          </Field>
+          <Field>
+            <Label for="org-phone">Phone</Label>
+            <Input aria-invalid={invalid('phone')} id="org-phone" maxlength={40} name="phone" type="tel" value={form.phone} />
+          </Field>
+          <Field>
+            <Label for="org-website">Website</Label>
+            <Input aria-invalid={invalid('website')} id="org-website" maxlength={300} name="website" type="url" value={form.website} />
+          </Field>
+          {SOCIALS.map(([network, label]) => (
+            <Field>
+              <Label for={`org-${network}`}>{label}</Label>
+              <Input aria-invalid={invalid(`socials.${network}`)} id={`org-${network}`} maxlength={300} name={network} type="url" value={form.socials[network]} />
+            </Field>
+          ))}
+
+          <h2>Billing</h2>
+          <Field>
+            <Label for="org-billing-email">Billing email</Label>
+            <p id="org-billing-email-hint">Invoices and order emails are copied to this address. It is separate from the email you sign in with. Leave it empty to use your sign-in email.</p>
+            <Input aria-describedby="org-billing-email-hint" aria-invalid={invalid('billingEmail')} autocomplete="off" id="org-billing-email" inputmode="email" maxlength={254} name="billingEmail" type="email" value={form.billingEmail} />
+          </Field>
+
+          <h2>Public page</h2>
+          {ready.organisation.page === 'live' && (
+            <p>Your public page is live{ready.organisation.slug && <> at <a href={`/organisations/${ready.organisation.slug}`}>{`/organisations/${ready.organisation.slug}`}</a></>}.</p>
+          )}
+          {ready.organisation.page === 'requested' && <p>You asked for a public page. A site manager will look at it, and we email you when it is live.</p>}
+          {ready.organisation.page === 'private' && (
+            <>
+              <p>Your organisation page and directory entry are private until a site manager puts them live.</p>
+              <Field inline>
+                <Checkbox id="org-request-page" name="requestPublicPage" />
+                <Label for="org-request-page">Ask for a public page</Label>
+              </Field>
+            </>
+          )}
+
+          <Button type="submit">Save</Button>
+        </form>
+      )
+    }
+  </Container>
+</SiteLayout>

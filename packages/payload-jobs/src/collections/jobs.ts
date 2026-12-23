@@ -26,6 +26,7 @@ import {
 import { APPROVE_JOB_BUTTON_COMPONENT_PATH } from '../admin'
 import { idsOf, resultingTenantID, submitsTenant, tenantIDOf } from '../catalog'
 import { jobLogField, jobStatusLog } from '../job-log'
+import { JOB_SEARCH_TEXT_FIELD, jobSearchText } from '../job-search-text'
 import {
   datesForTransition,
   EMPLOYER_EDITABLE_STATUSES,
@@ -643,6 +644,26 @@ export const jobsCollection = ({
 
   const fields: Field[] = [
     { name: 'title', type: 'text', localized: true, required: true },
+    // mission-control: the description as plain text, for the listing's keyword search (S-013).
+    // Written by the `jobSearchText` hook, never by a client. It stays readable so a public
+    // listing may filter on it (Payload refuses a `where` on a field the caller can't read), but
+    // `afterRead` drops it from every response (unless a caller asks for hidden fields): it only
+    // repeats the description.
+    {
+      name: JOB_SEARCH_TEXT_FIELD,
+      type: 'textarea',
+      localized: true,
+      admin: { hidden: true },
+      hooks: {
+        afterRead: [
+          ({ showHiddenFields, siblingData, value }) => {
+            if (showHiddenFields) return value
+            delete siblingData[JOB_SEARCH_TEXT_FIELD]
+            return undefined
+          },
+        ],
+      },
+    },
     {
       name: 'slug',
       type: 'text',
@@ -858,6 +879,7 @@ export const jobsCollection = ({
     fields,
     hooks: {
       beforeChange: [
+        jobSearchText,
         jobRelationsInTenant(tenantScoped, documentsSlug, slugs),
         jobOrganisationRules(tenantScoped, slugs),
         jobStatusRules(tenantScoped, slugs.plans),

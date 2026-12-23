@@ -88,6 +88,20 @@ describe('PageView', () => {
     expect(html.indexOf('FIND A JOB IN VANUATU')).toBeLessThan(html.indexOf('Head Chef'))
   })
 
+  it('links the jobs feed unless the editor switched it off @S-294', async () => {
+    const feed = { ...view, latestJobs: { ...view.latestJobs!, rssHref: '/jobs/feed' } }
+    const withBlock = (block: Record<string, unknown>): PageViewData => ({
+      ...feed,
+      segments: [{ block: { blockType: 'latest-jobs', ...block }, kind: 'latest-jobs' }],
+    })
+    const draw = (data: PageViewData) =>
+      container.renderToString(PageView, { props: { components, menus, tenant, view: data } })
+
+    expect(await draw(withBlock({ rssLink: true }))).toContain('href="/jobs/feed"')
+    expect(await draw(withBlock({}))).toContain('href="/jobs/feed"')
+    expect(await draw(withBlock({ rssLink: false }))).not.toContain('href="/jobs/feed"')
+  })
+
   it('renders the site menus in the header and footer @S-295', async () => {
     const html = await container.renderToString(PageView, {
       props: { components, menus, tenant, view },

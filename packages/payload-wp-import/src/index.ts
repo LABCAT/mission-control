@@ -45,3 +45,16 @@ export type { R2BucketLike } from './media/stores'
 export type * from './media/types'
 export { MEDIA_USAGE, parseMediaArgs } from './media/cli'
 export type { MediaCliArgs } from './media/cli'
+export { parseVerifyArgs, runVerifyCli, selectVerifyImporters, VERIFY_USAGE, writeReports } from './verify/cli'
+export type { VerifyCliArgs } from './verify/cli'
+export {
+  countImported,
+  evaluateEntity,
+  EXPECTATIONS,
+  formatEntityMarkdown,
+  formatMetaMarkdown,
+  formatSummaryMarkdown,
+  probeLegacyMeta,
+  verifyImport,
+} from './verify/verify'
+export type { EntityReport, EntityStatus, LegacyMetaCheck, VerifyReport } from './verify/verify'

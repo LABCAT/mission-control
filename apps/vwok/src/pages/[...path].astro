@@ -18,6 +18,7 @@ import PageView from '@mission-control/launchpad/components/PageView'
 
 import BrandHead from '../components/BrandHead.astro'
 import HomeShell from '../components/HomeShell.astro'
+import JobSearchBlock from '../components/JobSearchBlock.astro'
 import NotFoundPage from '../components/NotFoundPage.astro'
 
 import { siteTenant } from '../brand'
@@ -26,8 +27,8 @@ import { ogImagePath } from '../og-route'
 import { pageRoute } from '../page-route'
 import { cmsFromEnv } from '../site'
 
-// Explicit, so a page ships only the renderers it can draw. The job blocks (latest jobs, the
-// search form, plans) are added by their own tickets.
+// Explicit, so a page ships only the renderers it can draw. Latest jobs and the organisation
+// directory need loaded data, so `PageView` draws them itself; plans are added by their own ticket.
 const components: BlockComponentMap = {
   banner: Banner,
   'card-grid': CardGrid,
@@ -35,6 +36,7 @@ const components: BlockComponentMap = {
   faq: Faq,
   'feature-boxes': FeatureBoxes,
   hero: Hero,
+  'job-search': JobSearchBlock,
   'rich-text': RichText,
 }
 
@@ -73,6 +75,7 @@ const image =
       components={components}
       image={image}
       menus={route.menus}
+      recentlyViewed
       siteUrl={Astro.site?.origin}
       tenant={siteTenant}
       view={route.view}

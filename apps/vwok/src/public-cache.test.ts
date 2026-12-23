@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import { createMemoryContentVersionStore } from '@mission-control/content-cache'
 
@@ -11,8 +11,9 @@ describe('which paths the public edge cache serves @S-242', () => {
   it.each([
     ['/', true],
     ['/about/team', true],
-    ['/jobs', true],
-    ['/jobs/category/trades', true],
+    ['/jobs', false],
+    ['/jobs/category/trades', false],
+    ['/jobs/type/full-time', false],
     ['/jobs/chef-vila', true],
     ['/jobseekers', true],
     ['/account', false],
@@ -70,18 +71,12 @@ describe('directory filters that do not exist @S-241', () => {
 })
 
 describe('cache parameter rules by path @S-241', () => {
-  it('gives the job listing its filters and a job page none', () => {
-    expect(cacheRulesFor('/jobs').map((rule) => rule.name)).toContain('category')
-    expect(cacheRulesFor('/jobs/category/trades').map((rule) => rule.name)).toContain('page')
+  it('leaves the job listing to the listing and gives a job page no parameters', () => {
     expect(cacheRulesFor('/jobs/chef-vila')).toEqual([])
   })
 
   it('gives the organisation directory type and size, and every other page nothing', () => {
     expect(cacheRulesFor('/organisations').map((rule) => rule.name)).toEqual(['type', 'size'])
-    expect(cacheRulesFor('/jobs', { category: ['trades'], location: [], type: [] })[1]).toMatchObject({
-      allowed: ['trades'],
-      name: 'category',
-    })
     expect(cacheRulesFor('/organisations/')).toHaveLength(2)
     expect(cacheRulesFor('/about')).toEqual([])
   })
@@ -92,37 +87,5 @@ describe('cache parameter rules by path @S-241', () => {
 
     expect(response?.status).toBe(301)
     expect(response?.headers.get('location')).toBe('/about')
-  })
-})
-
-describe('no CMS call before a redirect @S-241', () => {
-  const env = { CMS_URL: 'https://cms.example.test', CONTENT_CACHE: createMemoryContentVersionStore(), SITE_KEY: 'key' }
-  const stubFetch = () => {
-    const fetcher = vi.fn(async () => new Response('{}', { status: 500 }))
-    vi.stubGlobal('fetch', fetcher)
-    return fetcher
-  }
-  afterEach(() => vi.unstubAllGlobals())
-
-  it('redirects junk on a listing without asking the CMS for its taxonomy', async () => {
-    const fetcher = stubFetch()
-    const response = await servePublic({ env, next: render, request: request('/jobs?category=trades&junk=1') })
-
-    expect(response?.status).toBe(301)
-    expect(fetcher).not.toHaveBeenCalled()
-  })
-
-  it('does not ask for the taxonomy when the listing carries no taxonomy filter', async () => {
-    const fetcher = stubFetch()
-    await servePublic({ env, next: render, request: request('/jobs?utm_source=x&page=2') })
-
-    expect(fetcher).not.toHaveBeenCalled()
-  })
-
-  it('asks for the taxonomy only for a canonical listing request with a taxonomy filter', async () => {
-    const fetcher = stubFetch()
-    await servePublic({ env, next: render, request: request('/jobs?category=trades') })
-
-    expect(fetcher).toHaveBeenCalled()
   })
 })

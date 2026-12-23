@@ -47,7 +47,9 @@ import * as migration_20261222_010139_job_end_early_setting from './20261222_010
 import * as migration_20261222_015851_saved_jobs_legacy_ref from './20261222_015851_saved_jobs_legacy_ref';
 import * as migration_20261222_033440_alert_digest from './20261222_033440_alert_digest';
 import * as migration_20261222_043322_employer_signup from './20261222_043322_employer_signup';
-import * as migration_20261222_085516_job_expiry_reminders from './20261222_085516_job_expiry_reminders';
+import * as migration_20261222_205911_latest_jobs_and_search_blocks from './20261222_205911_latest_jobs_and_search_blocks';
+import * as migration_20261222_231239_job_description_search_text from './20261222_231239_job_description_search_text';
+import * as migration_20261223_001355_job_editing_setting from './20261223_001355_job_editing_setting';
 
 export const migrations = [
   {
@@ -296,8 +298,18 @@ export const migrations = [
     name: '20261222_043322_employer_signup',
   },
   {
-    up: migration_20261222_085516_job_expiry_reminders.up,
-    down: migration_20261222_085516_job_expiry_reminders.down,
-    name: '20261222_085516_job_expiry_reminders'
+    up: migration_20261222_205911_latest_jobs_and_search_blocks.up,
+    down: migration_20261222_205911_latest_jobs_and_search_blocks.down,
+    name: '20261222_205911_latest_jobs_and_search_blocks',
+  },
+  {
+    up: migration_20261222_231239_job_description_search_text.up,
+    down: migration_20261222_231239_job_description_search_text.down,
+    name: '20261222_231239_job_description_search_text',
+  },
+  {
+    up: migration_20261223_001355_job_editing_setting.up,
+    down: migration_20261223_001355_job_editing_setting.down,
+    name: '20261223_001355_job_editing_setting'
   },
 ];

@@ -2,11 +2,12 @@
  * The site's sitemap routes: `/sitemap.xml` and its shards.
  *
  * Which URL goes in the sitemap is decided in `@mission-control/launchpad/seo`; this file only
- * supplies the CMS client, the tenant and the canonical origin. Filter pages default to the
- * routes the theme serves today (`/jobs/category/:slug`, `/jobs/type/:slug`); PJ-42 adds the
- * clean `/jobs/{location}/{category}` routes, and this app then passes `cleanFilterPaths`.
+ * supplies the CMS client, the tenant and the canonical origin. The site serves the founder's
+ * clean filter URLs (`/jobs/{category}`, `/jobs/{location}/{category}` …, PJ-42), so it lists
+ * exactly those with `cleanFilterPaths`.
  */
 import { createCmsClient, type CacheLike } from '@mission-control/launchpad/cms'
+import { cleanFilterPaths } from '@mission-control/launchpad/seo/sitemap'
 import { serveSitemap, type SitemapCms } from '@mission-control/launchpad/seo/serve'
 
 import { siteTenant } from './brand'
@@ -54,6 +55,7 @@ export const siteSitemap = async ({
   return serveSitemap({
     cache,
     cms: givenCms ?? createCmsClient({ baseUrl: cmsUrl, siteKey }),
+    filterPaths: cleanFilterPaths,
     ...(now ? { now } : {}),
     path,
     site: siteTenant.slug ?? 'site',
