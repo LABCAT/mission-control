@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { isJobAction, runJobAction, type JobActionClient } from './index'
+import { isJobAction, loadAccountHistory, loadAccountJobs, runJobAction, type JobActionClient } from './index'
 
 const client = (response: { body?: unknown; status?: number } | Error, spy = vi.fn()): JobActionClient => ({
   cmsUrl: 'https://cms.example/',
@@ -18,7 +18,7 @@ describe('job actions on the dashboard @S-044 @S-043', () => {
     const spy = vi.fn()
     const result = await runJobAction(client({ body: { changed: true } }, spy), 'tok', '12', 'end-early')
 
-    expect(result).toEqual({ changed: true, checkoutUrl: null, ok: true })
+    expect(result).toEqual({ changed: true, checkoutInput: null, checkoutUrl: null, ok: true })
     expect(spy.mock.calls[0]![0]).toBe('https://cms.example/api/jobs/12/end-early')
     expect(spy.mock.calls[0]![1]).toMatchObject({
       headers: { authorization: 'Bearer tok', 'x-site-key': 'sk_test' },
@@ -34,9 +34,10 @@ describe('job actions on the dashboard @S-044 @S-043', () => {
   })
 
   it('returns the checkout URL a relist answers with', async () => {
-    const result = await runJobAction(client({ body: { checkoutUrl: '/api/tenants/vwok/account/checkout' } }), 't', '9', 'relist')
+    const body = { checkoutInput: { jobId: 31, planId: 4 }, checkoutUrl: '/api/tenants/vwok/account/checkout' }
+    const result = await runJobAction(client({ body }), 't', '9', 'relist')
 
-    expect(result).toEqual({ changed: true, checkoutUrl: '/api/tenants/vwok/account/checkout', ok: true })
+    expect(result).toEqual({ changed: true, checkoutInput: { jobId: 31, planId: 4 }, checkoutUrl: body.checkoutUrl, ok: true })
   })
 
   it('never sends an id that could change the path', async () => {
@@ -66,5 +67,43 @@ describe('job actions on the dashboard @S-044 @S-043', () => {
   it('knows the three actions only', () => {
     expect(['end-early', 'cancel', 'relist'].every(isJobAction)).toBe(true)
     expect(isJobAction('approve')).toBe(false)
+  })
+})
+
+describe('reading the dashboard from the CMS @S-044 @S-069', () => {
+  const tenantClient = (response: { body?: unknown; status?: number } | Error, spy = vi.fn()) => ({
+    ...client(response, spy),
+    tenantSlug: 'vwok',
+  })
+
+  it('reads jobs from the tenant account path with the token and the site key', async () => {
+    const spy = vi.fn()
+    const body = { jobs: [{ actions: ['cancel'], id: 1, title: 'A' }], organisation: { id: 4, name: 'Brew' }, truncated: false }
+    const result = await loadAccountJobs(tenantClient({ body }, spy), 'tok')
+
+    expect(result).toEqual({ data: body, ok: true })
+    expect(spy.mock.calls[0]![0]).toBe('https://cms.example/api/tenants/vwok/account/jobs')
+    expect(spy.mock.calls[0]![1]).toMatchObject({
+      headers: { authorization: 'Bearer tok', 'x-site-key': 'sk_test' },
+      method: 'GET',
+    })
+  })
+
+  it('reads the history', async () => {
+    const spy = vi.fn()
+    const body = { entries: [], totals: { balance: 0, creditsIn: 0, creditsOut: 0 } }
+
+    expect(await loadAccountHistory(tenantClient({ body }, spy), 'tok')).toEqual({ data: body, ok: true })
+    expect(spy.mock.calls[0]![0]).toBe('https://cms.example/api/tenants/vwok/account/history')
+  })
+
+  it('maps refusals to codes and treats a bad shape or a network error as unavailable', async () => {
+    expect(await loadAccountJobs(tenantClient({ status: 401 }), 't')).toEqual({ code: 'not_authenticated', ok: false })
+    expect(await loadAccountJobs(tenantClient({ status: 403 }), 't')).toEqual({ code: 'forbidden', ok: false })
+    expect(await loadAccountJobs(tenantClient({ status: 404 }), 't')).toEqual({ code: 'not_found', ok: false })
+    expect(await loadAccountJobs(tenantClient({ status: 500 }), 't')).toEqual({ code: 'unavailable', ok: false })
+    expect(await loadAccountJobs(tenantClient({ body: { jobs: 'x' } }), 't')).toEqual({ code: 'unavailable', ok: false })
+    expect(await loadAccountHistory(tenantClient({ body: {} }), 't')).toEqual({ code: 'unavailable', ok: false })
+    expect(await loadAccountJobs(tenantClient(new Error('down')), 't')).toEqual({ code: 'unavailable', ok: false })
   })
 })

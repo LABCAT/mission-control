@@ -1,4 +1,4 @@
-import type { CollectionSlug, Endpoint, Payload } from 'payload'
+import type { CollectionSlug, Endpoint, Payload, PayloadRequest } from 'payload'
 
 import {
   AccountAuthError,
@@ -181,7 +181,7 @@ const inlineSignInEmail = (payload: Payload, tenant: AccountTenant): SignInEmail
     })
 }
 
-const checkTurnstile = async (
+export const checkTurnstile = async (
   options: ResolvedOptions,
   body: Record<string, unknown>,
   remoteIp: null | string,
@@ -217,7 +217,7 @@ const checkTurnstile = async (
   }
 }
 
-const requestIP = (headers: Headers): null | string =>
+export const requestIP = (headers: Headers): null | string =>
   headers.get('x-end-user-ip')?.trim() || headers.get('cf-connecting-ip')?.trim() || null
 
 const invalidCode = new AccountAuthError({
@@ -226,48 +226,48 @@ const invalidCode = new AccountAuthError({
   status: 400,
 })
 
-const requestCode: Handler = async ({ options, req, tenant }) => {
-  await assertNotViewingAs(req, 'account.sign-in-request')
-
-  const body = await readBody(req)
-  const email = normaliseEmail(body.email)
-  if (!email) throw new AccountAuthError(ERRORS.invalidBody)
-
-  await checkTurnstile(options, body, requestIP(req.headers))
-  await enforceRateLimit({ action: 'sign-in-request', identifier: email, options, req, tenant })
-
-  // Same answer whatever happens below.
-  const answer = () =>
-    accountResponse(
-      {
-        expiresInMinutes: SIGN_IN_CODE_TTL_SECONDS / 60,
-        ok: true,
-        resendAfterSeconds: SIGN_IN_RESEND_SECONDS,
-      },
-      202,
-    )
-
+/**
+ * Email a sign-in code and link to `email` for `tenant`, as the request-code endpoint does once its
+ * checks pass. Answers nothing: an unknown address, a wrong tenant and a request inside the resend
+ * window all end quietly, so the caller's reply never says whether the address has an account.
+ * The employer sign-up (PJ-29) calls it after creating the user, so the one email verifies the
+ * address and signs in, and the visitor does not need a second Turnstile token.
+ */
+export const issueSignInCode = async ({
+  email,
+  keepSignedIn = false,
+  options,
+  req,
+  returnTo,
+  tenant,
+}: {
+  email: string
+  keepSignedIn?: boolean
+  options: ResolvedOptions
+  req: PayloadRequest
+  returnTo: null | string
+  tenant: AccountTenant
+}): Promise<void> => {
   const base = tenantSiteURL(tenant)
   if (!base) {
     req.payload.logger.error(`account-auth: tenant ${tenant.slug} has no domain for sign-in links`)
 
-    return answer()
+    return
   }
 
   const user = await findUserByEmail(req.payload, options, email)
-  if (!user || !canSignInOn(user, tenant.id, options)) return answer()
+  if (!user || !canSignInOn(user, tenant.id, options)) return
 
   const key = await recordKey(tenant.id, email)
   const existing = await req.payload.kv.get<CodeRecord>(key)
   const now = Date.now()
 
   // Asking again too soon sends nothing new: the first email is still on its way.
-  if (existing && now - existing.issuedAt < SIGN_IN_RESEND_SECONDS * 1000) return answer()
+  if (existing && now - existing.issuedAt < SIGN_IN_RESEND_SECONDS * 1000) return
 
   const code = generateSignInCode()
   const token = generateToken()
   const tokenHash = await sha256Hex(`token:${token}`)
-  const returnTo = safeReturnPath(body.returnTo)
 
   const record = {
     attempts: 0,
@@ -275,7 +275,7 @@ const requestCode: Handler = async ({ options, req, tenant }) => {
     email,
     expiresAt: now + SIGN_IN_CODE_TTL_SECONDS * 1000,
     issuedAt: now,
-    keepSignedIn: body.keepSignedIn === true,
+    keepSignedIn,
     returnTo,
     tokenHash,
   } satisfies CodeRecord
@@ -284,7 +284,7 @@ const requestCode: Handler = async ({ options, req, tenant }) => {
   // one stores its record and sends an email. Without the Postgres pool it is read-then-write.
   const atomic = atomicKV(req.payload)
   if (atomic) {
-    if (!(await atomic.reserve(key, record, now - SIGN_IN_RESEND_SECONDS * 1000))) return answer()
+    if (!(await atomic.reserve(key, record, now - SIGN_IN_RESEND_SECONDS * 1000))) return
   } else {
     await req.payload.kv.set(key, record)
   }
@@ -308,11 +308,39 @@ const requestCode: Handler = async ({ options, req, tenant }) => {
   try {
     await (options.sendEmail ?? inlineSignInEmail(req.payload, tenant))(SIGN_IN_EVENT, doc)
   } catch (error) {
-    // Answer the same way, so an address cannot be probed. The failure is logged.
+    // The caller answers the same way, so an address cannot be probed. The failure is logged.
     req.payload.logger.error({ err: error, msg: 'account-auth: could not send the sign-in email' })
   }
+}
 
-  return answer()
+const requestCode: Handler = async ({ options, req, tenant }) => {
+  await assertNotViewingAs(req, 'account.sign-in-request')
+
+  const body = await readBody(req)
+  const email = normaliseEmail(body.email)
+  if (!email) throw new AccountAuthError(ERRORS.invalidBody)
+
+  await checkTurnstile(options, body, requestIP(req.headers))
+  await enforceRateLimit({ action: 'sign-in-request', identifier: email, options, req, tenant })
+
+  await issueSignInCode({
+    email,
+    keepSignedIn: body.keepSignedIn === true,
+    options,
+    req,
+    returnTo: safeReturnPath(body.returnTo),
+    tenant,
+  })
+
+  // Same answer whatever happened above.
+  return accountResponse(
+    {
+      expiresInMinutes: SIGN_IN_CODE_TTL_SECONDS / 60,
+      ok: true,
+      resendAfterSeconds: SIGN_IN_RESEND_SECONDS,
+    },
+    202,
+  )
 }
 
 const spend = async (payload: Payload, key: string, record: CodeRecord): Promise<void> => {

@@ -8,6 +8,8 @@ import {
   type CollectionAccess,
 } from '@mission-control/payload-jobs'
 
+import { alertRunCollection, ALERT_RUNS_SLUG } from './alert-runs'
+import { runAlertDigestTask, RUN_ALERT_DIGEST_TASK } from './digest'
 import { alertEndpoints, type AlertEndpointsOptions } from './endpoints'
 import { alertSettingsFields } from './settings'
 import { ALERTS_ADD_ON_KEY, PURGE_UNCONFIRMED_ALERTS_TASK, purgeUnconfirmedAlertsTask } from './service'
@@ -18,6 +20,8 @@ import {
   removeTenantAlertSubscriptionsFor,
 } from './subscriptions'
 
+export * from './alert-runs'
+export * from './digest'
 export * from './subscriptions'
 export * from './email'
 export * from './endpoints'
@@ -42,10 +46,12 @@ export type PayloadJobsAlertsOptions = Omit<AlertEndpointsOptions, 'alertsSlug' 
  * A tenant that leaves `alerts` out of its `addOns` setting sees no subscribers and can add none.
  *
  * In multi-tenant mode the host lists the collection in the multi-tenant plugin's `collections`;
- * `alertsTenantCollections(options)` returns its slug.
+ * `alertsTenantCollections(options)` returns its slug and the digest run log's (PJ-48), which
+ * the plugin adds only on multi-tenant sites, where this list is used.
  */
 export const alertsTenantCollections = (options: PayloadJobsAlertsOptions = {}): string[] => [
   options.slug ?? ALERT_SUBSCRIPTIONS_SLUG,
+  ALERT_RUNS_SLUG,
 ]
 
 export const payloadJobsAlerts =
@@ -124,13 +130,20 @@ export const payloadJobsAlerts =
             : existing,
         ),
         collection,
+        // The digest run log (PJ-48) only exists where the digest runs: multi-tenant sites.
+        ...(tenantScoped ? [{ ...alertRunCollection({ tenantScoped }) }] : []),
       ],
       // Alerts nobody confirmed within the link's lifetime are deleted daily.
       jobs: {
         ...incoming.jobs,
         tasks: [
-          ...(incoming.jobs?.tasks ?? []).filter((task) => task.slug !== PURGE_UNCONFIRMED_ALERTS_TASK),
+          ...(incoming.jobs?.tasks ?? []).filter((task) => task.slug !== PURGE_UNCONFIRMED_ALERTS_TASK && task.slug !== RUN_ALERT_DIGEST_TASK),
           purgeUnconfirmedAlertsTask({ alertsSlug: slug }),
+          ...(tenantScoped
+            ? [
+                runAlertDigestTask({ alertsSlug: slug, slugs, tenantsSlug, tenantScoped }),
+              ]
+            : []),
         ],
       },
       ...(tenantScoped

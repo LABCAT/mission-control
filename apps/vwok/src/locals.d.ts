@@ -7,5 +7,7 @@ declare namespace App {
      * 410 so the status and the rendered page always agree.
      */
     legacyGone?: boolean
+    /** Loads the site-wide header banner for the theme's layout (S-003). Middleware sets it. */
+    headerBanner?: () => Promise<import('@mission-control/rocketship-payload/types').BannerBlock | null>
   }
 }

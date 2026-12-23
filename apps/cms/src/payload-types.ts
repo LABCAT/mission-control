@@ -73,18 +73,18 @@ export type LexicalNodes_FD1CD0FA =
   | SerializedLinkNode<LexicalNodes_FD1CD0FA, LexicalLinkFields>;
 /**
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "LexicalNodes_B3AD4ABD".
+ * via the `definition` "LexicalNodes_9DC5A45B".
  */
-export type LexicalNodes_B3AD4ABD =
+export type LexicalNodes_9DC5A45B =
   | SerializedTextNode
   | SerializedTabNode
   | SerializedLineBreakNode
-  | SerializedParagraphNode<LexicalNodes_B3AD4ABD>
+  | SerializedParagraphNode<LexicalNodes_9DC5A45B>
   | SerializedHorizontalRuleNode
   | SerializedUploadNode<'media'>
   | SerializedUploadNode<'documents'>
   | SerializedUploadNode<'application-files'>
-  | SerializedQuoteNode<LexicalNodes_B3AD4ABD>
+  | SerializedQuoteNode<LexicalNodes_9DC5A45B>
   | SerializedRelationshipNode<
       | 'users'
       | 'folders'
@@ -112,6 +112,7 @@ export type LexicalNodes_B3AD4ABD =
       | 'email-suppressions'
       | 'audit-log'
       | 'alert-subscriptions'
+      | 'alert-runs'
       | 'xero-settings'
       | 'xero-invoices'
       | 'payload-kv'
@@ -120,11 +121,11 @@ export type LexicalNodes_B3AD4ABD =
       | 'payload-preferences'
       | 'payload-migrations'
     >
-  | SerializedAutoLinkNode<LexicalNodes_B3AD4ABD, LexicalLinkFields>
-  | SerializedLinkNode<LexicalNodes_B3AD4ABD, LexicalLinkFields>
-  | SerializedListNode<LexicalNodes_B3AD4ABD>
-  | SerializedListItemNode<LexicalNodes_B3AD4ABD>
-  | SerializedHeadingNode<LexicalNodes_B3AD4ABD>;
+  | SerializedAutoLinkNode<LexicalNodes_9DC5A45B, LexicalLinkFields>
+  | SerializedLinkNode<LexicalNodes_9DC5A45B, LexicalLinkFields>
+  | SerializedListNode<LexicalNodes_9DC5A45B>
+  | SerializedListItemNode<LexicalNodes_9DC5A45B>
+  | SerializedHeadingNode<LexicalNodes_9DC5A45B>;
 /**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "LexicalNodes_C0EC2B4B".
@@ -168,6 +169,8 @@ export interface Config {
     form: FormBlock;
     map: MapBlock;
     'organisation-directory': OrganisationDirectoryBlock;
+    'latest-jobs': LatestJobsBlock;
+    'job-search': JobSearchBlock;
   };
   collections: {
     users: User;
@@ -199,6 +202,7 @@ export interface Config {
     'email-suppressions': EmailSuppression;
     'audit-log': AuditLog;
     'alert-subscriptions': AlertSubscription;
+    'alert-runs': AlertRun;
     'xero-settings': XeroSetting;
     'xero-invoices': XeroInvoice;
     forms: Form;
@@ -241,6 +245,7 @@ export interface Config {
     'email-suppressions': EmailSuppressionsSelect<false> | EmailSuppressionsSelect<true>;
     'audit-log': AuditLogSelect<false> | AuditLogSelect<true>;
     'alert-subscriptions': AlertSubscriptionsSelect<false> | AlertSubscriptionsSelect<true>;
+    'alert-runs': AlertRunsSelect<false> | AlertRunsSelect<true>;
     'xero-settings': XeroSettingsSelect<false> | XeroSettingsSelect<true>;
     'xero-invoices': XeroInvoicesSelect<false> | XeroInvoicesSelect<true>;
     forms: FormsSelect<false> | FormsSelect<true>;
@@ -280,6 +285,7 @@ export interface Config {
       'delete-expired-applications': TaskDeleteExpiredApplications;
       'email-log-retention': TaskEmailLogRetention;
       'purge-unconfirmed-alerts': TaskPurgeUnconfirmedAlerts;
+      'run-alert-digest': TaskRunAlertDigest;
       'xero-invoice-sync': TaskXeroInvoiceSync;
       inline: {
         input: unknown;
@@ -571,9 +577,46 @@ export interface Tenant {
      */
     allowEndEarly?: boolean | null;
     /**
+     * On by default (the old site’s rule): employers can only edit a job before it is live. When off, an employer can edit their own live job and the change shows on the public page at once, without a second review.
+     */
+    editingNeedsApproval?: boolean | null;
+    /**
      * Off by default (no automatic trust). When on, a tenant admin approving a job also marks its organisation as trusted, so its later jobs go live before payment.
      */
     trustOnApproval?: boolean | null;
+  };
+  /**
+   * The “Post a job” sign-up: what it asks, how duplicates are handled and who may invite colleagues. Every rule is per site.
+   */
+  employerSignup?: {
+    /**
+     * What the sign-up question is set to until the visitor changes it.
+     */
+    defaultKind?: ('employer' | 'agency') | null;
+    /**
+     * A name match never blocks a sign-up: the organisation is created and flagged as a possible duplicate.
+     */
+    duplicateHandling?: ('flag-and-ask' | 'flag' | 'off') | null;
+    /**
+     * Owners can invite colleagues to their organisation by email.
+     */
+    allowMembers?: boolean | null;
+    /**
+     * Days an invite link works.
+     */
+    inviteDays?: number | null;
+    /**
+     * Days the existing owner has to answer a join request.
+     */
+    joinRequestDays?: number | null;
+    /**
+     * Refuse sign-ups from throwaway email domains.
+     */
+    blockDisposableEmails?: boolean | null;
+    /**
+     * More domains to refuse, one per line (for example mailinator.com).
+     */
+    extraDisposableDomains?: string | null;
   };
   /**
    * Days a site sign-in lasts when "Keep me signed in" is not ticked.
@@ -723,6 +766,14 @@ export interface User {
    * Owners manage billing, the profile and members.
    */
   organisationRole?: ('owner' | 'member') | null;
+  /**
+   * May spend the organisation’s job credits when posting.
+   */
+  useCredits?: boolean | null;
+  /**
+   * May pay for listings at checkout. Owners and site managers always can.
+   */
+  canBuy?: boolean | null;
   tenants?:
     | {
         tenant: number | Tenant;
@@ -776,7 +827,9 @@ export interface Organisation {
    * Used in the organisation page URL. Unique within the tenant.
    */
   slug: string;
-  type?: ('business' | 'government' | 'nfp' | 'consultant' | 'recruiter' | 'social-enterprise') | null;
+  type?:
+    | ('employer' | 'agency' | 'business' | 'government' | 'nfp' | 'consultant' | 'recruiter' | 'social-enterprise')
+    | null;
   size?: ('1-10' | '11-50' | '51-200' | '201-500' | '500-plus') | null;
   about?: string | null;
   /**
@@ -820,6 +873,10 @@ export interface Organisation {
    * Flagged as a possible duplicate of another organisation. Its page cannot be public, and its jobs stay off any official page, until a site manager merges or clears it.
    */
   possibleDuplicate?: boolean | null;
+  /**
+   * Set by “Merge organisations”: this organisation was merged into the one named here. Its jobs, members, orders and credits moved, and its old page can redirect.
+   */
+  mergedInto?: (number | null) | Organisation;
   /**
    * Known customers pay by invoice instead of at checkout.
    */
@@ -956,9 +1013,9 @@ export interface FeatureBoxesBlock {
     icon?: string | null;
     title: string;
     body?: string | null;
-    link: {
-      label: string;
-      href: string;
+    link?: {
+      label?: string | null;
+      href?: string | null;
       variant?: ('primary' | 'secondary') | null;
     };
     id?: string | null;
@@ -973,7 +1030,7 @@ export interface FeatureBoxesBlock {
  */
 export interface RichTextBlock {
   heading?: string | null;
-  content: LexicalRichText<LexicalNodes_B3AD4ABD>;
+  content: LexicalRichText<LexicalNodes_9DC5A45B>;
   id?: string | null;
   blockName?: string | null;
   blockType: 'rich-text';
@@ -990,9 +1047,9 @@ export interface CardGridBlock {
     image?: (number | null) | Media;
     title: string;
     body?: string | null;
-    link: {
-      label: string;
-      href: string;
+    link?: {
+      label?: string | null;
+      href?: string | null;
       variant?: ('primary' | 'secondary') | null;
     };
     id?: string | null;
@@ -1028,7 +1085,7 @@ export interface FaqBlock {
   heading?: string | null;
   items: {
     question: string;
-    answer: LexicalRichText<LexicalNodes_B3AD4ABD>;
+    answer: LexicalRichText<LexicalNodes_9DC5A45B>;
     id?: string | null;
   }[];
   id?: string | null;
@@ -1088,7 +1145,7 @@ export interface Form {
   fields?: (Checkbox | Country | Email | Message | Number | Select | State | Text | Textarea)[] | null;
   submitButtonLabel?: string | null;
   confirmationType?: ('message' | 'redirect') | null;
-  confirmationMessage?: LexicalRichText<LexicalNodes_B3AD4ABD>;
+  confirmationMessage?: LexicalRichText<LexicalNodes_9DC5A45B>;
   redirect?: {
     url: string;
   };
@@ -1100,7 +1157,7 @@ export interface Form {
         replyTo?: string | null;
         emailFrom?: string | null;
         subject: string;
-        message?: LexicalRichText<LexicalNodes_B3AD4ABD> | null;
+        message?: LexicalRichText<LexicalNodes_9DC5A45B> | null;
         id?: string | null;
       }[]
     | null;
@@ -1160,7 +1217,7 @@ export interface Email {
  * via the `definition` "Message".
  */
 export interface Message {
-  message?: LexicalRichText<LexicalNodes_B3AD4ABD> | null;
+  message?: LexicalRichText<LexicalNodes_9DC5A45B> | null;
   id?: string | null;
   blockName?: string | null;
   blockType: 'message';
@@ -1286,6 +1343,38 @@ export interface OrganisationDirectoryBlock {
   blockType: 'organisation-directory';
 }
 /**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "LatestJobsBlock".
+ */
+export interface LatestJobsBlock {
+  heading?: string | null;
+  /**
+   * How many jobs to show (1 to 50). Blank shows 10.
+   */
+  limit?: number | null;
+  rssLink?: boolean | null;
+  rssLabel?: string | null;
+  /**
+   * Shown when there are no live jobs.
+   */
+  emptyLabel?: string | null;
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'latest-jobs';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "JobSearchBlock".
+ */
+export interface JobSearchBlock {
+  heading?: string | null;
+  placeholder?: string | null;
+  submitLabel?: string | null;
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'job-search';
+}
+/**
  * Keys public sites use to read their own tenant. The raw key is shown once.
  *
  * This interface was referenced by `Config`'s JSON-Schema
@@ -1395,6 +1484,8 @@ export interface Page {
         | FormBlock
         | MapBlock
         | OrganisationDirectoryBlock
+        | LatestJobsBlock
+        | JobSearchBlock
       )[]
     | null;
   /**
@@ -1803,6 +1894,7 @@ export interface Job {
   id: number;
   tenant?: (number | null) | Tenant;
   title: string;
+  descriptionText?: string | null;
   /**
    * Made from the title when left empty. Unique in the tenant.
    */
@@ -1811,7 +1903,7 @@ export interface Job {
   publishedAt?: string | null;
   expiresAt?: string | null;
   organisation: number | Organisation;
-  description?: LexicalRichText<LexicalNodes_B3AD4ABD> | null;
+  description?: LexicalRichText<LexicalNodes_9DC5A45B> | null;
   jobType?: (number | null) | JobType;
   categories?: (number | JobCategory)[] | null;
   salaryBand?: (number | null) | SalaryBand;
@@ -2285,7 +2377,11 @@ export interface EmailTemplate {
     | 'application-received'
     | 'application-copy'
     | 'application-admin-copy'
+    | 'organisation-invite'
+    | 'organisation-join-request'
+    | 'organisation-possible-duplicate'
     | 'alert-confirm'
+    | 'alert-digest'
     | 'alert-manage-link';
   /**
    * Untick to stop sending this email on this site. Skipped sends are logged.
@@ -2473,6 +2569,34 @@ export interface AlertSubscription {
    * WordPress user id for the alert meta, so the importer can match it.
    */
   legacyId?: number | null;
+  createdBy?: {
+    relationTo: 'users';
+    value: number | User;
+  } | null;
+  updatedBy?: {
+    relationTo: 'users';
+    value: number | User;
+  } | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * One record per alert digest run. Read only.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "alert-runs".
+ */
+export interface AlertRun {
+  id: number;
+  tenant?: (number | null) | Tenant;
+  startedAt: string;
+  finishedAt?: string | null;
+  /**
+   * Alerts that were due.
+   */
+  alertsChecked?: number | null;
+  emailsSent?: number | null;
+  emailsFailed?: number | null;
   createdBy?: {
     relationTo: 'users';
     value: number | User;
@@ -2719,6 +2843,7 @@ export interface PayloadJob {
           | 'delete-expired-applications'
           | 'email-log-retention'
           | 'purge-unconfirmed-alerts'
+          | 'run-alert-digest'
           | 'xero-invoice-sync';
         taskID: string;
         input:
@@ -2758,6 +2883,7 @@ export interface PayloadJob {
                 | 'delete-expired-applications'
                 | 'email-log-retention'
                 | 'purge-unconfirmed-alerts'
+                | 'run-alert-digest'
                 | 'xero-invoice-sync'
               )
             | null;
@@ -2774,6 +2900,7 @@ export interface PayloadJob {
         | 'delete-expired-applications'
         | 'email-log-retention'
         | 'purge-unconfirmed-alerts'
+        | 'run-alert-digest'
         | 'xero-invoice-sync'
       )
     | null;
@@ -2912,6 +3039,10 @@ export interface PayloadLockedDocument {
         value: number | AlertSubscription;
       } | null)
     | ({
+        relationTo: 'alert-runs';
+        value: number | AlertRun;
+      } | null)
+    | ({
         relationTo: 'xero-settings';
         value: number | XeroSetting;
       } | null)
@@ -3004,6 +3135,8 @@ export interface UsersSelect<T extends boolean = true> {
   removedFromTenants?: T;
   organisation?: T;
   organisationRole?: T;
+  useCredits?: T;
+  canBuy?: T;
   tenants?:
     | T
     | {
@@ -3269,7 +3402,19 @@ export interface TenantsSelect<T extends boolean = true> {
         trustedGoLive?: T;
         newEmployerGoLive?: T;
         allowEndEarly?: T;
+        editingNeedsApproval?: T;
         trustOnApproval?: T;
+      };
+  employerSignup?:
+    | T
+    | {
+        defaultKind?: T;
+        duplicateHandling?: T;
+        allowMembers?: T;
+        inviteDays?: T;
+        joinRequestDays?: T;
+        blockDisposableEmails?: T;
+        extraDisposableDomains?: T;
       };
   sessionDefaultDays?: T;
   sessionKeepSignedInDays?: T;
@@ -3409,6 +3554,7 @@ export interface OrganisationsSelect<T extends boolean = true> {
   trusted?: T;
   pageEnabled?: T;
   possibleDuplicate?: T;
+  mergedInto?: T;
   canPayByInvoice?: T;
   billingEmail?: T;
   xeroContactCode?: T;
@@ -3610,6 +3756,7 @@ export interface AddOnsSelect<T extends boolean = true> {
 export interface JobsSelect<T extends boolean = true> {
   tenant?: T;
   title?: T;
+  descriptionText?: T;
   slug?: T;
   status?: T;
   publishedAt?: T;
@@ -3942,6 +4089,22 @@ export interface AlertSubscriptionsSelect<T extends boolean = true> {
   locations?: T;
   lastSentAt?: T;
   legacyId?: T;
+  createdBy?: T;
+  updatedBy?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "alert-runs_select".
+ */
+export interface AlertRunsSelect<T extends boolean = true> {
+  tenant?: T;
+  startedAt?: T;
+  finishedAt?: T;
+  alertsChecked?: T;
+  emailsSent?: T;
+  emailsFailed?: T;
   createdBy?: T;
   updatedBy?: T;
   updatedAt?: T;
@@ -4386,6 +4549,7 @@ export interface CollectionQueryWidget {
       | 'email-suppressions'
       | 'audit-log'
       | 'alert-subscriptions'
+      | 'alert-runs'
       | 'xero-settings'
       | 'xero-invoices'
       | 'forms'
@@ -4442,6 +4606,7 @@ export interface ActivityWidget {
           | 'email-suppressions'
           | 'audit-log'
           | 'alert-subscriptions'
+          | 'alert-runs'
           | 'xero-settings'
           | 'xero-invoices'
           | 'forms'
@@ -4515,6 +4680,20 @@ export interface TaskPurgeUnconfirmedAlerts {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskRun-alert-digest".
+ */
+export interface TaskRunAlertDigest {
+  input?: unknown;
+  output: {
+    alertsChecked?: number | null;
+    emailsFailed?: number | null;
+    emailsSent?: number | null;
+    emailsSkipped?: number | null;
+    missedRuns?: number | null;
+  };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "TaskXero-invoice-sync".
  */
 export interface TaskXeroInvoiceSync {
@@ -4550,11 +4729,22 @@ export interface Variable {
     | 'cvLink'
     | 'coverLetterLink'
     | 'linksExpireAt'
+    | 'inviterName'
     | 'siteName'
+    | 'inviteLink'
+    | 'expiresAt'
+    | 'requesterName'
+    | 'requesterEmail'
+    | 'requesterOrganisationName'
+    | 'approveLink'
+    | 'denyLink'
+    | 'matchedName'
     | 'alertSummary'
     | 'frequency'
     | 'confirmUrl'
-    | 'manageUrl';
+    | 'manageUrl'
+    | 'jobList'
+    | 'unsubscribeUrl';
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

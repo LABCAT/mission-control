@@ -516,6 +516,18 @@ export const listAlerts = async (context: AlertsContext, token: unknown): Promis
   assertAlertsEnabled(context)
   const email = await verify(context, 'manage', token)
 
+  return listAlertsForEmail(context, email)
+}
+
+/**
+ * The same list for a signed-in seeker (PJ-83): their address is verified by the session, so no
+ * manage link is needed. The caller passes the address of the user the session belongs to.
+ */
+export const listAlertsForEmail = async (context: AlertsContext, emailInput: string): Promise<AlertSummary[]> => {
+  assertAlertsEnabled(context)
+  const email = normaliseSubscriberEmail(emailInput)
+  if (!email) return []
+
   return (await findForEmail(context, email)).map(toSummary)
 }
 
@@ -528,7 +540,18 @@ export const updateAlert = async (
   patch: AlertPatch,
 ): Promise<AlertSummary> => {
   assertAlertsEnabled(context)
-  const email = await verify(context, 'manage', token)
+
+  return updateAlertForEmail(context, await verify(context, 'manage', token), id, patch)
+}
+
+/** Change one alert of an address already proven to be the caller's (a manage link, or a session). */
+export const updateAlertForEmail = async (
+  context: AlertsContext,
+  email: string,
+  id: unknown,
+  patch: AlertPatch,
+): Promise<AlertSummary> => {
+  assertAlertsEnabled(context)
 
   const data: Record<string, unknown> = {}
   if (patch.frequency !== undefined) {
@@ -560,7 +583,13 @@ export const updateAlert = async (
 /** Delete one alert from the manage page. Only the address's own alert on this site. */
 export const removeAlert = async (context: AlertsContext, token: unknown, id: unknown): Promise<void> => {
   assertAlertsEnabled(context)
-  const email = await verify(context, 'manage', token)
+
+  await removeAlertForEmail(context, await verify(context, 'manage', token), id)
+}
+
+/** Delete one alert of an address already proven to be the caller's. */
+export const removeAlertForEmail = async (context: AlertsContext, email: string, id: unknown): Promise<void> => {
+  assertAlertsEnabled(context)
 
   const alert =
     typeof id === 'string' || typeof id === 'number'

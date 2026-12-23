@@ -5,16 +5,21 @@ import {
   jobFilterControls,
   jobListingRoute,
   listingCache,
+  listingRedirect,
   jobListingCacheTags,
   jobListingView,
   listingHref,
   listingWhere,
   loadJobListing,
   locationDescendantIDs,
+  resolveFilterPath,
   type LoadJobListingOptions,
   serveJobListing,
   toJobSummary,
   JOB_LISTING_HTML_TTL_SECONDS,
+  FEATURED_BLOCK_LIMIT,
+  FEATURED_CANDIDATE_PAGE_SIZE,
+  FEATURED_CANDIDATE_PAGES,
   JOB_LISTING_PAGE_SIZE,
   type ListingFacets,
   type ListingJob,
@@ -46,6 +51,10 @@ const facets: ListingFacets = {
     { id: 11, name: 'Efate', parentID: 10, slug: 'efate' },
     { id: 12, name: 'Port Vila', parentID: 11, slug: 'port-vila' },
     { id: 13, name: 'Malampa', parentID: null, slug: 'malampa' },
+  ],
+  salaryBands: [
+    { id: 30, name: 'Under 50,000 vatu', slug: 'under-50000' },
+    { id: 31, name: '50,000 to 100,000 vatu', slug: '50000-100000' },
   ],
   types: [
     { id: 20, isVolunteer: false, name: 'Full time', slug: 'full-time' },
@@ -86,6 +95,10 @@ const listOf = (docs: Partial<ListingJob>[], overrides: Partial<CmsList<never>> 
 
 type ListingCms = LoadJobListingOptions['cms']
 
+/** The list's own jobs query: the featured block (S-012) is asked first, with a smaller limit. */
+const listCall = (find: { mock: { calls: unknown[][] } }): [string, any] =>
+  find.mock.calls.find(([, options]) => (options as { limit?: number }).limit === 20) as [string, any]
+
 /**
  * A CMS client that answers the three taxonomy reads and the jobs query from `answer`. The
  * generic `CmsClient` is narrowed to the two reads the listing makes; the cast is the seam
@@ -96,6 +109,7 @@ const fakeCms = (answer: (options: { page: number }) => CmsList<never>) => {
     if (collection === 'job-categories') return facets.categories
     if (collection === 'job-types') return facets.types
     if (collection === 'locations') return facets.locations
+    if (collection === 'salary-bands') return facets.salaryBands
     return []
   })
   const find = vi.fn(async (_collection: string, options: { page: number }) => answer(options))
@@ -144,18 +158,69 @@ describe('listingWhere', () => {
     )
   })
 
-  it('searches the job title and the company name for a keyword', () => {
+  it('searches the job title, company name and description for a keyword @S-013', () => {
     const where = listingWhere({ facets, filters: { q: '  chef ' }, now: NOW })
 
     expect(where.and).toContainEqual({
-      or: [{ companyName: { like: 'chef' } }, { title: { like: 'chef' } }],
+      or: [{ companyName: { like: 'chef' } }, { title: { like: 'chef' } }, { descriptionText: { like: 'chef' } }],
     })
+  })
+
+  it('also matches a location named by the keyword, with its sub-locations @S-013', () => {
+    const keywordOr = (q: string) =>
+      listingWhere({ facets, filters: { q }, now: NOW }).and?.find((clause) => 'or' in clause && Array.isArray(clause.or) && clause.or.length > 3)
+
+    expect(keywordOr('EFATE')).toEqual({
+      or: [
+        { companyName: { like: 'EFATE' } },
+        { title: { like: 'EFATE' } },
+        { descriptionText: { like: 'EFATE' } },
+        { location: { in: [11, 12] } },
+      ],
+    })
+    // Every word must be in the name; a keyword that names no place adds no location clause.
+    expect(keywordOr('port vila')).toMatchObject({ or: expect.arrayContaining([{ location: { in: [12] } }]) })
+    expect(keywordOr('port chef')).toBeUndefined()
   })
 
   it('matches a category, a type or a location by the slug the URL carried', () => {
     expect(baseWhere({ category: 'trades' })).toContain('"categories":{"in":[2]}')
     expect(baseWhere({ type: 'voluntary' })).toContain('"jobType":{"equals":22}')
     expect(baseWhere({ location: 'efate' })).toContain('"location":{"in":[11,12]}')
+  })
+
+  it('keeps only the jobs in a salary band, by the slug the URL carried @S-017', () => {
+    expect(baseWhere({ salary: '50000-100000' })).toContain('"salaryBand":{"equals":31}')
+    // A band the tenant does not have filters nothing, like every other unknown slug.
+    expect(baseWhere({ salary: 'nope' })).toBe(baseWhere({}))
+  })
+
+  it('keeps only the jobs published inside the chosen window @S-018', () => {
+    const since = (filters: Record<string, string>) =>
+      listingWhere({ facets, filters, now: NOW }).and?.find((clause) => JSON.stringify(clause).includes('publishedAt'))
+
+    expect(since({ posted: 'today' })).toEqual({
+      and: [
+        { publishedAt: { greater_than_equal: '2026-05-31T00:00:00.000Z' } },
+        { publishedAt: { less_than_equal: '2026-06-01T00:00:00.000Z' } },
+      ],
+    })
+    expect(since({ posted: 'week' })).toEqual({
+      and: [
+        { publishedAt: { greater_than_equal: '2026-05-25T00:00:00.000Z' } },
+        { publishedAt: { less_than_equal: '2026-06-01T00:00:00.000Z' } },
+      ],
+    })
+    expect(since({ posted: 'month' })).toEqual({
+      and: [
+        { publishedAt: { greater_than_equal: '2026-05-02T00:00:00.000Z' } },
+        { publishedAt: { less_than_equal: '2026-06-01T00:00:00.000Z' } },
+      ],
+    })
+    expect(since({})).toBeUndefined()
+    // Not a window: no filter, and no way to reach `Object.prototype` through the value.
+    expect(since({ posted: 'year' })).toBeUndefined()
+    expect(since({ posted: 'constructor' })).toBeUndefined()
   })
 
   it('ignores a filter value the tenant does not have', () => {
@@ -333,8 +398,24 @@ describe('jobFilterControls', () => {
   it('shows one control per filter the listing owns, in order, with the tenant taxonomy as options', () => {
     const controls = jobFilterControls(facets)
 
-    expect(controls.map((control) => control.name)).toEqual(['q', 'category', 'type', 'location', 'voluntary'])
-    expect(controls.map((control) => control.type)).toEqual(['search', 'select', 'select', 'select', 'checkbox'])
+    expect(controls.map((control) => control.name)).toEqual([
+      'q',
+      'category',
+      'type',
+      'location',
+      'salary',
+      'posted',
+      'voluntary',
+    ])
+    expect(controls.map((control) => control.type)).toEqual([
+      'search',
+      'select',
+      'select',
+      'select',
+      'select',
+      'select',
+      'checkbox',
+    ])
 
     const category = controls[1]
     expect(category.type === 'select' && category.options).toEqual([
@@ -342,7 +423,24 @@ describe('jobFilterControls', () => {
       { label: 'Trades', value: 'trades' },
     ])
     // Voluntary is off unless ticked, so the box sends `1` and nothing when unticked.
-    expect(controls[4]).toMatchObject({ name: 'voluntary', type: 'checkbox', value: '1' })
+    expect(controls[6]).toMatchObject({ name: 'voluntary', type: 'checkbox', value: '1' })
+  })
+
+  it('offers the tenant\'s salary bands and the three date windows @S-017 @S-018', () => {
+    const [salary, posted] = jobFilterControls(facets).slice(4, 6)
+
+    expect(salary?.type === 'select' && salary.options).toEqual([
+      { label: 'Under 50,000 vatu', value: 'under-50000' },
+      { label: '50,000 to 100,000 vatu', value: '50000-100000' },
+    ])
+    expect(posted?.type === 'select' && posted.options.map((option) => option.value)).toEqual(['today', 'week', 'month'])
+  })
+
+  it('draws no salary control for a tenant with no salary bands @S-017', () => {
+    const names = jobFilterControls({ ...facets, salaryBands: [] }).map((control) => control.name)
+
+    expect(names).not.toContain('salary')
+    expect(names).toContain('posted')
   })
 
   it('shows every type, including the voluntary one, so a section is reachable from the form', () => {
@@ -353,6 +451,80 @@ describe('jobFilterControls', () => {
 
 const keyFor = (search: string, basePath = '/jobs', site = 'vwok', lockedKeys: string[] = []) =>
   listingCache({ basePath, lockedKeys, search, site })
+
+describe('listingRedirect @S-024', () => {
+  const redirect = (search: string, basePath = '/jobs', lockedKeys: string[] = []) =>
+    listingRedirect({ basePath, lockedKeys, search })
+
+  it('leaves a canonical URL alone', () => {
+    expect(redirect('')).toBeNull()
+    expect(redirect('?')).toBeNull()
+    expect(redirect('?q=chef')).toBeNull()
+    expect(redirect('?q=chef&category=trades&posted=week&voluntary=1&page=2')).toBeNull()
+    expect(redirect('?q=head+chef')).toBeNull()
+  })
+
+  it('sends a parameter the listing does not own to the canonical URL', () => {
+    expect(redirect('?foo=1')).toBe('/jobs')
+    expect(redirect('?q=chef&foo=1&bar')).toBe('/jobs?q=chef')
+  })
+
+  it('sends unsorted filters to the form order', () => {
+    expect(redirect('?location=port-vila&q=chef')).toBe('/jobs?q=chef&location=port-vila')
+    expect(redirect('?page=2&q=chef')).toBe('/jobs?q=chef&page=2')
+  })
+
+  it('sends empty, repeated, malformed and out-of-range values to the clean form', () => {
+    expect(redirect('?q=&category=')).toBe('/jobs')
+    expect(redirect('?q=a&q=b')).toBe('/jobs?q=a')
+    expect(redirect('?page=1')).toBe('/jobs')
+    expect(redirect('?page=abc')).toBe('/jobs')
+    expect(redirect('?page=9999')).toBe('/jobs?page=500')
+    expect(redirect('?voluntary=0')).toBe('/jobs')
+    expect(redirect('?posted=year&salary=a%20b')).toBe('/jobs')
+    expect(redirect('?q=head%20chef')).toBe('/jobs?q=head+chef')
+  })
+
+  it('keeps a well-formed slug the tenant lacks, so a redirect never outlives the taxonomy', () => {
+    expect(redirect('?category=not-yet')).toBeNull()
+  })
+
+  it('keeps tracking parameters, after the canonical query, and never redirects for them alone', () => {
+    expect(redirect('?utm_source=newsletter&utm_medium=email')).toBeNull()
+    expect(redirect('?q=chef&gclid=abc&fbclid=def')).toBeNull()
+    expect(redirect('?utm_source=news&foo=1&q=chef')).toBe('/jobs?q=chef&utm_source=news')
+    expect(redirect('?foo=1&utm_campaign=x', '/jobs/trades')).toBe('/jobs/trades?utm_campaign=x')
+  })
+
+  it('treats a filter the path already fixes as a copy of the path', () => {
+    expect(redirect('?category=trades', '/jobs/trades', ['category'])).toBe('/jobs/trades')
+    expect(redirect('?category=trades&q=chef', '/jobs/trades', ['category'])).toBe('/jobs/trades?q=chef')
+    expect(redirect('?q=chef', '/jobs/trades', ['category'])).toBeNull()
+  })
+
+  it('always lands on a URL that is itself canonical, so it cannot redirect in a loop', () => {
+    const urls = [
+      '?q=%20chef%20&category=trades&page=0&x=y',
+      `?q=${'a'.repeat(99)}%20b`,
+      '?q=%E0%A4%A&page=2&page=3',
+      '?q=a+b&q=c&utm_x=1&page=01',
+      '?salary=&posted=month&voluntary=1&location=efate&type=full-time&category=hospitality&page=4',
+    ]
+
+    for (const search of urls) {
+      const target = redirect(search)
+      if (!target) continue
+      const [path, query = ''] = target.split('?')
+      expect(path).toBe('/jobs')
+      expect(redirect(`?${query}`)).toBeNull()
+    }
+  })
+
+  it('reads the same URL from a URLSearchParams and from a string', () => {
+    expect(listingRedirect({ basePath: '/jobs', search: new URLSearchParams('foo=1&q=chef') })).toBe('/jobs?q=chef')
+    expect(listingRedirect({ basePath: '/jobs', search: null })).toBeNull()
+  })
+})
 
 describe('listingCache', () => {
 
@@ -429,10 +601,7 @@ describe('loadJobListing', () => {
     expect(result.view.pageSize).toBe(20)
 
     // The query carries the live-jobs rule and the keyword, and asks for the page limit.
-    const [, query] = find.mock.calls[0]! as unknown as [
-      string,
-      { depth: number; limit: number; where: unknown },
-    ]
+    const [, query] = listCall(find) as [string, { depth: number; limit: number; where: unknown }]
     expect(query.limit).toBe(20)
     expect(query.depth).toBe(2)
     expect(JSON.stringify(query.where)).toContain('"title":{"like":"chef"}')
@@ -488,7 +657,7 @@ describe('loadJobListing', () => {
 
     if (!result.found) throw new Error('expected a view')
     expect(result.view.filters.q).toHaveLength(100)
-    const [, query] = find.mock.calls[0]! as unknown as [string, { where: unknown }]
+    const [, query] = listCall(find) as [string, { where: unknown }]
     expect(JSON.stringify(query.where)).toContain(`"like":"${'x'.repeat(100)}"`)
   })
 
@@ -511,7 +680,7 @@ describe('loadJobListing', () => {
       const result = await loadJobListing({ cms, now: NOW, search, tenant })
       if (!result.found) throw new Error('expected a view')
 
-      const [, query] = find.mock.calls[0]! as unknown as [string, { page: number }]
+      const [, query] = listCall(find) as [string, { page: number }]
       const keyPage = cache.key.includes('page=') ? Number(cache.key.split('page=')[1]) : 1
 
       // The key's page is the page queried, unless the CMS answered a different one because the
@@ -616,6 +785,64 @@ const renderView = (view: { summary: string }) =>
   )
 
 describe('serveJobListing', () => {
+  it('answers junk and unsorted parameters with a 301 before the cache or the CMS is asked @S-024', async () => {
+    const cache = pageCache()
+    const { cms, find, findAll } = fakeCms(() => listOf([job()]))
+    const render = vi.fn(renderView)
+    const base = { cache, cms, now: NOW, render, site: 'vwok', tenant }
+
+    // Prime the cache with the canonical page: the junk URL shares its key.
+    await serveJobListing({ ...base, search: '?q=chef' })
+    find.mockClear()
+    findAll.mockClear()
+    render.mockClear()
+
+    const junk = await serveJobListing({ ...base, search: '?foo=1&q=chef&utm_source=news' })
+    expect(junk.status).toBe(301)
+    expect(junk.headers.get('location')).toBe('/jobs?q=chef&utm_source=news')
+    expect(find).not.toHaveBeenCalled()
+    expect(findAll).not.toHaveBeenCalled()
+    expect(render).not.toHaveBeenCalled()
+
+    // A tracking tag alone is a hit on the canonical entry, not a redirect.
+    const tagged = await serveJobListing({ ...base, search: '?q=chef&utm_source=news' })
+    expect(tagged.status).toBe(200)
+    expect(render).not.toHaveBeenCalled()
+  })
+
+  it('redirects a clean-path section that repeats its own filter, and caches nothing for it @S-024', async () => {
+    const cache = pageCache()
+    const { cms } = fakeCms(() => listOf([job()]))
+    const base = { cache, cms, now: NOW, render: renderView, site: 'vwok', tenant }
+
+    const copy = await serveJobListing({ ...base, search: '?q=chef&category=trades', segments: ['trades'] })
+
+    expect(copy.status).toBe(301)
+    expect(copy.headers.get('location')).toBe('/jobs/trades?q=chef')
+
+    // Unsorted as well, which only the URL can tell: the path's filter is known after the CMS read.
+    const messy = await serveJobListing({ ...base, search: '?category=trades&q=chef', segments: ['trades'] })
+    const next = new URL(messy.headers.get('location')!, 'https://x.invalid')
+    const settled = await serveJobListing({ ...base, search: next.search, segments: ['trades'] })
+    expect(settled.headers.get('location')).toBe('/jobs/trades?q=chef')
+    expect([...cache.store.keys()].filter((url) => url.includes('/page/'))).toHaveLength(0)
+  })
+
+  it('filters by salary band and date posted, and keys each choice on its own @S-017 @S-018', async () => {
+    const cache = pageCache()
+    const { cms, find } = fakeCms(() => listOf([job()]))
+    const base = { cache, cms, now: NOW, render: renderView, site: 'vwok', tenant }
+
+    await serveJobListing({ ...base, search: '?salary=50000-100000&posted=week' })
+    await serveJobListing({ ...base, search: '?salary=under-50000' })
+
+    const clauses = JSON.stringify(find.mock.calls[0]![1])
+    expect(clauses).toContain('"salaryBand":{"equals":31}')
+    expect(clauses).toContain('"publishedAt":{"greater_than_equal":"2026-05-25T00:00:00.000Z"}')
+    expect(clauses).toContain('"publishedAt":{"less_than_equal":"2026-06-01T00:00:00.000Z"}')
+    expect([...cache.store.keys()].filter((url) => url.includes('/page/'))).toHaveLength(2)
+  })
+
   it('renders once and serves the stored HTML on the next request', async () => {
     const cache = pageCache()
     const { cms } = fakeCms(() => listOf([job()]))
@@ -660,7 +887,8 @@ describe('serveJobListing', () => {
     expect(await one.text()).toBe(await two.text())
     expect(one.headers.get('cache-control')).toBe('no-store')
     expect([...cache.store.keys()].filter((url) => url.includes('/page/'))).toHaveLength(0)
-    expect(find).toHaveBeenCalledTimes(2)
+    // Two requests, each asking for the featured block and then the list.
+    expect(find).toHaveBeenCalledTimes(4)
   })
 
   it('still caches a slug the tenant does have, so real filters are held', async () => {
@@ -765,5 +993,202 @@ describe('serveJobListing', () => {
     await serveJobListing({ cache, cms, now: NOW, render: renderView, search: '', site: 'vwok', store, tenant, version: 'v9' })
 
     expect(get).not.toHaveBeenCalled()
+  })
+})
+
+describe('resolveFilterPath (clean filter URLs) @S-014 @S-015 @S-016', () => {
+  it('names the filter one slug stands for', () => {
+    expect(resolveFilterPath(['trades'], facets)).toEqual({ basePath: '/jobs/trades', locked: { category: 'trades' } })
+    expect(resolveFilterPath(['full-time'], facets)).toEqual({
+      basePath: '/jobs/full-time',
+      locked: { type: 'full-time' },
+    })
+    expect(resolveFilterPath(['efate'], facets)).toEqual({ basePath: '/jobs/efate', locked: { location: 'efate' } })
+  })
+
+  it('takes a location then a category for two segments, and nothing else', () => {
+    expect(resolveFilterPath(['port-vila', 'trades'], facets)).toEqual({
+      basePath: '/jobs/port-vila/trades',
+      locked: { category: 'trades', location: 'port-vila' },
+    })
+    expect(resolveFilterPath(['trades', 'port-vila'], facets)).toBeNull()
+    expect(resolveFilterPath(['port-vila', 'voluntary'], facets)).toBeNull()
+    expect(resolveFilterPath(['a', 'b', 'c'], facets)).toBeNull()
+    expect(resolveFilterPath(['nope'], facets)).toBeNull()
+    expect(resolveFilterPath([], facets)).toBeNull()
+  })
+
+  it('encodes the slug in the path and prefers category over type over location', () => {
+    const clash: ListingFacets = {
+      categories: [{ id: 1, name: 'Boat', slug: 'boat' }],
+      locations: [{ id: 2, name: 'Boat', parentID: null, slug: 'boat' }],
+      salaryBands: [],
+      types: [],
+    }
+    expect(resolveFilterPath(['boat'], clash)?.locked).toEqual({ category: 'boat' })
+    expect(resolveFilterPath(['café'], { ...clash, categories: [{ id: 1, name: 'Café', slug: 'café' }] })?.basePath).toBe(
+      '/jobs/caf%C3%A9',
+    )
+  })
+
+  it('loads a clean path through loadJobListing, or reports it as no section', async () => {
+    const { cms, find } = fakeCms(() => listOf([job()]))
+    const result = await loadJobListing({ cms, now: NOW, search: '', segments: ['port-vila', 'trades'], tenant })
+
+    expect(result.found).toBe(true)
+    if (!result.found) return
+    expect(result.view.filters).toMatchObject({ category: 'trades', location: 'port-vila' })
+    expect(result.view.href(2)).toBe('/jobs/port-vila/trades?page=2')
+    expect(JSON.stringify((find.mock.calls[0] as unknown as [string, { where: unknown }])[1].where)).toContain(
+      '{"location":{"in":[12]}}',
+    )
+
+    const none = fakeCms(() => listOf([]))
+    await expect(
+      loadJobListing({ cms: none.cms, now: NOW, search: '', segments: ['nope'], tenant }),
+    ).resolves.toEqual({ found: false, reason: 'unknown-section' })
+    expect(none.find).not.toHaveBeenCalled()
+  })
+})
+
+describe('the featured block above the listing @S-012', () => {
+  const featuredRow = { expiresAt: '2026-07-01T00:00:00Z', placement: 'featured-in-listings', startsAt: '2026-05-01T00:00:00Z' }
+  const featuredJob = (id: number, slug: string) => job({ id, placements: [featuredRow], slug, title: slug })
+
+  /** Answers the featured query (it carries the placement filter) and the list query apart. */
+  const split = (featured: Partial<ListingJob>[], rest: Partial<ListingJob>[], restTotal = rest.length) =>
+    fakeCms((options) =>
+      JSON.stringify(options).includes('placements.placement')
+        ? listOf(featured)
+        : listOf(rest, { page: options.page, totalDocs: restTotal }),
+    )
+
+  it('asks for live, started, unended featured jobs that match the filters, newest first', async () => {
+    const { cms, find } = split([], [])
+
+    await loadJobListing({ cms, now: NOW, search: 'category=trades', tenant })
+
+    const [, query] = find.mock.calls[0]! as unknown as [string, { limit: number; sort: string[]; where: unknown }]
+    const where = JSON.stringify(query.where)
+    expect(where).toContain('"placements.placement":{"equals":"featured-in-listings"}')
+    expect(where).toContain('"placements.startsAt":{"less_than_equal":"2026-06-01T00:00:00.000Z"}')
+    expect(where).toContain('"placements.expiresAt":{"greater_than":"2026-06-01T00:00:00.000Z"}')
+    expect(where).toContain('"status":{"equals":"published"}')
+    expect(where).toContain('"categories":{"in":[2]}')
+    expect(query.limit).toBe(FEATURED_CANDIDATE_PAGE_SIZE)
+    expect(query.sort).toEqual(['-publishedAt', '-id'])
+  })
+
+  it('puts the featured jobs first and leaves them out of the list, so no card shows twice', async () => {
+    const { cms, find } = split([featuredJob(1, 'welder'), featuredJob(2, 'baker')], [job({ id: 3, slug: 'clerk', title: 'Clerk' })])
+
+    const result = await loadJobListing({ cms, now: NOW, search: '', tenant })
+
+    if (!result.found) throw new Error('expected a view')
+    expect(result.view.featured.map((entry) => entry.title)).toEqual(['welder', 'baker'])
+    expect(result.view.featured.every((entry) => entry.featured === true)).toBe(true)
+    expect(result.view.jobs.map((entry) => entry.title)).toEqual(['Clerk'])
+    expect(JSON.stringify(listCall(find)[1].where)).toContain('"id":{"not_in":[1,2]}')
+  })
+
+  it('shows the block on page 1 only, but leaves the same jobs out of every page', async () => {
+    const { cms, find } = split([featuredJob(1, 'welder')], [job({ id: 3 })], 45)
+
+    const first = await loadJobListing({ cms, now: NOW, search: '', tenant })
+    const second = await loadJobListing({ cms, now: NOW, search: 'page=2', tenant })
+
+    if (!first.found || !second.found) throw new Error('expected views')
+    expect(first.view.featured).toHaveLength(1)
+    expect(second.view.page).toBe(2)
+    expect(second.view.featured).toEqual([])
+    expect(JSON.stringify(listCall(find)[1].where)).toContain('"id":{"not_in":[1]}')
+  })
+
+  it('does not feature a job whose placement ended or has not started, whatever the query returned', async () => {
+    const ended = job({ id: 1, placements: [{ ...featuredRow, expiresAt: '2026-05-15T00:00:00Z' }], slug: 'ended' })
+    const later = job({ id: 2, placements: [{ ...featuredRow, startsAt: '2026-06-10T00:00:00Z' }], slug: 'later' })
+    const { cms, find } = split([ended, later], [ended, later])
+
+    const result = await loadJobListing({ cms, now: NOW, search: '', tenant })
+
+    if (!result.found) throw new Error('expected a view')
+    expect(result.view.featured).toEqual([])
+    // Nothing is left out of the list when nothing is shown above it.
+    expect(JSON.stringify(listCall(find)[1].where)).not.toContain('"id":{"not_in"')
+    expect(result.view.jobs).toHaveLength(2)
+  })
+
+  it('keeps a featured job the card cannot draw in the list instead of losing it', async () => {
+    const nameless = job({ companyName: null, id: 1, organisation: null, placements: [featuredRow], slug: 'no-org' })
+    const { cms, find } = split([nameless, featuredJob(2, 'baker')], [])
+
+    const result = await loadJobListing({ cms, now: NOW, search: '', tenant })
+
+    if (!result.found) throw new Error('expected a view')
+    expect(result.view.featured.map((entry) => entry.title)).toEqual(['baker'])
+    expect(JSON.stringify(listCall(find)[1].where)).toContain('"not_in":[2]')
+  })
+
+  it('shows at most the block limit, newest first, and keeps the rest in the list', async () => {
+    const many = Array.from({ length: FEATURED_BLOCK_LIMIT + 3 }, (_, index) => featuredJob(index + 1, `job-${index + 1}`))
+    const { cms } = split(many, [])
+
+    const result = await loadJobListing({ cms, now: NOW, search: '', tenant })
+
+    if (!result.found) throw new Error('expected a view')
+    expect(result.view.featured).toHaveLength(FEATURED_BLOCK_LIMIT)
+    expect(result.view.featured[0]?.title).toBe('job-1')
+  })
+
+  it('keeps reading candidates past ones that fail the exact check, so a valid featured job is not hidden behind them', async () => {
+    const stale = (id: number) => job({ id, placements: [{ ...featuredRow, expiresAt: '2026-05-15T00:00:00Z' }], slug: `stale-${id}` })
+    const pages: Partial<ListingJob>[][] = [
+      Array.from({ length: FEATURED_CANDIDATE_PAGE_SIZE }, (_, index) => stale(index + 1)),
+      [featuredJob(99, 'valid')],
+    ]
+    const { cms, find } = fakeCms((options) => {
+      if (!JSON.stringify(options).includes('placements.placement')) return listOf([])
+      return listOf(pages[options.page - 1] ?? [], { hasNextPage: options.page < pages.length, page: options.page })
+    })
+
+    const result = await loadJobListing({ cms, now: NOW, search: '', tenant })
+
+    if (!result.found) throw new Error('expected a view')
+    expect(result.view.featured.map((entry) => entry.title)).toEqual(['valid'])
+    expect(find.mock.calls.filter(([, options]) => JSON.stringify(options).includes('placements.placement'))).toHaveLength(2)
+  })
+
+  it('stops at the page cap however many candidates keep failing', async () => {
+    const stale = job({ id: 1, placements: [{ ...featuredRow, expiresAt: '2026-05-15T00:00:00Z' }] })
+    const { cms, find } = fakeCms((options) =>
+      JSON.stringify(options).includes('placements.placement')
+        ? listOf([stale], { hasNextPage: true, page: options.page })
+        : listOf([]),
+    )
+
+    await loadJobListing({ cms, now: NOW, search: '', tenant })
+
+    expect(find.mock.calls.filter(([, options]) => JSON.stringify(options).includes('placements.placement'))).toHaveLength(FEATURED_CANDIDATE_PAGES)
+  })
+
+  it('is cached with the page, so a featured block costs no CMS read on a hit', async () => {
+    const cache = pageCache()
+    const { cms, find } = split([featuredJob(1, 'welder')], [job({ id: 3 })])
+    const options = {
+      cache,
+      cms,
+      now: NOW,
+      render: async (view: { featured: unknown[] }) => new Response(`featured:${view.featured.length}`),
+      search: '',
+      site: 'vwok',
+      tenant,
+    }
+
+    await serveJobListing(options as never)
+    find.mockClear()
+    const hit = await serveJobListing(options as never)
+
+    expect(await hit.text()).toBe('featured:1')
+    expect(find).not.toHaveBeenCalled()
   })
 })

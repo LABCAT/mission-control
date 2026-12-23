@@ -2,6 +2,7 @@ import type { MultiTenantPluginConfig } from '@payloadcms/plugin-multi-tenant/ty
 
 import type { PayloadJobsCollectionSlugs } from '@mission-control/payload-jobs'
 import {
+  createPublicJobFilesOverride,
   denySeekerOnly,
   isSuperAdmin,
   resolvePayloadJobsSlugs,
@@ -42,9 +43,10 @@ export const multiTenantOptionsFor = (
 
   return {
     collections: {
-      // mission-control: documents are private to tenant members and not exposed to site keys;
-      // seekers (site accounts, PJ-81) are denied.
-      documents: { accessResultOverride: privateToTenant },
+      // mission-control: documents are private to tenant members; seekers (site accounts, PJ-81)
+      // are denied. A site key reads only a document that a job it can read has attached (S-034),
+      // so the job page can link its PDF.
+      documents: { accessResultOverride: denySeekerOnly(createPublicJobFilesOverride({ jobsSlug: slugs.jobs })) },
       folders: { accessResultOverride: tenantContentOverride },
       media: { accessResultOverride: tenantContentOverride },
       tags: { accessResultOverride: tenantContentOverride },
@@ -68,6 +70,8 @@ export const multiTenantOptionsFor = (
       // mission-control: alert subscribers are personal data (PJ-26). The collection's own access
       // already denies site keys, seekers and anonymous callers, so no override is needed here.
       [alertSubscriptionsSlug]: {},
+      // mission-control: the alert digest run log (PJ-48), read only and private to tenant members.
+      'alert-runs': {},
       // mission-control: applications and their CV files are personal data (PJ-25). Their own
       // access allows only super admins, site managers, the job's organisation and the applicant,
       // and denies site keys and anonymous callers, so no override is needed here.

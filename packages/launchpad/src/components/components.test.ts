@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+
 import { experimental_AstroContainer as AstroContainer } from 'astro/container'
 import { beforeAll, describe, expect, it } from 'vitest'
 
@@ -368,6 +370,7 @@ describe('JobsPage', () => {
   const facets: ListingFacets = {
     categories: [{ id: 1, name: 'Hospitality', slug: 'hospitality' }],
     locations: [{ id: 10, name: 'Port Vila', parentID: null, slug: 'port-vila' }],
+    salaryBands: [],
     types: [
       { id: 20, isVolunteer: false, name: 'Full time', slug: 'full-time' },
       { id: 22, isVolunteer: true, name: 'Voluntary', slug: 'voluntary' },
@@ -603,6 +606,44 @@ describe('JobDetailPage @S-280 @S-282 @S-285', () => {
     expect(html).toContain('<meta name="twitter:card" content="summary_large_image">')
     expect(html).toContain('<meta name="twitter:image" content="https://vanuatuwok.vu/og/jobs/head-chef.png">')
     expect(html).toContain('href="/jobs/head-chef/apply"')
+  })
+
+  it('prints as a clean sheet: no site chrome or screen-only controls, every fact kept @S-047', async () => {
+    // A component's own CSS is not part of the rendered string, so this checks the two halves the
+    // print sheet depends on: the markup carries the hooks, and `@media print` hides exactly those.
+    const detail = toJobDetail(doc, {})!
+    const html = await container.renderToString(JobDetailPage, {
+      props: {
+        applyHref: '/jobs/head-chef/apply',
+        saveAction: '/account/saved/save',
+        view: jobDetailView({ detail, settings: tenantJobPageSettings({ publicJobViews: true }), status: 'live', tenant }),
+        viewEndpoint: '/api/jobs/7/view',
+      },
+    })
+    for (const hook of ['lp-detail__apply', 'lp-detail__save', 'lp-detail__views', 'lp-detail__facts']) {
+      expect(html).toContain(hook)
+    }
+    for (const chrome of ['lp-skip', 'lp-header', 'lp-footer']) expect(html).toContain(chrome)
+
+    const source = readFileSync(new URL('./JobDetail.astro', import.meta.url), 'utf8')
+    const print = /@media print \{([\s\S]*?)\n {2}\}\n<\/style>/.exec(source)?.[1]
+    expect(print).toBeDefined()
+
+    const hidden = /([^{}]*)\{\s*display:\s*none\s*!important;?\s*\}/.exec(print!)?.[1] ?? ''
+    for (const selector of [
+      ':global(.lp-skip)',
+      ':global(.lp-header)',
+      ':global(.lp-footer)',
+      '.lp-detail__apply',
+      '.lp-detail__save',
+      '.lp-detail__views',
+      '.lp-detail__similar',
+    ]) {
+      expect(hidden).toContain(selector)
+    }
+    // What a printout is for stays: nothing hides the facts, salary, description or how to apply.
+    for (const kept of ['facts', 'salary', 'description', 'pdf']) expect(hidden).not.toContain(`lp-detail__${kept}`)
+    expect(hidden).not.toMatch(/\bh1\b|\bsection\b|\bmain\b/)
   })
 
   it('counts a live view even when the tenant does not show the number, and shows no number then', async () => {

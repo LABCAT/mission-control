@@ -1,0 +1,147 @@
+---
+/**
+ * `/account/team` (PJ-82, S-060): the owner's team screen. Lists the members and open invites,
+ * invites a colleague, revokes an invite, sets a member's switches and removes a member. The CMS
+ * allows only the owner; anyone else is told so. Server-rendered with no JavaScript, never cached
+ * and never indexed. No session goes to sign-in and comes back here.
+ */
+import Button from '@labcat2020/rocketship/components/Button'
+import Checkbox from '@labcat2020/rocketship/components/Checkbox'
+import Container from '@labcat2020/rocketship/components/Container'
+import Field from '@labcat2020/rocketship/components/Field'
+import Input from '@labcat2020/rocketship/components/Input'
+import Label from '@labcat2020/rocketship/components/Label'
+import Table from '@labcat2020/rocketship/components/Table'
+import { TEAM_NOTICES } from '@mission-control/launchpad/employer'
+import { ACCOUNT_PATH } from '@mission-control/launchpad/sign-in'
+
+import { siteTenant } from '../../../brand'
+import { siteEnv } from '../../../env'
+import SiteLayout from '../../../layouts/SiteLayout.astro'
+import { loadTeamPage, teamNoticeText } from '../../../team-handlers'
+
+export const prerender = false
+
+Astro.response.headers.set('cache-control', 'private, no-store')
+
+const page = await loadTeamPage(Astro.request, await siteEnv())
+if (page.kind === 'redirect') {
+  for (const cookie of page.cookies) Astro.response.headers.append('set-cookie', cookie)
+  return Astro.redirect(page.location, 303)
+}
+if (page.kind === 'unavailable') Astro.response.status = 503
+if (page.kind === 'forbidden') Astro.response.status = 403
+
+const notice = teamNoticeText(Astro.url.searchParams.get('notice'))
+const day = (value: string): string => value.slice(0, 10)
+const nameOf = (member: { email: string; firstName: null | string; lastName: null | string }): string =>
+  [member.firstName, member.lastName].filter(Boolean).join(' ') || member.email
+---
+
+<SiteLayout noindex path="/account/team" title={`Team | ${siteTenant.name}`}>
+  <Container>
+    <h1>Team</h1>
+    <p><a href={ACCOUNT_PATH}>Back to your jobs</a></p>
+    {notice && <p role="status">{notice}</p>}
+    {page.kind === 'unavailable' && <p role="alert">{TEAM_NOTICES.unavailable}</p>}
+    {page.kind === 'forbidden' && <p role="alert">{TEAM_NOTICES.forbidden}</p>}
+
+    {
+      page.kind === 'ready' && (
+        <>
+          <section aria-labelledby="members-heading">
+            <h2 id="members-heading">Members</h2>
+            <Table striped>
+              <caption slot="caption">People in your organisation</caption>
+              <thead>
+                <tr><th scope="col">Person</th><th scope="col">Role</th><th scope="col">Permissions</th><th scope="col">Remove</th></tr>
+              </thead>
+              <tbody>
+                {page.team.members.map((member) => (
+                  <tr>
+                    <th scope="row">{nameOf(member)}{nameOf(member) !== member.email && <><br />{member.email}</>}</th>
+                    <td>{member.role === 'owner' ? 'Owner' : 'Member'}</td>
+                    <td>
+                      {member.role === 'owner' ? (
+                        'Everything'
+                      ) : (
+                        <form action="/account/team/permissions" method="post">
+                          <input type="hidden" name="id" value={String(member.id)} />
+                          <Field inline>
+                            <Checkbox checked={member.useCredits} id={`credits-${member.id}`} name="useCredits" />
+                            <Label for={`credits-${member.id}`}>Can use job credits</Label>
+                          </Field>
+                          <Field inline>
+                            <Checkbox checked={member.canBuy} id={`buy-${member.id}`} name="canBuy" />
+                            <Label for={`buy-${member.id}`}>Can buy listings</Label>
+                          </Field>
+                          <Button size="small" type="submit" variant="secondary" aria-label={`Save permissions for ${nameOf(member)}`}>Save</Button>
+                        </form>
+                      )}
+                    </td>
+                    <td>
+                      {member.role !== 'owner' && (
+                        <form action="/account/team/remove" method="post">
+                          <input type="hidden" name="id" value={String(member.id)} />
+                          <Button size="small" type="submit" variant="secondary" aria-label={`Remove ${nameOf(member)}`}>Remove</Button>
+                        </form>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          </section>
+
+          <section aria-labelledby="invites-heading">
+            <h2 id="invites-heading">Open invites</h2>
+            {page.team.invites.length === 0 ? (
+              <p>No invites are waiting.</p>
+            ) : (
+              <Table striped>
+                <caption slot="caption">Invites that have not been accepted</caption>
+                <thead>
+                  <tr><th scope="col">Email</th><th scope="col">Expires</th><th scope="col">Revoke</th></tr>
+                </thead>
+                <tbody>
+                  {page.team.invites.map((invite) => (
+                    <tr>
+                      <th scope="row">{invite.email}</th>
+                      <td>{day(invite.expiresAt)}</td>
+                      <td>
+                        <form action="/account/team/revoke" method="post">
+                          <input type="hidden" name="id" value={invite.id} />
+                          <Button size="small" type="submit" variant="secondary" aria-label={`Revoke the invite to ${invite.email}`}>Revoke</Button>
+                        </form>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </Table>
+            )}
+          </section>
+
+          <section aria-labelledby="invite-heading">
+            <h2 id="invite-heading">Invite a colleague</h2>
+            <p>We email them a link. They join this organisation only, and the link works once.</p>
+            <form action="/account/team/invite" method="post">
+              <Field>
+                <Label for="invite-email">Email address</Label>
+                <Input autocomplete="off" id="invite-email" inputmode="email" name="email" required type="email" />
+              </Field>
+              <Field inline>
+                <Checkbox checked id="invite-credits" name="useCredits" />
+                <Label for="invite-credits">Can use job credits</Label>
+              </Field>
+              <Field inline>
+                <Checkbox id="invite-buy" name="canBuy" />
+                <Label for="invite-buy">Can buy listings</Label>
+              </Field>
+              <Button type="submit">Send invite</Button>
+            </form>
+          </section>
+        </>
+      )
+    }
+  </Container>
+</SiteLayout>

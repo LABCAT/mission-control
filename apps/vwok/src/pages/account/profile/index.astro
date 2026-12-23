@@ -1,0 +1,60 @@
+---
+/**
+ * `/account/profile` (PJ-83): the seeker's name and email address. The address is shown, not
+ * editable (changing it needs a verification step). Never cached, never indexed. A guest is sent
+ * to sign in and back.
+ */
+import Alert from '@labcat2020/rocketship/components/Alert'
+import Button from '@labcat2020/rocketship/components/Button'
+import Container from '@labcat2020/rocketship/components/Container'
+import Field from '@labcat2020/rocketship/components/Field'
+import Input from '@labcat2020/rocketship/components/Input'
+import Label from '@labcat2020/rocketship/components/Label'
+import { noticeFor } from '@mission-control/launchpad/seeker-account'
+
+import SiteLayout from '../../../layouts/SiteLayout.astro'
+import { siteTenant } from '../../../brand'
+import { siteEnv } from '../../../env'
+import { loadProfilePage } from '../../../seeker-account-handlers'
+
+export const prerender = false
+
+Astro.response.headers.set('cache-control', 'private, no-store')
+
+const page = await loadProfilePage(Astro.request, await siteEnv())
+if (page.kind === 'redirect') {
+  for (const cookie of page.cookies) Astro.response.headers.append('set-cookie', cookie)
+  return Astro.redirect(page.location, 303)
+}
+if (page.kind === 'unavailable') Astro.response.status = 503
+const notice = noticeFor(Astro.url.searchParams.get('notice'))
+---
+
+<SiteLayout noindex path="/account/profile" title={`My details | ${siteTenant.name}`}>
+  <Container>
+    <h1>My details</h1>
+    <p><a href="/account">Back to My account</a></p>
+    {notice && <Alert role="status">{notice}</Alert>}
+    {page.kind === 'unavailable' && <Alert role="alert" variant="error">Your details are not available right now. Try again in a few minutes.</Alert>}
+    {page.kind === 'seekers-only' && <p>This page is for job seeker accounts.</p>}
+    {
+      page.kind === 'data' && (
+        <form action="/account/profile/save" method="post">
+          <Field>
+            <Label for="profile-email">Email address</Label>
+            <Input id="profile-email" type="email" value={page.value.email} readonly />
+          </Field>
+          <Field>
+            <Label for="profile-first-name">First name</Label>
+            <Input autocomplete="given-name" id="profile-first-name" maxlength="100" name="firstName" value={page.value.firstName ?? ''} />
+          </Field>
+          <Field>
+            <Label for="profile-last-name">Last name</Label>
+            <Input autocomplete="family-name" id="profile-last-name" maxlength="100" name="lastName" value={page.value.lastName ?? ''} />
+          </Field>
+          <Button type="submit">Save</Button>
+        </form>
+      )
+    }
+  </Container>
+</SiteLayout>

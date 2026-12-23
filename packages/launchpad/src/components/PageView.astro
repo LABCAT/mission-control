@@ -13,6 +13,7 @@ import type { BlockComponentMap } from '@mission-control/rocketship-payload/rend
 import BaseLayout from './BaseLayout.astro'
 import LatestJobs from './LatestJobs.astro'
 import OrganisationDirectory from './OrganisationDirectory.astro'
+import RecentlyViewed from './RecentlyViewed.astro'
 import SiteNav from './SiteNav.astro'
 import { menuFor, type MenuView } from '../pages/menus'
 import type { PageView } from '../pages/view'
@@ -32,9 +33,11 @@ type Props = {
   allJobsLabel?: string
   /** Absolute share-image URL. Overrides the page's own `seo.image` when the site generates one. */
   image?: string
+  /** "Recently viewed" at the foot of the home page (S-007): browser-local, the one script the page ships. */
+  recentlyViewed?: boolean
 }
 
-const { allJobsHref, allJobsLabel, components, image, menus, siteUrl, tenant, view } =
+const { allJobsHref, allJobsLabel, components, image, menus, recentlyViewed, siteUrl, tenant, view } =
   Astro.props as Props
 
 // The head's JSON-LD, generated from the page (PJ-104): nothing to fill in, nothing to drift.
@@ -89,7 +92,7 @@ const text = (value: unknown): string | undefined =>
           heading={text(segment.block.heading)}
           jobs={latest?.jobs ?? []}
           locale={locale}
-          rssHref={latest?.rssHref}
+          rssHref={segment.block.rssLink === false ? undefined : latest?.rssHref}
           rssLabel={text(segment.block.rssLabel)}
           timezone={tenant.timezone ?? undefined}
         />
@@ -108,6 +111,8 @@ const text = (value: unknown): string | undefined =>
       ),
     )
   }
+
+  {recentlyViewed && view.path === '/' && <RecentlyViewed />}
 </BaseLayout>
 
 <style>

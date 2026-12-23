@@ -126,6 +126,38 @@ describe('block configs', () => {
     expect(validate('', {})).toBe(true)
   })
 
+  describe('optional item links @S-261', () => {
+    type Validate = (value: unknown, options: { siblingData?: Record<string, unknown> }) => string | true
+    const linkFieldsOf = (block: Block) => {
+      const items = block.fields.find((field) => 'name' in field && (field.name === 'items' || field.name === 'cards'))
+      const link = (items as { fields: { fields?: unknown[]; name?: string }[] }).fields.find((field) => field.name === 'link')
+      return Object.fromEntries(
+        (link!.fields as { name: string; validate: Validate }[]).map((field) => [field.name, field]),
+      )
+    }
+
+    it.each([
+      ['feature boxes', featureBoxesBlock],
+      ['card grid', cardGridBlock()],
+    ])('lets a %s item have no link', (_name, block) => {
+      const { href, label } = linkFieldsOf(block)
+
+      expect(label!.validate(undefined, { siblingData: {} })).toBe(true)
+      expect(label!.validate(null, { siblingData: { href: null, label: null } })).toBe(true)
+      expect(href!.validate(null, { siblingData: { href: null, label: null } })).toBe(true)
+      expect(href!.validate('', { siblingData: { href: '', label: '' } })).toBe(true)
+    })
+
+    it('refuses a half-filled link and an unsafe destination', () => {
+      const { href, label } = linkFieldsOf(featureBoxesBlock)
+
+      expect(label!.validate('', { siblingData: { href: '/jobs' } })).toEqual(expect.stringContaining('link text'))
+      expect(href!.validate('', { siblingData: { label: 'Jobs' } })).toEqual(expect.stringContaining('destination'))
+      expect(href!.validate('javascript:alert(1)', { siblingData: { label: 'Jobs' } })).toEqual(expect.stringContaining('http'))
+      expect(href!.validate('/jobs', { siblingData: { label: 'Jobs' } })).toBe(true)
+    })
+  })
+
   it('caps the site-settings header banner at one banner', () => {
     const field = headerBannerField()
 

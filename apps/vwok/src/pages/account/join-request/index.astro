@@ -1,0 +1,60 @@
+---
+/**
+ * `/account/join-request?decision=…&token=…` (PJ-82, S-063): where the existing owner lands from
+ * the "someone wants to join" email. Opening the link changes nothing, because mail scanners open
+ * links: the owner presses a button and the form posts. The button is the one in the link's
+ * `decision`, with the other one beside it. Never cached, never indexed.
+ */
+import Button from '@labcat2020/rocketship/components/Button'
+import Container from '@labcat2020/rocketship/components/Container'
+import { isJoinDecision } from '@mission-control/launchpad/employer'
+
+import SiteLayout from '../../../layouts/SiteLayout.astro'
+import { siteTenant } from '../../../brand'
+
+export const prerender = false
+
+Astro.response.headers.set('cache-control', 'private, no-store')
+Astro.response.headers.set('referrer-policy', 'no-referrer')
+
+const token = (Astro.url.searchParams.get('token') ?? '').slice(0, 200)
+const asked = Astro.url.searchParams.get('decision')
+const decision = isJoinDecision(asked) ? asked : 'approve'
+const done = Astro.url.searchParams.get('done')
+const error = Astro.url.searchParams.get('error')
+const messages: Record<string, string> = {
+  invalid_request: 'That request was not valid. Open the link in your email again.',
+  invalid_token: 'This link is invalid, has expired or was already used.',
+  rate_limited: 'Too many attempts. Wait a minute and try again.',
+  request_unavailable: 'This request can no longer be approved. A site manager can merge the organisations.',
+  unavailable: 'Something went wrong. Try again in a few minutes.',
+}
+---
+
+<SiteLayout noindex path="/account/join-request" title={`Join request | ${siteTenant.name}`}>
+  <Container>
+    <h1>Join request</h1>
+    {error && messages[error] && <p role="alert">{messages[error]}</p>}
+    {done === 'approve' && <p role="status">Approved. The person and their jobs now belong to your organisation.</p>}
+    {done === 'deny' && <p role="status">Declined. Nothing has changed. A site manager can still review it.</p>}
+    {
+      !done && token && (
+        <>
+          <p>
+            Someone signed up with the name of your organisation and asked to join it. If you approve, they and their jobs move
+            into your organisation. If you decline, nothing changes.
+          </p>
+          <form action="/account/join-request/submit" method="post">
+            <input type="hidden" name="token" value={token} />
+            <Button name="decision" type="submit" value={decision}>
+              {decision === 'approve' ? 'Approve' : 'Decline'}
+            </Button>
+            <Button name="decision" type="submit" value={decision === 'approve' ? 'deny' : 'approve'} variant="secondary">
+              {decision === 'approve' ? 'Decline' : 'Approve'}
+            </Button>
+          </form>
+        </>
+      )
+    }
+  </Container>
+</SiteLayout>

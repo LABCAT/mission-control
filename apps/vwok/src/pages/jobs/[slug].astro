@@ -1,6 +1,10 @@
 ---
 /**
- * `/jobs/{slug}` (PJ-37). The job page is built from `jobRoute`: a live job renders in full, an
+ * `/jobs/{slug}` is a job page, or, when no job has the slug, a filter page: `/jobs/{category}`,
+ * `/jobs/{type}` or `/jobs/{location}` (PJ-42, the legacy-shaped clean URLs). A job wins a clash,
+ * so a job URL that is already indexed never turns into a listing.
+ *
+ * The job page (PJ-37). The job page is built from `jobRoute`: a live job renders in full, an
  * expired one answers 200 with the closed notice and `noindex`, one past the tenant's window
  * answers 410, and an unknown slug answers 404. The view count loads from the proxy at
  * `/api/jobs/{id}/view`, which keeps the site key on the server.
@@ -13,15 +17,20 @@ import BrandHead from '../../components/BrandHead.astro'
 import NotFoundPage from '../../components/NotFoundPage.astro'
 import { siteEnv } from '../../env'
 import { jobRoute } from '../../job-route'
+import { listingResponse } from '../../listing-response'
 import { cmsFromEnv } from '../../site'
 
 const slug = Astro.params.slug ?? ''
 const origin = Astro.site?.origin ?? Astro.url.origin
-const route = await jobRoute({
-  cms: cmsFromEnv(await siteEnv()),
-  siteUrl: origin,
-  slug,
-})
+const cms = cmsFromEnv(await siteEnv())
+const route = await jobRoute({ cms, siteUrl: origin, slug })
+
+// No such job: it may be a filter page, served from the edge cache. Only then are the
+// taxonomies read, and only a listing's own 404 means the slug is nothing at all.
+if (route.kind === 'not-found') {
+  const listing = await listingResponse({ cms, origin, request: Astro.request, segments: [slug] })
+  if (listing.status !== 404) return listing
+}
 
 // Whether a job is live depends on the clock, and nothing writes when it expires.
 if (route.kind === 'job') Astro.response.headers.set(TIME_DERIVED_HEADER, '1')
