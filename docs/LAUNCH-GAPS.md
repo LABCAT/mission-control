@@ -1,6 +1,6 @@
 # Launch gaps: what is really missing from the 97 "planned" stories
 
-Audit of `docs/features/catalogue.yaml`, first against `main` at `9999609` (22 Dec 2026) and refreshed on 23 Dec 2026 against `main` at `4fb8ae4`. Merged since: #166, #168..#175 (job form, listing, applications screen, organisation account, disposable email, listing filters, description search). Open and counted as not done: #176 (e2e), #177 (alert form), #178 (featured, banner, recently viewed), #179 (job preview, edit, PDF), #154 and #121 (expiry, cache). Read from the code and tests only; nothing was run, so every "built" below is a static finding, not a live check.
+Audit of `docs/features/catalogue.yaml`, first against `main` at `9999609` (22 Dec 2026) and refreshed on 23 Dec 2026 against `main` at `94d9b95`. Merged since the first pass: #166, #168..#175, #178, #179 and #182 (job form, listing and filters, applications screen, organisation account, disposable email, description search, featured/banner/recently viewed, job preview/edit/PDF). Open and counted as not done: #176 (e2e), #177 (alert form), #154 and #121 (expiry, cache). Read from the code and tests only; nothing was run, so every "built" below is a static finding, not a live check.
 
 No story status was changed in this PR.
 
@@ -8,13 +8,13 @@ No story status was changed in this PR.
 
 | Verdict | Stories |
 | --- | --- |
-| Built (code and tests exist, catalogue just not updated) | 63 |
-| Partly built | 26 |
-| Missing | 8 |
+| Built (code and tests exist, catalogue just not updated) | 69 |
+| Partly built | 23 |
+| Missing | 5 |
 
 - **The catalogue is stale rather than the product thin.** The `planned` list predates the split into S-144..S-397. Most "planned" stories were rebuilt as finer stories that are already `built` (job page S-280..S-289, pages S-290..S-296, share images S-250..S-259, imports S-155/S-200..S-263, legacy URLs S-350..S-359, email S-180..S-189/S-380..S-389).
-- **The public listing hole is closed.** At `9999609` `apps/vwok` served no `/jobs`; merged #168, #174 and #175 now serve it with filters, 301s and description search. Featured-first ordering is open #178.
-- **Remaining gaps are small or in open PRs.** Expiry (#154 on #121), job preview, edit and PDF upload (#179), banner and recently viewed (#178), the alert form (#177). Not started: agencies, reject-with-reason, alert settings, audit log breadth, analytics, SMTP transport, welcome email.
+- **The public listing hole is closed.** At `9999609` `apps/vwok` served no `/jobs`; merged #168, #174 and #175 now serve it with filters, 301s and description search.  Featured-first ordering, the banner and recently viewed landed in #178 and #182.
+- **Remaining gaps are small or in open PRs.** Expiry (#154 on #121) and the alert form on the listing (#177). Not started: agencies, reject-with-reason, alert settings, audit log breadth, analytics, SMTP transport, welcome email.
 
 ## What a user cannot do today that vanuatuwok.vu did
 
@@ -22,7 +22,7 @@ Ranked by launch impact. Each ticket is independent unless it says otherwise.
 
 ### Blockers
 
-**L-1. Serve the job listing in vwok** — **done** by merged #168, #174 and #175. `/jobs`, the clean category/type/location pages, the empty-page `noindex`, salary and date filters, the 301 for junk parameters and description and location search are on `main` with tagged tests. Left: featured jobs above the list (S-012, open #178) and the alert form on the listing (open #177). The keyword search is word-by-word `ILIKE`, not Postgres full text. Founder decision: is that enough? The "volunteer jobs listed separately" rule is also hard-coded (S-016).
+**L-1. Serve the job listing in vwok** — **done** by merged #168, #174 and #175. `/jobs`, the clean category/type/location pages, the empty-page `noindex`, salary and date filters, the 301 for junk parameters and description and location search are on `main` with tagged tests. Featured jobs came with #178. Left: the alert form on the listing (open #177). The keyword search is word-by-word `ILIKE`, not Postgres full text. Founder decision: is that enough? The "volunteer jobs listed separately" rule is also hard-coded (S-016).
 
 **L-2. Employer posts a job** — **mostly done** by merged #166 (two-step form, plan chooser, checkout). Left: the rich-text editor (S-027), chip picker (S-030) and tenant settings for required and editable category (S-028); the Voluntary default band (S-029) is not confirmed.
 
@@ -36,7 +36,7 @@ Ranked by launch impact. Each ticket is independent unless it says otherwise.
 
 **L-5. Organisation self-service** — **done** by merged #173 (profile, billing email, ask for a public page).
 
-**L-6. Job form leftovers** (employer). Stories: S-034 (PDF upload), S-035 (preview), S-042 (edit a live job). All three are in **open PR #179** (migration `20261223_001355_job_editing_setting`, label `migration`, so the founder merges it). Its S-042 setting defaults to on, the old site's rule, so employers keep being unable to edit live jobs until a site manager switches it off.
+**L-6. Job form leftovers** — **done** by merged #179 (PDF upload, preview, live-job edit with the `editingNeedsApproval` setting, migration `20261223_001355_job_editing_setting`). The setting defaults to on, the old site's rule, so employers cannot edit live jobs until a site manager switches it off.
 
 **L-7. Email transport and the missing mail** (super admin). Stories: S-115, S-108.
 - `apps/cms/src/payload.config.ts` wires Cloudflare Email Sending only. The SMTP/Gmail OAuth2 adapter is built but not selectable per tenant. There is no welcome email, and verify and password-reset use Payload's default text.
@@ -52,7 +52,7 @@ Ranked by launch impact. Each ticket is independent unless it says otherwise.
 
 **L-11. Admin dashboard numbers** (S-106) and **overdue Xero invoices** (S-096): register `payload-cloudflare-analytics` in `apps/cms` and list overdue orders.
 
-**L-12. Header banner (S-003) and recently viewed (S-007).** Both are written but rendered nowhere on main. Open PR #178 draws them.
+**L-12. Header banner (S-003) and recently viewed (S-007)** — **done** by merged #178 and #182.
 
 ### Agencies (MVP in the catalogue, usage unknown)
 
@@ -73,14 +73,14 @@ Verdicts: **Built** = the code and a test exist; **Partly** = something real exi
 | --- | --- | --- | --- |
 | S-001 | Built | A visitor lands on the home page and sees the hero, search, feature boxes, latest jobs and page content | Blocks render in order (S-261/S-290/S-294); the hero search block is now `apps/vwok/src/components/JobSearchBlock.astro` (#168) and `/jobs` exists. |
 | S-002 | Built | A visitor uses the top, main and footer menus exactly as the site manager configured them | `packages/launchpad/src/pages/menus.ts` + `components/SiteNav.astro`; `menus.test.ts` (S-295). |
-| S-003 | Partly | A site manager sets one site-wide header banner with desktop and mobile images and a link | Field and import exist; nothing renders the banner on main. Open PR #178 draws it. |
+| S-003 | Built | A site manager sets one site-wide header banner with desktop and mobile images and a link | Merged #178: `launchpad/src/cms/header-banner.ts` and `BaseLayout.astro` draw the banner; tagged tests (`header-banner.test.ts`). |
 | S-004 | Built | A visitor reads the About, For Employers, Organisations, Volunteering and Terms pages | Pages and system pages: S-144/S-260/S-310; `packages/payload-jobs/src/system-pages.ts`, `collections/pages.integration.test.ts`. Page copy depends on the import. |
 | S-005 | Built | A visitor sends a message through the contact form and gets confirmation | Contact page + form block: S-320/S-323/S-324; `contact-page.ts`, `forms.ts`, `forms.integration.test.ts`. |
-| S-007 | Partly | A visitor sees their recently viewed jobs on the site without an account | Recording works; `RecentlyViewed.astro` is rendered by no page on main. Open PR #178 mounts it. |
+| S-007 | Built | A visitor sees their recently viewed jobs on the site without an account | Merged #178 and #182: `RecentlyViewed.astro` on the listing and pages, script inlined for the container-rendered listing; tagged `viewed-jobs.test.ts`, `listing-scripts.test.ts`. |
 | S-008 | Built | The public site is English only and declares its language correctly | `launchpad/src/components/BaseLayout.astro:62` sets `lang` from `resolveLocale(tenant)`; `tenant/locale.test.ts`. |
 | S-009 | Partly | A visitor using a keyboard or screen reader can use every public page | Lighthouse 100 is enforced for home, a job page and the demo listing (`apps/vwok/lighthouserc*.json`). Account, employer and alert pages have no a11y check. |
 | S-010 | Built | Each tenant's public site shows only its own branding, logo and theme tokens | `apps/vwok/src/brand.ts`, `launchpad/src/tenant/branding.ts`; `branding.test.ts`, `brand.test.ts`. Only vwok exists as a site app. |
-| S-012 | Partly | A visitor browses all live jobs, newest first, with featured jobs above the list | `/jobs` is served by vwok (#168, `pages/jobs/index.astro`). Featured jobs above the list are open PR #178. |
+| S-012 | Built | A visitor browses all live jobs, newest first, with featured jobs above the list | `/jobs` (#168) with featured jobs above the list (merged #178, `FEATURED_PLACEMENT` in `listing.ts`); tagged `listing.test.ts`. |
 | S-013 | Built | A visitor uses keyword search across job titles, descriptions, organisations and locations | Merged #175: title, company, description (`description_text` column, migration) and location, matched word by word with `ILIKE`. It is not Postgres full text, which the story names. `listing.test.ts` is tagged. |
 | S-014 | Built | A visitor filters jobs by location using a clean URL, including sub-locations | Merged #168: `/jobs/location/{slug}` clean routes (`pages/jobs/[slug]/[category].astro`, `jobs-listing-route.ts`); tagged tests. |
 | S-015 | Built | A visitor filters jobs by category using a clean URL | Merged #168: `/jobs/category/{slug}` clean routes (`pages/jobs/[slug]/[category].astro`, `jobs-listing-route.ts`); tagged tests. |
@@ -97,13 +97,13 @@ Verdicts: **Built** = the code and a test exist; **Partly** = something real exi
 | S-029 | Partly | An employer picks a job type and an optional salary band, with volunteer types defaulting to Voluntary | Merged #166 selects type and salary band. The Voluntary default is not confirmed. |
 | S-030 | Partly | An employer tags a job with one or more locations using the chip picker | Merged #166 uses a multi-select, not the chip picker. |
 | S-031 | Built | An employer chooses a close date up to the plan's maximum | Close-date input on `apps/vwok/src/pages/account/checkout/index.astro:102`; `checkout.ts` `closeDateProblem`; tagged `checkout.test.ts`, `job-status.test.ts`; JSON-LD `validThrough` via S-347. Ready to flip. |
-| S-034 | Missing | An employer uploads a PDF job description and it appears on the job page | Not on main. Open PR #179: draft-only PDF upload, `.pdf` extension, `%PDF` bytes and 10 MB checks, stored in R2. |
-| S-035 | Missing | An employer previews the job before choosing a plan | Not on main. Open PR #179: `/account/jobs/{id}/preview` renders the real `JobDetail`, `noindex`, no JobPosting, no view count. |
+| S-034 | Built | An employer uploads a PDF job description and it appears on the job page | Merged #179: draft-only PDF upload (`pages/account/jobs/[id]/pdf.ts`); `.pdf`, `%PDF` and 10 MB checks; tagged tests. |
+| S-035 | Built | An employer previews the job before choosing a plan | Merged #179: `/account/jobs/{id}/preview` renders the real `JobDetail`, `noindex`, no JobPosting; tagged tests. |
 | S-036 | Built | An employer chooses a plan that applies to the job's category and type and sees the price | Merged #166: plan chooser at `/account/checkout/plan`; eligibility and price come from `pricing.ts`. |
 | S-037 | Built | An employer applies a coupon and the quoted total is reduced correctly | Coupon field on the checkout page; tagged `coupons.test.ts`, `checkout.integration.test.ts`. Ready to flip. |
 | S-040 | Built | A trusted organisation's job goes live immediately and is invoiced afterwards | `publication.ts` (S-192/S-193), `organisations.ts` `trusted`; `publication.test.ts`. |
 | S-041 | Built | When moderation is on, a submitted job waits for a site manager before it goes live | `approval.ts`, `admin/ApproveJobButton.tsx` (S-194/S-195). |
-| S-042 | Missing | An employer edits a live job and the edit goes live without re-approval | Not on main. Open PR #179 adds the per-tenant setting `jobPublication.editingNeedsApproval` (default on = the employer cannot edit a live job; off = edits go live at once) with a migration. There is no re-approval queue. |
+| S-042 | Built | An employer edits a live job and the edit goes live without re-approval | Merged #179: `jobPublication.editingNeedsApproval` (migration). The default is on, which blocks live edits as the old site did; switched off, an edit goes live at once. There is no re-approval queue. |
 | S-044 | Built | An employer ends a job early or cancels a draft | `job-actions.ts`, `pages/account/jobs/[id]/[action].ts`; tagged in four test files. Ready to flip. |
 | S-045 | Missing | An agency posts a job for a client, as confidential or for an existing organisation | `agency` is only an organisation-kind flag. No client-on-job fields, no Confidential. |
 | S-046 | Partly | A site manager posts or edits a job for any organisation, and the organisation is invoiced | Staff can create and edit jobs in the Payload admin (jobs access). No verified path that raises the order and invoice for an admin-posted job. |
