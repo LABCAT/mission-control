@@ -23,9 +23,11 @@ if (!/@(localhost|127\.0\.0\.1)[:/]/.test(process.env.DATABASE_URL ?? '')) {
 const payload = await getPayload({ config })
 
 try {
-  // Two days ahead is always past the digest hour in any tenant time zone, and on a day after
-  // the alert was created, whatever time the test runs.
+  // Two days ahead is a day after the alert was created, whatever time the test runs. Noon UTC
+  // is the afternoon or evening in every time zone a tenant uses, so it is past the digest hour
+  // too: without pinning it, a run in the early hours (local) found no alert due.
   const now = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000)
+  now.setUTCHours(12, 0, 0, 0)
   const results = await runAlertDigest(payload, { now, secret: payload.secret })
   // The test reads this line.
   console.log(`E2E_DIGEST ${JSON.stringify(results)}`)
