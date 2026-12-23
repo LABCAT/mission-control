@@ -133,8 +133,10 @@ stories:
     status: built
     tests:
       - packages/launchpad/src/viewed-jobs/viewed-jobs.test.ts
+      - packages/launchpad/src/viewed-jobs/inline.test.ts
       - packages/launchpad/src/components/launch-gaps.test.ts
       - packages/launchpad/demo/build.test.ts
+      - apps/vwok/src/listing-scripts.test.ts
 
   # ---------------------------------------------------------------------------
   # Contact form and map (PJ-102)
