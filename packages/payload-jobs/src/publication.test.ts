@@ -13,8 +13,7 @@ import {
   type PublicationModeration,
   type PublicationPayment,
   type PublicationSettings,
-  type PublicationTrigger,
-} from './publication'
+  type PublicationTrigger, tenantAllowsLiveEdit } from './publication'
 
 const PAYMENTS: PublicationPayment[] = ['invoiced', 'none', 'paid']
 
@@ -169,5 +168,17 @@ describe('publication settings per tenant @S-193', () => {
   it('passes a malformed stored value through, so the rule holds the job', () => {
     const settings = tenantPublicationSettings({ jobPublication: { moderation: 'weekly' } })
     expect(publicationDecisionFor({ payment: 'paid', settings, trusted: true })).toBe('pending')
+  })
+})
+
+describe('tenantAllowsLiveEdit @S-042', () => {
+  it('keeps the old rule unless the site switched editingNeedsApproval off', () => {
+    expect(tenantAllowsLiveEdit(null)).toBe(false)
+    expect(tenantAllowsLiveEdit(undefined)).toBe(false)
+    expect(tenantAllowsLiveEdit({})).toBe(false)
+    expect(tenantAllowsLiveEdit({ jobPublication: null })).toBe(false)
+    expect(tenantAllowsLiveEdit({ jobPublication: { editingNeedsApproval: null } })).toBe(false)
+    expect(tenantAllowsLiveEdit({ jobPublication: { editingNeedsApproval: true } })).toBe(false)
+    expect(tenantAllowsLiveEdit({ jobPublication: { editingNeedsApproval: false } })).toBe(true)
   })
 })

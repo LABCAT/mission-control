@@ -167,6 +167,7 @@ export * from './retention'
 export * from './seed/vanuatu'
 export * from './seo-fields'
 export * from './slugs'
+export * from './job-files-access'
 export * from './site-keys'
 export * from './tenant-settings'
 export * from './system-pages'
@@ -681,7 +682,18 @@ const jobBoardPlugin =
         return [
           ...accountAuthEndpoints(accountAuth),
           // The employer's organisation, jobs and history for /account (PJ-82).
-          ...accountJobsEndpoints({ slugs, tenantsSlug, usersSlug: accountUsersSlug }),
+          ...accountJobsEndpoints({
+            // Where an employer's job PDF is stored (S-034); none, no upload.
+            documentsSlug:
+              options.documentsSlug === undefined
+                ? hostSlugs.has('documents')
+                  ? 'documents'
+                  : null
+                : options.documentsSlug,
+            slugs,
+            tenantsSlug,
+            usersSlug: accountUsersSlug,
+          }),
           // The seeker's own profile and sign-in options for /account (PJ-83).
           ...seekerAccountEndpoints({ rateLimiter: accountAuth.rateLimiter, tenantsSlug, usersSlug: accountUsersSlug }),
           // Email sign-in: magic link + code (PJ-109).

@@ -4,14 +4,14 @@
  * empty container when the browser is idle. The server renders the container empty and hidden,
  * so a visitor with no history (or no JavaScript) never sees a placeholder.
  *
- * The component needs a title and url for each id. Give it one of these:
+ * A job page records the job's title and path next to its id (`JobViewTracker`), so by default
+ * the list is drawn from the browser alone: no request, nothing sent to the server. `jobs`
+ * (entries already on the page) overrides the stored ones for an id.
  *
- * - `jobs`: entries already on the page, used as-is.
- * - `endpoint`: a URL that accepts `?ids=a,b,c` and returns `{ id, title, url }[]` as JSON.
- *
- * `jobs` wins when both are set. Nothing here fetches on the server; the endpoint is the site
- * app's job, and this component documents the contract rather than building it.
+ * It also reveals the "Viewed" pill on any card on the page that was drawn with `viewedSlot`.
  */
+import { RECENTLY_VIEWED_SCRIPT } from '../viewed-jobs/inline'
+
 type RecentlyViewedJob = {
   id: string
   title: string
@@ -21,15 +21,13 @@ type RecentlyViewedJob = {
 type Props = {
   /** Jobs already on this page, so the list needs no request. */
   jobs?: RecentlyViewedJob[]
-  /** JSON endpoint returning `RecentlyViewedJob[]` for `?ids=`. Ignored when `jobs` is set. */
-  endpoint?: string
   /** How many entries to show. The stored history is capped at 20 by the module. */
   limit?: number
   /** Heading, in the tenant's language. */
   label?: string
 }
 
-const { jobs, endpoint, limit = 5, label = 'Recently viewed' } = Astro.props as Props
+const { jobs, limit = 5, label = 'Recently viewed' } = Astro.props as Props
 
 // The JSON sits in the page and must not be able to close its own <script> element.
 const jobsJson = jobs ? JSON.stringify(jobs).replace(/</g, '\\u003c') : undefined
@@ -37,7 +35,6 @@ const jobsJson = jobs ? JSON.stringify(jobs).replace(/</g, '\\u003c') : undefine
 
 <section
   class="lp-recently-viewed"
-  data-endpoint={endpoint}
   data-limit={limit}
   data-recently-viewed
   hidden
@@ -52,76 +49,9 @@ const jobsJson = jobs ? JSON.stringify(jobs).replace(/</g, '\\u003c') : undefine
   }
 </section>
 
-<script>
-  import { list } from '../viewed-jobs'
-  import { whenIdle } from '../viewed-jobs/idle'
-
-  type RecentlyViewedJob = { id: string; title: string; url: string }
-
-  const section = document.querySelector<HTMLElement>('[data-recently-viewed]')
-  const listElement = section?.querySelector<HTMLUListElement>('[data-recently-viewed-list]')
-
-  const jobsOnPage = (): RecentlyViewedJob[] => {
-    const node = section?.querySelector<HTMLScriptElement>('[data-recently-viewed-jobs]')
-    if (!node?.textContent) return []
-
-    try {
-      const parsed: unknown = JSON.parse(node.textContent)
-      return Array.isArray(parsed) ? (parsed as RecentlyViewedJob[]) : []
-    } catch {
-      return []
-    }
-  }
-
-  const jobsFromEndpoint = async (endpoint: string, ids: string[]): Promise<RecentlyViewedJob[]> => {
-    try {
-      const url = new URL(endpoint, location.href)
-      url.searchParams.set('ids', ids.join(','))
-      const response = await fetch(url)
-      if (!response.ok) return []
-
-      const parsed: unknown = await response.json()
-      return Array.isArray(parsed) ? (parsed as RecentlyViewedJob[]) : []
-    } catch {
-      return []
-    }
-  }
-
-  const fill = async (): Promise<void> => {
-    if (!section || !listElement) return
-
-    const parsedLimit = Number(section.dataset.limit ?? '5')
-    const ids = list(parsedLimit)
-    if (ids.length === 0) return
-
-    const jobs = jobsOnPage()
-    let entries = jobs
-    if (entries.length === 0 && section.dataset.endpoint) {
-      entries = await jobsFromEndpoint(section.dataset.endpoint, ids)
-    }
-
-    const byId = new Map(entries.map((job) => [String(job.id), job]))
-    const fragment = document.createDocumentFragment()
-
-    for (const id of ids) {
-      const job = byId.get(id)
-      if (!job) continue
-
-      const item = document.createElement('li')
-      const link = document.createElement('a')
-      link.href = job.url
-      link.textContent = job.title
-      item.append(link)
-      fragment.append(item)
-    }
-
-    if (!fragment.childNodes.length) return
-    listElement.append(fragment)
-    section.hidden = false
-  }
-
-  if (section && listElement) whenIdle(fill)
-</script>
+{/* Inline, not bundled: a listing is rendered through Astro's container, which has no bundle
+manifest, so a bundled script would point at a source path that 404s in production. */}
+<script is:inline set:html={RECENTLY_VIEWED_SCRIPT}></script>
 
 <style>
   .lp-recently-viewed__title {

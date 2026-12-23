@@ -1,7 +1,7 @@
 ---
 /**
- * A listing page for this site: the theme's `JobsPage` with this site's head and no client
- * script. Every listing route renders it, so `/jobs`, `/jobs/{category}` and
+ * A listing page for this site: the theme's `JobsPage` with this site's head. The only client
+ * script is "Recently viewed" (S-007), which reads this browser's storage and nothing else. Every listing route renders it, so `/jobs`, `/jobs/{category}` and
  * `/jobs/{location}/{category}` cannot drift apart.
  */
 import JobsPage from '@mission-control/launchpad/components/JobsPage'
@@ -11,18 +11,22 @@ import type { JobsListingRoute } from '../jobs-listing-route'
 import BrandHead from './BrandHead.astro'
 
 type Props = {
+  /** Where the alert form's Turnstile widget gets its public site key (absent: no widget). */
+  alerts?: { turnstileSiteKey?: string }
   /** The canonical origin; a page rendered through the container has no `Astro.site`. */
   origin?: string
   route: Extract<JobsListingRoute, { kind: 'listing' }>
 }
 
-const { origin, route } = Astro.props as Props
+const { alerts, origin, route } = Astro.props as Props
 ---
 
 <JobsPage
+  alerts={alerts ?? {}}
   description={route.description}
   islands={false}
   path={route.path}
+  recentlyViewed
   siteUrl={origin ?? Astro.site?.origin ?? Astro.url.origin}
   tenant={siteTenant}
   title={route.title}

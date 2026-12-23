@@ -118,7 +118,7 @@ describe('demo site', () => {
     expect(html).not.toMatch(/<p[^>]*data-job-views/)
   })
 
-  it('ships no client JavaScript on a job page beyond the view beacon, under 1 KB min+gzip @S-289', () => {
+  it('ships no client JavaScript on a job page beyond the view beacon and the viewed-jobs recorder, under 1.1 KB min+gzip @S-289 @S-007', () => {
     const html = readFileSync(join(outDir, 'jobs', 'head-chef', 'index.html'), 'utf8')
     const assets = join(outDir, '_astro')
     const sources = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)].map((match) => match[1]!)
@@ -136,9 +136,12 @@ describe('demo site', () => {
 
     console.log(`job page JavaScript: ${total} B min+gzip across ${bytes.length} scripts`)
 
-    // Only the beacon: nothing is hydrated, and every script file belongs to it.
+    // The beacon (S-289) and the recorder that writes the job to this browser's viewed list
+    // (S-007, about 200 B on top of the beacon's 880): nothing is hydrated, and every script file belongs to one.
     expect(html).not.toContain('astro-island')
-    expect(total).toBeLessThan(1024)
-    for (const file of files) expect(readFileSync(file, 'utf8')).toContain('data-job-views')
+    expect(total).toBeLessThan(1100)
+    for (const file of files) {
+      expect(readFileSync(file, 'utf8')).toMatch(/data-job-views|data-viewed-job-id|lp:viewed-jobs/)
+    }
   })
 })

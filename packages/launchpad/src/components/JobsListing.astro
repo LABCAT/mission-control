@@ -16,6 +16,7 @@ import FilterBar from './FilterBar.astro'
 import JobCard from './JobCard.astro'
 import JobCardBody from './JobCardBody.astro'
 import Pagination from './Pagination.astro'
+import RecentlyViewed from './RecentlyViewed.astro'
 import { jobFilterControls, type JobListingView } from '../jobs/listing'
 import { SAVED_JOBS_SAVE_PATH } from '../saved-jobs'
 import { humaniseFilterValue } from '../tenant/filters'
@@ -41,6 +42,11 @@ type Props = {
    * save button as a plain form post and nothing else.
    */
   islands?: boolean
+  /**
+   * Draw "Recently viewed" below the list and the "Viewed" pill on each card (S-007). It is the
+   * one script a page with `islands` off ships, and it reads only this browser's storage.
+   */
+  recentlyViewed?: boolean
 }
 
 const {
@@ -53,9 +59,15 @@ const {
   noResultsMessage = 'No jobs match these filters.',
   alerts,
   islands = true,
+  recentlyViewed = false,
 } = Astro.props as Props
 
 const { filters: values } = view
+
+// With a featured block above, the list gets its own heading and the cards sit one level lower.
+const featuredHeading = 'Featured jobs'
+const allHeading = 'All jobs'
+const cardLevel = view.featured.length > 0 ? 3 : 2
 const controls = jobFilterControls(view.facets)
 
 // A query-string filter is switched on, so offer a way back to the unfiltered listing. The
@@ -89,32 +101,73 @@ const alertSummary = [
   />
 
   {
+    view.featured.length > 0 && (
+      <section aria-labelledby="lp-featured-title" class="lp-listing__featured">
+        <Typography>
+          <h2 id="lp-featured-title">{featuredHeading}</h2>
+        </Typography>
+        <Grid as="ul" columns={2}>
+          {view.featured.map((job) => (
+            <li>
+              {islands ? (
+                <JobCard headingLevel={3} job={job} locale={view.locale} timezone={timezone ?? undefined} />
+              ) : (
+                <JobCardBody
+                  headingLevel={3}
+                  job={job}
+                  locale={view.locale}
+                  saveAction={SAVED_JOBS_SAVE_PATH}
+                  timezone={timezone ?? undefined}
+                  viewedSlot={recentlyViewed}
+                />
+              )}
+            </li>
+          ))}
+        </Grid>
+      </section>
+    )
+  }
+
+  {
     view.total === 0 ? (
-      <Alert role="status" variant="info">
-        <p>{view.hasActiveFilters ? noResultsMessage : emptyMessage}</p>
-      </Alert>
+      // The featured jobs are not in the list, so a listing of only featured jobs is not empty.
+      view.featured.length === 0 && (
+        <Alert role="status" variant="info">
+          <p>{view.hasActiveFilters ? noResultsMessage : emptyMessage}</p>
+        </Alert>
+      )
     ) : (
-      <Grid as="ul" columns={2}>
-        {view.jobs.map((job) => (
-          <li>
-            {islands ? (
-              <JobCard headingLevel={2} job={job} locale={view.locale} timezone={timezone ?? undefined} />
-            ) : (
-              <JobCardBody
-                headingLevel={2}
-                job={job}
-                locale={view.locale}
-                saveAction={SAVED_JOBS_SAVE_PATH}
-                timezone={timezone ?? undefined}
-              />
-            )}
-          </li>
-        ))}
-      </Grid>
+      <>
+        {view.featured.length > 0 && (
+          <Typography>
+            <h2>{allHeading}</h2>
+          </Typography>
+        )}
+        <Grid as="ul" columns={2}>
+          {view.jobs.map((job) => (
+            <li>
+              {islands ? (
+                <JobCard headingLevel={cardLevel} job={job} locale={view.locale} timezone={timezone ?? undefined} />
+              ) : (
+                <JobCardBody
+                  headingLevel={cardLevel}
+                  job={job}
+                  locale={view.locale}
+                  saveAction={SAVED_JOBS_SAVE_PATH}
+                  timezone={timezone ?? undefined}
+                  viewedSlot={recentlyViewed}
+                />
+              )}
+            </li>
+          ))}
+        </Grid>
+      </>
     )
   }
 
   <Pagination href={view.href} page={view.page} totalPages={view.totalPages} />
+
+  {recentlyViewed && <RecentlyViewed />}
 
   {
     alerts && (
@@ -135,6 +188,12 @@ const alertSummary = [
     display: flex;
     flex-direction: column;
     gap: var(--rs-space-6);
+  }
+
+  .lp-listing__featured {
+    display: flex;
+    flex-direction: column;
+    gap: var(--rs-space-3);
   }
 
   .lp-listing__summary {

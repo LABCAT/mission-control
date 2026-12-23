@@ -1,14 +1,23 @@
 import {
   EMPTY_JOB_FORM,
+  JOB_FORM_NOTICES,
+  jobPreviewView,
   loadJobForm,
+  loadJobPreview,
+  removeJobPdf,
   SAFE_ID,
   saveJobForm,
+  uploadJobPdf,
   type JobForm,
   type JobFormClient,
   type JobFormProblem,
 } from '@mission-control/launchpad/account'
-import { clearSignInCookies, signInUrl } from '@mission-control/launchpad/sign-in'
+import type { JobDetailView } from '@mission-control/launchpad/jobs/detail'
+import { tenantFromSettings } from '@mission-control/launchpad/cms'
+import { ACCOUNT_PATH, clearSignInCookies, signInUrl } from '@mission-control/launchpad/sign-in'
 import { isSameOriginPost, readCookie, SESSION_COOKIE } from '@mission-control/launchpad/view-as'
+
+import { lexicalToHtml } from '@mission-control/rocketship-payload/richtext'
 
 import { siteTenant } from './brand'
 import { cmsFromEnv } from './site'
@@ -25,6 +34,8 @@ export type JobFormEnv = { CMS_URL?: string; SITE_KEY?: string }
 export const NEW_JOB_PATH = '/account/jobs/new'
 export const PLAN_CHOICE_PATH = '/account/checkout/plan'
 export const editJobPath = (id: number | string): string => `/account/jobs/${encodeURIComponent(String(id))}/edit`
+export const previewJobPath = (id: number | string): string => `/account/jobs/${encodeURIComponent(String(id))}/preview`
+export const jobPdfPath = (id: number | string): string => `/account/jobs/${encodeURIComponent(String(id))}/pdf`
 export const planChoicePath = (id: number | string): string => `${PLAN_CHOICE_PATH}?job=${encodeURIComponent(String(id))}`
 
 const clientFor = (env: JobFormEnv): JobFormClient | null =>
@@ -107,7 +118,7 @@ const FIELDS = [
 ] as const
 
 /** The posted form, read as strings and id lists. The CMS cleans and checks it again. */
-const readForm = (form: FormData): Omit<JobForm, 'descriptionPlain' | 'id'> => {
+const readForm = (form: FormData): Omit<JobForm, 'descriptionPlain' | 'id' | 'pdfName' | 'status'> => {
   const text = (name: string): string => {
     const value = form.get(name)
 
@@ -160,15 +171,25 @@ export const runJobFormPage = async (request: Request, env: JobFormEnv, id: null
     const result = await saveJobForm(client, token, { ...input, id })
     if (result.ok) {
       const saved = result.form.id ?? id ?? ''
+      // A live job (S-042) is already paid for: its change is live, so back to the dashboard.
+      if (id !== null && result.form.status === 'published') return redirectTo(`${ACCOUNT_PATH}?notice=job_updated`)
       // The first step (the basics) makes the draft and moves on to the details; the second goes to the plan.
       return redirectTo(id === null ? editJobPath(saved) : planChoicePath(saved))
     }
     if (result.code === 'not_authenticated') return expired()
     if (result.code === 'not_found') return { kind: 'not-found' }
 
+    // What the CMS knows and the form does not carry: whether the job is live, and its PDF.
+    const current = id === null ? null : await loadJobForm(client, token, id)
+
     return {
       error: result.code,
-      form: { ...EMPTY_JOB_FORM, ...input, id },
+      form: {
+        ...EMPTY_JOB_FORM,
+        ...input,
+        id,
+        ...(current?.ok ? { pdfName: current.form.pdfName, status: current.form.status } : {}),
+      },
       kind: 'ready',
       options,
       problems: result.problems,
@@ -178,7 +199,13 @@ export const runJobFormPage = async (request: Request, env: JobFormEnv, id: null
   if (id === null) return { error: null, form: EMPTY_JOB_FORM, kind: 'ready', options, problems: [] }
 
   const loaded = await loadJobForm(client, token, id)
-  if (loaded.ok) return { error: null, form: loaded.form, kind: 'ready', options, problems: [] }
+  if (loaded.ok) {
+    // `?pdf=` is the answer to the PDF form, as a key of the notice table, never text.
+    const pdf = new URL(request.url).searchParams.get('pdf')
+    const error = pdf && Object.hasOwn(JOB_FORM_NOTICES, pdf) ? pdf : null
+
+    return { error, form: loaded.form, kind: 'ready', options, problems: [] }
+  }
   if (loaded.code === 'not_authenticated') return expired()
   if (loaded.code === 'not_found') return { kind: 'not-found' }
   if (loaded.code === 'forbidden') return { kind: 'forbidden' }
@@ -207,3 +234,99 @@ export const loadPlanChoice = async (request: Request, env: JobFormEnv): Promise
   return { jobId, kind: 'ready', plans }
 }
 
+
+export type JobPreviewPage =
+  | { cookies: string[]; kind: 'redirect'; location: string }
+  | { kind: 'not-found' }
+  | { kind: 'unavailable' }
+  | { kind: 'ready'; view: JobDetailView }
+
+/**
+ * `/account/jobs/{id}/preview` (S-035): the job as the public page shows it, for the signed-in
+ * employer's own job. A read, so it works in a view-as session. Never cached, never indexed, and
+ * it has no public URL.
+ */
+export const loadJobPreviewPage = async (request: Request, env: JobFormEnv, id: string): Promise<JobPreviewPage> => {
+  const client = clientFor(env)
+  if (!client) return { kind: 'unavailable' }
+  if (!SAFE_ID.test(id)) return { kind: 'not-found' }
+
+  const token = readCookie(request.headers.get('cookie'), SESSION_COOKIE)
+  const here = previewJobPath(id)
+  if (!token) return { cookies: [], kind: 'redirect', location: signInUrl(here) }
+
+  const loaded = await loadJobPreview(client, token, id)
+  if (!loaded.ok) {
+    if (loaded.code === 'not_authenticated') {
+      return { cookies: clearSignInCookies({ secure: isSecure(request) }), kind: 'redirect', location: signInUrl(here) }
+    }
+
+    return loaded.code === 'not_found' || loaded.code === 'forbidden' ? { kind: 'not-found' } : { kind: 'unavailable' }
+  }
+
+  const settings = await cmsFromEnv(env)?.tenantSettings().catch(() => null)
+  const view = jobPreviewView({
+    job: loaded.job,
+    previewPath: here,
+    tenant: tenantFromSettings(settings, siteTenant),
+    toHtml: lexicalToHtml,
+  })
+
+  return view ? { kind: 'ready', view } : { kind: 'not-found' }
+}
+
+const refused = (status: number): Response =>
+  new Response(null, { headers: { 'cache-control': 'private, no-store' }, status })
+
+/** A PDF is at most 10 MB (as every document is); the body is checked by its declared size before it is read. */
+const PDF_BODY_MAX_BYTES = 10 * 1024 * 1024 + 256 * 1024
+
+/**
+ * `POST /account/jobs/{id}/pdf` (S-034): attach, replace or remove the PDF of a draft. Same
+ * origin only. The CMS decides everything (own draft, a real PDF, the size); this forwards the
+ * file and answers with a 303 back to the form and a `pdf` key, never text.
+ */
+export const handleJobPdf = async (request: Request, env: JobFormEnv, id: string): Promise<Response> => {
+  const client = clientFor(env)
+  if (!client) return refused(503)
+  if (!SAFE_ID.test(id)) return refused(404)
+  if (!isSameOriginPost(request)) return refused(403)
+
+  const headers = (location: string, cookies: string[] = []): Response => {
+    const response = new Response(null, {
+      headers: { 'cache-control': 'private, no-store', location, 'referrer-policy': 'no-referrer' },
+      status: 303,
+    })
+    for (const cookie of cookies) response.headers.append('set-cookie', cookie)
+
+    return response
+  }
+  const token = readCookie(request.headers.get('cookie'), SESSION_COOKIE)
+  const back = (key: string) => headers(`${editJobPath(id)}?pdf=${key}`)
+  if (!token) return headers(signInUrl(editJobPath(id)))
+
+  const declared = request.headers.get('content-length')?.trim()
+  if (!declared || !/^\d+$/.test(declared) || Number(declared) > PDF_BODY_MAX_BYTES) return back('invalid_job')
+
+  let data: FormData
+  try {
+    data = await request.formData()
+  } catch {
+    return refused(403)
+  }
+
+  const file = data.get('pdf')
+  const result =
+    data.get('remove') !== null
+      ? await removeJobPdf(client, token, id)
+      : file instanceof File
+        ? await uploadJobPdf(client, token, id, file)
+        : null
+  if (!result) return back('invalid_job')
+  if (result.ok) return back(data.get('remove') !== null ? 'pdf_removed' : 'pdf_saved')
+  if (result.code === 'not_authenticated') {
+    return headers(signInUrl(editJobPath(id)), clearSignInCookies({ secure: isSecure(request) }))
+  }
+
+  return back(result.code === 'not_found' ? 'not_found' : result.code === 'view_as_blocked' ? 'view_as_blocked' : 'invalid_job')
+}

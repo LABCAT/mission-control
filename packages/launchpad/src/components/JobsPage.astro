@@ -32,6 +32,8 @@ type Props = {
   alerts?: { action?: string; language?: string; turnstileSiteKey?: string }
   /** `false` ships no client script from the cards (see `JobsListing`). */
   islands?: boolean
+  /** "Recently viewed" below the list and the "Viewed" pill on cards (S-007); the one script such a page ships. */
+  recentlyViewed?: boolean
   /** The trail from the home page, when the section nests under CMS pages. */
   trail?: Breadcrumb[]
 }
@@ -47,6 +49,7 @@ const {
   noindex = false,
   alerts,
   islands = true,
+  recentlyViewed = false,
   trail = [
     { name: 'Home', path: '/' },
     { name: title, path },
@@ -72,6 +75,6 @@ const jsonLd = listingStructuredData({ description, siteUrl, tenant, title, trai
 >
   <slot name="head" slot="head" />
   <Container size="wide">
-    <JobsListing alerts={alerts} islands={islands} clearHref={clearHref} description={description} timezone={tenant.timezone} title={title} view={view} />
+    <JobsListing alerts={alerts} islands={islands} recentlyViewed={recentlyViewed} clearHref={clearHref} description={description} timezone={tenant.timezone} title={title} view={view} />
   </Container>
 </BaseLayout>

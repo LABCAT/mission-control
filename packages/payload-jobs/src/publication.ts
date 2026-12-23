@@ -148,6 +148,7 @@ export const publicationDecisionFor = ({
 export type TenantPublicationSource = {
   jobPublication?: null | {
     allowEndEarly?: boolean | null
+    editingNeedsApproval?: boolean | null
     moderation?: null | string
     newEmployerGoLive?: null | string
     trustOnApproval?: boolean | null
@@ -174,6 +175,14 @@ export const tenantPublicationSettings = (
     trustedGoLive: (stored.trustedGoLive ?? DEFAULT_PUBLICATION_SETTINGS.trustedGoLive) as PublicationTrigger,
   }
 }
+
+/**
+ * Whether an employer may edit their own live job (S-042). Only an explicit `false` on
+ * `editingNeedsApproval` allows it: unset, null or no tenant keeps the old site's rule (a job can
+ * only be edited before it is live).
+ */
+export const tenantAllowsLiveEdit = (tenant: null | TenantPublicationSource | undefined): boolean =>
+  tenant?.jobPublication?.editingNeedsApproval === false
 
 /** Whether a tenant lets employers end a live job early. Unset (or no tenant) is allowed, the old site's rule. */
 export const tenantAllowsEndEarly = (tenant: null | TenantPublicationSource | undefined): boolean =>

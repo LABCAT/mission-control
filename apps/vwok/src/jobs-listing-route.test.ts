@@ -184,14 +184,17 @@ const render = async (docs: unknown[], search = '', segments: string[] = []): Pr
 }
 
 describe('vwok jobs listing page', () => {
-  it('ships no client script and no island @S-012', async () => {
+  it('ships no client script but "Recently viewed", and no island @S-012 @S-007', async () => {
     const html = await render([chef])
 
     expect(html).toContain('Head Chef')
     expect(html).toContain('href="/jobs/head-chef"')
-    // No bundled or module script, no hydration: the filter bar is a plain GET form.
-    expect(html).not.toMatch(/<script[^>]+(src=|type="module")/)
+    // No hydration and no bundled script. The one script is "Recently viewed" (S-007), inline: it
+    // reads this browser's storage and nothing else. The filter bar is a plain GET form.
     expect(html).not.toContain('astro-island')
+    expect(html.match(/<script[^>]+(?:src=|type="module")[^>]*>/g) ?? []).toHaveLength(0)
+    expect(html).toContain("localStorage.getItem('lp:viewed-jobs')")
+    expect(html).toMatch(/<section[^>]*data-recently-viewed[^>]*hidden/)
     expect(html).toMatch(/<form[^>]+method="get"/)
   })
 
@@ -208,6 +211,72 @@ describe('vwok jobs listing page', () => {
     const html = await render([], 'q=zzz')
 
     expect(html).toContain('No jobs match these filters.')
+    expect(html).toMatch(/<meta name="robots" content="noindex/)
+  })
+})
+
+const KEY = '0x4AAAAAAAAAAAAAAAAAAAAA'
+
+/** The page as the listing route draws it, with the alert form on. */
+const renderWithAlerts = async (search: string, segments: string[] = [], turnstileSiteKey: null | string = KEY) => {
+  const { cms } = fakeCms()
+  const route = await jobsListingRoute({ cms, now: NOW, search, segments })
+  if (route.kind !== 'listing') throw new Error('expected a listing')
+
+  return container.renderToString(JobsListingView, { props: { alerts: { turnstileSiteKey: turnstileSiteKey ?? undefined }, route } })
+}
+
+describe('"Get these jobs by email" on the listing pages @S-373 @S-085', () => {
+  it('draws the alert form on /jobs, posting to the alerts route as a plain form @S-373', async () => {
+    const html = await renderWithAlerts('')
+
+    expect(html).toContain('Get these jobs by email')
+    expect(html).toMatch(/<form[^>]+action="\/alerts\/subscribe"[^>]+method="post"/)
+    expect(html).toMatch(/<input[^>]*name="email"/)
+    expect(html).toContain('By subscribing you agree')
+    expect(html).toContain('name="alert_website"')
+  })
+
+  it('carries the filters the visitor is looking at, so the alert is exactly that search @S-085', async () => {
+    const html = await renderWithAlerts('?q=cook&type=full-time', ['hospitality'])
+
+    expect(html).toMatch(/<input type="hidden" name="q" value="cook"/)
+    expect(html).toMatch(/<input type="hidden" name="type" value="full-time"/)
+    expect(html).toMatch(/<input type="hidden" name="category" value="hospitality"/)
+  })
+
+  it('draws it on a section page too @S-373', async () => {
+    const html = await renderWithAlerts('', ['hospitality'])
+
+    expect(html).toContain('Get these jobs by email')
+    expect(html).toMatch(/<input type="hidden" name="category" value="hospitality"/)
+  })
+
+  it('protects it with Turnstile, whose script is inline: adds no bundled script and no island @S-372 @S-373', async () => {
+    const html = await renderWithAlerts('')
+
+    expect(html).toContain(`&quot;sitekey&quot;:&quot;${KEY}&quot;`)
+    expect(html).toContain('name="cf-turnstile-response"')
+    expect(html).toContain('challenges.cloudflare.com/turnstile/v0/api.js?render=explicit')
+    // The listing is rendered through the container, which has no bundle: a hoisted script would
+    // point at a source path that does not exist in production.
+    // The one bundled script on the page is "Recently viewed" (S-007); Turnstile adds none.
+    expect(html.match(/<script[^>]+(?:src=|type="module")[^>]*>/g) ?? []).toHaveLength(1)
+    expect(html).not.toContain('astro-island')
+    expect(html).not.toContain('Turnstile.astro')
+  })
+
+  it('leaves the widget out without a site key, and still posts the form @S-373', async () => {
+    const html = await renderWithAlerts('', [], null)
+
+    expect(html).toContain('Get these jobs by email')
+    expect(html).not.toContain('cf-turnstile-response')
+    expect(html).not.toContain('challenges.cloudflare.com')
+  })
+
+  it('stays out of the index when filtered, like the page it is on @S-373', async () => {
+    const html = await renderWithAlerts('?q=cook')
+
     expect(html).toMatch(/<meta name="robots" content="noindex/)
   })
 })
@@ -245,8 +314,8 @@ describe('vwok listing filters and canonical URLs @S-017 @S-018 @S-024', () => {
     expect(html).toMatch(/<option[^>]*value="50000-100000"[^>]*selected/)
     expect(html).toContain('name="posted"')
     expect(html).toMatch(/<option[^>]*value="week"[^>]*selected/)
-    // The filter bar is a plain GET form: the page still ships no client script.
-    expect(html).not.toMatch(/<script[^>]+(src=|type="module")/)
+    // The filter bar is a plain GET form: no bundled script (the inline "Recently viewed" one is S-007's).
+    expect(html.match(/<script[^>]+(?:src=|type="module")[^>]*>/g) ?? []).toHaveLength(0)
   })
 
   it('asks the CMS for the band and the window, and reads them from the URL @S-017 @S-018', async () => {
