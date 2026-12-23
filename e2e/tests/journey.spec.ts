@@ -76,18 +76,13 @@ test.describe('the main journey', () => {
   })
 
   test('a visitor subscribes to a job alert and confirms it', async ({ page, request }) => {
-    // FINDING (reported on PJ-71): vwok never mounts the "Get these jobs by email" form. `/jobs`
-    // renders JobsPage without its `alerts` prop, so no page of the site has the form. Until it
-    // does, this posts to the site's real `/alerts/subscribe` route, with a token from the test
-    // widget on the sign-up page. Replace with the form once it is on the listing.
-    test.info().annotations.push({ description: 'alert sign-up form is not mounted on any page', type: 'finding' })
-    await page.goto('/employer/sign-up')
+    // The "Get these jobs by email" form on the public listing, submitted through the page.
+    await page.goto('/jobs')
+    const form = page.locator('section.lp-alert-signup form')
+    await form.locator('input[name="email"]').fill(seekerEmail)
     await turnstilePassed(page)
-    const token = await page.locator('input[name="cf-turnstile-response"]').first().inputValue()
-    const posted = await page.request.post('/alerts/subscribe', {
-      form: { alert_website: '', 'cf-turnstile-response': token, email: seekerEmail, frequency: 'daily' },
-    })
-    expect(posted.status()).toBe(200)
+    await form.getByRole('button', { name: 'Create alert' }).click()
+    await expect(page).toHaveURL(/\/alerts\//)
 
     const mail = await waitForMail(request, { after: state.startedAt, subject: /confirm/i, to: seekerEmail })
     await page.goto(linkPathIn(mail, '/alerts/confirm/'))
