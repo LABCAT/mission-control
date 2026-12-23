@@ -30,7 +30,7 @@ describe('job preview @S-035', () => {
     const view = jobPreviewView({ job, previewPath: PATH, tenant, toHtml: () => '' })!
     const live = jobDetailView({
       detail: toJobDetail(job as never, { descriptionHtml: plainDescriptionHtml(job.description) })!,
-      settings: tenantJobPageSettings(tenant),
+      settings: tenantJobPageSettings({}),
       status: 'live',
       tenant,
     })
