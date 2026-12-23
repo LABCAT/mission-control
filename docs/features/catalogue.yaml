@@ -3285,10 +3285,10 @@ stories:
   - id: S-289
     area: Public site
     role: seeker
-    story: "The job page ships no client JavaScript beyond the view beacon."
+    story: "The job page ships no client JavaScript beyond the view beacon and the recently viewed recorder."
     steps:
       - "Build the demo site and count the scripts on a job page."
-    expected: "The page's only script is the view-count beacon, and it is served as one small module; the page HTML renders with JavaScript turned off."
+    expected: "The page's only scripts are the view-count beacon and the recorder that stores the job in this browser for the recently viewed list (S-007), together under 1.1 KB min+gzip (the beacon alone was 876 B); nothing is hydrated, and the page HTML renders with JavaScript turned off."
     settings:
       - jobs.publicJobViews
     mvp: true
