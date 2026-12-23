@@ -48,6 +48,7 @@ import * as migration_20261222_015851_saved_jobs_legacy_ref from './20261222_015
 import * as migration_20261222_033440_alert_digest from './20261222_033440_alert_digest';
 import * as migration_20261222_043322_employer_signup from './20261222_043322_employer_signup';
 import * as migration_20261222_205911_latest_jobs_and_search_blocks from './20261222_205911_latest_jobs_and_search_blocks';
+import * as migration_20261222_231239_job_description_search_text from './20261222_231239_job_description_search_text';
 
 export const migrations = [
   {
@@ -298,6 +299,11 @@ export const migrations = [
   {
     up: migration_20261222_205911_latest_jobs_and_search_blocks.up,
     down: migration_20261222_205911_latest_jobs_and_search_blocks.down,
-    name: '20261222_205911_latest_jobs_and_search_blocks'
+    name: '20261222_205911_latest_jobs_and_search_blocks',
+  },
+  {
+    up: migration_20261222_231239_job_description_search_text.up,
+    down: migration_20261222_231239_job_description_search_text.down,
+    name: '20261222_231239_job_description_search_text'
   },
 ];

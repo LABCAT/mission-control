@@ -299,12 +299,15 @@ stories:
     story: "A visitor uses keyword search across job titles, descriptions, organisations and locations."
     steps:
       - "Enter a keyword in the search box and submit."
-    expected: "Results match the keyword through Postgres full-text search, with a clean results URL and empty-state copy."
+    expected: "Results contain every word of the keyword, in any order and as part of longer words, in the job title, the organisation name, the description (kept as plain text in a hidden, stored column) or a location name (with its sub-locations), via Postgres ILIKE matching on stored text, with a clean results URL and empty-state copy."
     settings:
       - search.keyword
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/launchpad/src/jobs/listing.test.ts
+      - packages/payload-jobs/src/job-search-text.test.ts
+      - packages/payload-jobs/src/collections/jobs.test.ts
 
   - id: S-014
     area: Search and listings

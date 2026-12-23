@@ -294,6 +294,20 @@ export type ListingWhereOptions = {
   now?: Date
 }
 
+/** The locations (and their sub-locations) whose name contains every word of a keyword, any case. */
+const keywordLocationIDs = (locations: readonly ListingLocationRef[], keyword: string): number[] => {
+  const words = keyword.toLowerCase().split(/\s+/).filter(Boolean)
+  if (words.length === 0) return []
+  const ids = new Set<number>()
+  for (const location of locations) {
+    const name = location.name.toLowerCase()
+    if (!words.every((word) => name.includes(word))) continue
+    for (const id of locationDescendantIDs(locations, location.slug)) ids.add(id)
+  }
+
+  return [...ids]
+}
+
 /**
  * The Payload query for a filter set: live jobs only, plus the filters the URL asked for.
  * Expired jobs keep their own page and never appear in a listing.
@@ -308,7 +322,18 @@ export const listingWhere = ({
   const keyword = filters.q?.trim()
   if (keyword) {
     // `companyName` defaults to the organisation's name (PJ-19), so this searches company too.
-    and.push({ or: [{ companyName: { like: keyword } }, { title: { like: keyword } }] })
+    // `descriptionText` is the description as plain text, kept by a hook (S-013): the description
+    // itself is Lexical JSON, which Postgres can't match.
+    const keywordMatches: CmsWhere[] = [
+      { companyName: { like: keyword } },
+      { title: { like: keyword } },
+      { descriptionText: { like: keyword } },
+    ]
+    // A location whose name has every word of the keyword matches, with its sub-locations: the
+    // job names the place by relation, so its name isn't in any column of the job.
+    const placeIDs = keywordLocationIDs(facets.locations, keyword)
+    if (placeIDs.length > 0) keywordMatches.push({ location: { in: placeIDs } })
+    and.push({ or: keywordMatches })
   }
 
   const categoryID = idOfSlug(facets.categories, filters.category)
