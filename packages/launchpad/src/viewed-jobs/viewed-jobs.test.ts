@@ -145,6 +145,25 @@ describe('recently viewed entries @S-007', () => {
     expect(entries()).toEqual([{ id: 'e', title: 'Fine', url: '/jobs/fine' }])
   })
 
+  it('refuses a link a browser would resolve off-site once it strips tabs and newlines', () => {
+    const tricks = ['/\t//evil.example/', '/\n/evil.example/', '/\r/evil.example/', '/ /evil.example', '/\\evil.example', '/\u0000/evil.example']
+    storage.setItem(VIEWED_JOBS_KEY, JSON.stringify(tricks.map((_, index) => String(index))))
+    storage.setItem(
+      VIEWED_JOBS_ENTRIES_KEY,
+      JSON.stringify(Object.fromEntries(tricks.map((url, index) => [String(index), { title: 'Trick', url }]))),
+    )
+
+    expect(entries()).toEqual([])
+  })
+
+  it('checks the resolved link against the page origin when there is one', () => {
+    vi.stubGlobal('location', { origin: 'https://vanuatuwok.vu' })
+    storage.setItem(VIEWED_JOBS_KEY, JSON.stringify(['a']))
+    storage.setItem(VIEWED_JOBS_ENTRIES_KEY, JSON.stringify({ a: { title: 'Fine', url: '/jobs/fine?x=1' } }))
+
+    expect(entries()).toEqual([{ id: 'a', title: 'Fine', url: '/jobs/fine?x=1' }])
+  })
+
   it('survives malformed storage and does nothing when storage is unavailable', () => {
     storage.setItem(VIEWED_JOBS_ENTRIES_KEY, '[1,2')
     expect(entries()).toEqual([])

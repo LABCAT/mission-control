@@ -54,9 +54,26 @@ export const VIEWED_JOBS_ENTRIES_KEY = 'lp:viewed-jobs:entries'
 /** A job as the "Recently viewed" list draws it. Kept in the browser, so the list needs no request. */
 export type ViewedJobEntry = { id: string; title: string; url: string }
 
-/** A same-site path only: the value comes from storage, so it is never trusted as a link. */
-const isSitePath = (value: unknown): value is string =>
-  typeof value === 'string' && value.startsWith('/') && !value.startsWith('//') && !value.includes('\\')
+/**
+ * A path on this site only: the value comes from storage, so it is never trusted as a link.
+ * Browsers drop tabs and newlines inside a URL (`/<tab>/evil.example` becomes `//evil.example`),
+ * so control characters, spaces and backslashes are refused outright, and where a page exists
+ * the resolved link must still be on its own origin.
+ */
+const isSitePath = (value: unknown): value is string => {
+  if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//')) return false
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u0020\u007f\\]/.test(value)) return false
+
+  const origin = (globalThis as { location?: { origin?: string } }).location?.origin
+  if (!origin || origin === 'null') return true
+
+  try {
+    return new URL(value, origin).origin === origin
+  } catch {
+    return false
+  }
+}
 
 const storedEntries = (): Record<string, unknown> => {
   try {
