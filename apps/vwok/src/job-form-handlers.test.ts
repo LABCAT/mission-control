@@ -242,7 +242,7 @@ describe('job preview page @S-035', () => {
 })
 
 describe('job PDF post @S-034', () => {
-  const upload = (file: File | null, { headers = { ...COOKIE, origin: ORIGIN }, remove = false, length = '2048' } = {}) => {
+  const upload = (file: File | null, { headers = { ...COOKIE, origin: ORIGIN } as Record<string, string>, remove = false, length = '2048' } = {}) => {
     const body = new FormData()
     if (file) body.set('pdf', file)
     if (remove) body.set('remove', '1')
