@@ -547,7 +547,7 @@ describe('listingCache', () => {
 
   it('keeps the URL canonical, so one listing has one entry', () => {
     // Parameter order, `?page=1` and a dropped parameter all describe the same page.
-    expect(keyFor('?q=chef&location=port-vila').key).toBe('vwok:html:0:/jobs?location=port-vila&q=chef')
+    expect(keyFor('?location=port-vila&q=chef').key).toBe('vwok:html:0:/jobs?q=chef&location=port-vila')
     expect(keyFor('?page=1')).toEqual(keyFor(''))
     expect(keyFor('?utm_source=newsletter').key).toBe('vwok:html:0:/jobs')
     expect(keyFor('?q=chef&utm_source=newsletter').key).toBe('vwok:html:0:/jobs?q=chef')
