@@ -107,6 +107,12 @@ describe('legacyRedirect: job taxonomies → clean filter URLs @S-351', () => {
     expect(locationOf(legacyRedirect({ pathname: '/job-salary/' }))).toBe('/jobs')
   })
 
+  it('leaves the employer sign-up page and its POST alone (PJ-71)', () => {
+    expect(legacyRedirect({ pathname: '/employer/sign-up' })).toBeNull()
+    expect(legacyRedirect({ pathname: '/employer/sign-up/submit' })).toBeNull()
+    expect(locationOf(legacyRedirect({ pathname: '/employer/about' }))).toBe('/employers')
+  })
+
   it('keeps a taxonomy feed on its taxonomy page @S-351', () => {
     expect(locationOf(legacyRedirect({ pathname: '/job-category/education/feed/' }))).toBe('/jobs/education')
     expect(locationOf(legacyRedirect({ pathname: '/job-type/contract/feed/' }))).toBe('/jobs/contract')
