@@ -172,7 +172,10 @@ test.describe('the main journey', () => {
     await expect(page.getByRole('heading', { level: 1, name: jobTitle })).toBeVisible()
 
     // The listing, and one clean filter URL, show it.
-    await page.goto('/jobs')
+    // The listing is edge-cached for five minutes under purge tags, and nothing in the repo purges
+    // it when a job publishes (reported on PR #176), so a nonce query reads past the empty copy
+    // the first test cached.
+    await page.goto(`/jobs?e2e=live-${run}`)
     await expect(page.getByText(jobTitle).first()).toBeVisible()
     const clean = await page.goto('/jobs/hospitality')
     expect(clean?.status()).toBe(200)
@@ -246,7 +249,8 @@ test.describe('the main journey', () => {
     await page.goto(`/jobs/${state.jobSlug}/apply`)
     await expect(page.getByText('no longer accepting applications')).toBeVisible()
 
-    await page.goto('/jobs')
+    await page.goto(`/jobs?e2e=expired-${run}`)
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     await expect(page.getByText(jobTitle)).toHaveCount(0)
   })
 })
