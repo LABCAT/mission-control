@@ -26,10 +26,12 @@ function run(){
 var ids=[],known={};
 try{
 var raw=JSON.parse(localStorage.getItem('${VIEWED_JOBS_KEY}')||'[]');
-if(Array.isArray(raw))ids=raw.filter(function(id,i){return typeof id==='string'&&id&&raw.indexOf(id)===i});
-var saved=JSON.parse(localStorage.getItem('${VIEWED_JOBS_ENTRIES_KEY}')||'{}');
-if(saved&&typeof saved==='object'&&!Array.isArray(saved))known=saved;
+if(Array.isArray(raw))ids=raw.filter(function(id,i){return typeof id==='string'&&id&&raw.indexOf(id)===i})
 }catch(e){return}
+try{
+var saved=JSON.parse(localStorage.getItem('${VIEWED_JOBS_ENTRIES_KEY}')||'{}');
+if(saved&&typeof saved==='object'&&!Array.isArray(saved))known=saved
+}catch(e){}
 if(!ids.length)return;
 [].slice.call(document.querySelectorAll('[data-job-id]')).forEach(function(card){
 if(ids.indexOf(card.getAttribute('data-job-id'))<0)return;

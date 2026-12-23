@@ -137,6 +137,19 @@ describe('the inline recently viewed script @S-007', () => {
     expect(none.section.hidden).toBe(true)
   })
 
+  it('still shows the Viewed pill when the stored titles are corrupt, since the ids are separate', () => {
+    const storage = new MemoryStorage()
+    storage.setItem(VIEWED_JOBS_KEY, JSON.stringify(['/jobs/baker']))
+    storage.setItem(VIEWED_JOBS_ENTRIES_KEY, '{"/jobs/baker":')
+    const dom = page({ cards: ['/jobs/baker'] })
+
+    run(storage, dom)
+
+    expect(dom.cards[0]!.label.classes.has('lp-job__viewed--shown')).toBe(true)
+    expect(dom.list.children).toHaveLength(0)
+    expect(dom.section.hidden).toBe(true)
+  })
+
   it('uses the jobs the page carries over what is stored', () => {
     const storage = new MemoryStorage()
     vi.stubGlobal('localStorage', storage)

@@ -130,7 +130,8 @@ const recentlyViewedJobs = jobs.map((job) => ({
 
   {/*
     Last block on the page: when it appears on idle it only extends the document, so nothing
-    already in the viewport moves (CLS stays 0). A site app can also pass `endpoint` instead.
+    already in the viewport moves (CLS stays 0). With no `jobs`, the list uses the titles a job page
+    stored in this browser.
   */}
   <Container size="wide">
     <RecentlyViewed jobs={recentlyViewedJobs} />
