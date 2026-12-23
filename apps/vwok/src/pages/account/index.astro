@@ -77,7 +77,9 @@ const day = (value: null | string): string => (value ? value.slice(0, 10) : '–
         <li><a href="/account/sign-in-options">Sign-in options</a></li>
       </ul>
     </nav>
+    <p><a href="/account/organisation">Your organisation and billing email</a> (organisation owners)</p>
     <p><a href="/account/team">Manage your team</a> (organisation owners)</p>
+    <p><Button href="/account/jobs/new">Post a job</Button></p>
     <p><a href="/account/job-applications">Applications for your jobs</a></p>
 
     <nav aria-label="Account sections">
@@ -113,6 +115,12 @@ const day = (value: null | string): string => (value ? value.slice(0, 10) : '–
                   <td>
                     {job.status === 'draft' && job.planId != null && (
                       <Button href={`/account/checkout?job=${encodeURIComponent(String(job.id))}&plan=${encodeURIComponent(String(job.planId))}`} size="small" aria-label={`Pay for: ${job.title ?? 'job'}`}>Pay</Button>
+                    )}
+                    {job.status === 'draft' && job.planId == null && (
+                      <Button href={`/account/checkout/plan?job=${encodeURIComponent(String(job.id))}`} size="small" aria-label={`Choose a plan for: ${job.title ?? 'job'}`}>Choose plan</Button>
+                    )}
+                    {job.status === 'draft' && (
+                      <Button href={`/account/jobs/${encodeURIComponent(String(job.id))}/edit`} variant="secondary" size="small" aria-label={`Edit: ${job.title ?? 'job'}`}>Edit</Button>
                     )}
                     {job.actions.map((action) => (
                       <form action={`/account/jobs/${encodeURIComponent(String(job.id))}/${action}`} method="post">

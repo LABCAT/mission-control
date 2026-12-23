@@ -1009,9 +1009,9 @@ export interface FeatureBoxesBlock {
     icon?: string | null;
     title: string;
     body?: string | null;
-    link: {
-      label: string;
-      href: string;
+    link?: {
+      label?: string | null;
+      href?: string | null;
       variant?: ('primary' | 'secondary') | null;
     };
     id?: string | null;
@@ -1043,9 +1043,9 @@ export interface CardGridBlock {
     image?: (number | null) | Media;
     title: string;
     body?: string | null;
-    link: {
-      label: string;
-      href: string;
+    link?: {
+      label?: string | null;
+      href?: string | null;
       variant?: ('primary' | 'secondary') | null;
     };
     id?: string | null;
@@ -1890,6 +1890,7 @@ export interface Job {
   id: number;
   tenant?: (number | null) | Tenant;
   title: string;
+  descriptionText?: string | null;
   /**
    * Made from the title when left empty. Unique in the tenant.
    */
@@ -3750,6 +3751,7 @@ export interface AddOnsSelect<T extends boolean = true> {
 export interface JobsSelect<T extends boolean = true> {
   tenant?: T;
   title?: T;
+  descriptionText?: T;
   slug?: T;
   status?: T;
   publishedAt?: T;

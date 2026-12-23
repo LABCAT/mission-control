@@ -688,6 +688,31 @@ describe('account auth endpoints', () => {
       expect(user.tenants[0]).toMatchObject({ role: 'seeker', tenant: tenantA.id })
     })
 
+    it('refuses a disposable email domain the same way whether or not the account exists @S-137', async () => {
+      const fresh = `seeker-${++counter}-${runId}@mailinator.com`
+      const taken = await createUser({ email: `taken-${++counter}-${runId}@box.mailinator.com`, tenant: tenantA })
+
+      const refused = await register(tenantA, fresh)
+      const refusedExisting = await register(tenantA, taken)
+
+      expect(refused.status).toBe(400)
+      expect(refused.body).toMatchObject({ error: { code: 'disposable_email' } })
+      expect(refusedExisting.status).toBe(refused.status)
+      expect(refusedExisting.body).toEqual(refused.body)
+      expect(sent).toHaveLength(0)
+
+      const users = await payload.find({
+        collection: 'users',
+        overrideAccess: true,
+        where: { email: { equals: fresh } },
+      })
+      expect(users.totalDocs).toBe(0)
+    })
+
+    it('still registers a normal domain @S-137', async () => {
+      expect((await register(tenantA, newEmail('normal'))).status).toBe(202)
+    })
+
     it('rejects a bad email or a weak password', async () => {
       expect((await register(tenantA, 'not-an-email')).status).toBe(400)
       expect((await register(tenantA, newEmail('weak'), { password: 'short' })).status).toBe(400)

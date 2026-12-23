@@ -19,7 +19,7 @@
 meta:
   title: Mission Control features catalogue
   version: 1
-  updated: 2026-11-24
+  updated: 2026-12-22
   sources:
     - docs/migration/STATUS.md
     - docs/migration/PROPOSAL-ROLES.md
@@ -291,12 +291,15 @@ stories:
     story: "A visitor uses keyword search across job titles, descriptions, organisations and locations."
     steps:
       - "Enter a keyword in the search box and submit."
-    expected: "Results match the keyword through Postgres full-text search, with a clean results URL and empty-state copy."
+    expected: "Results contain every word of the keyword, in any order and as part of longer words, in the job title, the organisation name, the description (kept as plain text in a hidden, stored column) or a location name (with its sub-locations), via Postgres ILIKE matching on stored text, with a clean results URL and empty-state copy."
     settings:
       - search.keyword
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/launchpad/src/jobs/listing.test.ts
+      - packages/payload-jobs/src/job-search-text.test.ts
+      - packages/payload-jobs/src/collections/jobs.test.ts
 
   - id: S-014
     area: Search and listings
@@ -354,8 +357,10 @@ stories:
     settings:
       - search.filters.salary
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/launchpad/src/jobs/listing.test.ts
+      - apps/vwok/src/jobs-listing-route.test.ts
 
   - id: S-018
     area: Search and listings
@@ -367,8 +372,10 @@ stories:
     settings:
       - search.filters.datePosted
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/launchpad/src/jobs/listing.test.ts
+      - apps/vwok/src/jobs-listing-route.test.ts
 
   - id: S-019
     area: Search and listings
@@ -459,8 +466,10 @@ stories:
     settings:
       - seo.canonical
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/launchpad/src/jobs/listing.test.ts
+      - apps/vwok/src/jobs-listing-route.test.ts
 
   # ---------------------------------------------------------------------------
   # Job posting (employer)
@@ -493,8 +502,12 @@ stories:
     settings:
       - jobs.drafts
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/job-form.test.ts
+      - packages/payload-jobs/src/account-jobs.integration.test.ts
+      - packages/launchpad/src/account/job-form.test.ts
+      - apps/vwok/src/job-form-handlers.test.ts
 
   - id: S-027
     area: Job posting
@@ -806,8 +819,9 @@ stories:
     expected: "The page shows title, organisation, locations, type, salary, description, PDF, how to apply, close date and print styles."
     settings: []
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/launchpad/src/components/components.test.ts
 
   - id: S-048
     area: Job page
@@ -988,7 +1002,11 @@ stories:
       - organisations.profile
     mvp: true
     status: planned
-    tests: []
+    tests:
+      - packages/payload-jobs/src/account-organisation.integration.test.ts
+      - packages/payload-jobs/src/organisation-profile.test.ts
+      - packages/launchpad/src/account/organisation.test.ts
+      - apps/vwok/src/organisation-handlers.test.ts
 
   - id: S-060
     area: Organisations
@@ -1077,7 +1095,10 @@ stories:
       - organisations.pagesPublicByDefault
     mvp: true
     status: planned
-    tests: []
+    tests:
+      - packages/payload-jobs/src/account-organisation.integration.test.ts
+      - packages/payload-jobs/src/organisation-profile.test.ts
+      - apps/vwok/src/organisation-handlers.test.ts
 
   - id: S-066
     area: Organisations
@@ -1091,7 +1112,8 @@ stories:
       - organisations.pageApproval
     mvp: true
     status: planned
-    tests: []
+    tests:
+      - packages/payload-jobs/src/account-organisation.integration.test.ts
 
   - id: S-067
     area: Organisations
@@ -1117,8 +1139,12 @@ stories:
     settings:
       - billing.invoiceEmail
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/account-organisation.integration.test.ts
+      - packages/payload-jobs/src/organisation-profile.test.ts
+      - packages/launchpad/src/account/organisation.test.ts
+      - apps/vwok/src/organisation-handlers.test.ts
 
   - id: S-069
     area: Organisations
@@ -2793,6 +2819,9 @@ stories:
     status: built
     tests:
       - packages/payload-wp-import/src/importers/pages.test.ts
+      - packages/payload-wp-import/src/importers/pages.integration.test.ts
+      - packages/rocketship-payload/src/blocks.test.ts
+      - packages/rocketship-payload/src/astro/renderers.test.ts
 
   - id: S-262
     area: Import and cutover
@@ -2866,8 +2895,9 @@ stories:
     settings:
       - security.blockDisposableEmails
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/account-auth.test.ts
 
   - id: S-138
     area: Security
