@@ -1529,6 +1529,7 @@ stories:
       - packages/payload-jobs-alerts/src/service.integration.test.ts
       - packages/payload-jobs-alerts/src/endpoints.integration.test.ts
       - apps/vwok/src/alerts.test.ts
+      - apps/vwok/src/jobs-listing-route.test.ts
 
   - id: S-086
     area: Job alerts
@@ -1636,6 +1637,7 @@ stories:
     tests:
       - packages/payload-jobs-alerts/src/endpoints.integration.test.ts
       - packages/payload-jobs-alerts/src/filters.test.ts
+      - apps/vwok/src/jobs-listing-route.test.ts
 
   - id: S-373
     area: Job alerts
@@ -1651,6 +1653,8 @@ stories:
       - packages/launchpad/src/components/alerts-components.test.ts
       - packages/launchpad/src/alerts/alerts.test.ts
       - apps/vwok/src/alerts.test.ts
+      - apps/vwok/src/jobs-listing-route.test.ts
+      - apps/vwok/src/listing-response.test.ts
       - .github/scripts/site-key-smoke.test.ts
 
   - id: S-374

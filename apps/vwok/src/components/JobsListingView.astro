@@ -11,15 +11,18 @@ import type { JobsListingRoute } from '../jobs-listing-route'
 import BrandHead from './BrandHead.astro'
 
 type Props = {
+  /** Where the alert form's Turnstile widget gets its public site key (absent: no widget). */
+  alerts?: { turnstileSiteKey?: string }
   /** The canonical origin; a page rendered through the container has no `Astro.site`. */
   origin?: string
   route: Extract<JobsListingRoute, { kind: 'listing' }>
 }
 
-const { origin, route } = Astro.props as Props
+const { alerts, origin, route } = Astro.props as Props
 ---
 
 <JobsPage
+  alerts={alerts ?? {}}
   description={route.description}
   islands={false}
   path={route.path}

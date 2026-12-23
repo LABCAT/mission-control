@@ -212,6 +212,71 @@ describe('vwok jobs listing page', () => {
   })
 })
 
+const KEY = '0x4AAAAAAAAAAAAAAAAAAAAA'
+
+/** The page as the listing route draws it, with the alert form on. */
+const renderWithAlerts = async (search: string, segments: string[] = [], turnstileSiteKey: null | string = KEY) => {
+  const { cms } = fakeCms()
+  const route = await jobsListingRoute({ cms, now: NOW, search, segments })
+  if (route.kind !== 'listing') throw new Error('expected a listing')
+
+  return container.renderToString(JobsListingView, { props: { alerts: { turnstileSiteKey: turnstileSiteKey ?? undefined }, route } })
+}
+
+describe('"Get these jobs by email" on the listing pages @S-373 @S-085', () => {
+  it('draws the alert form on /jobs, posting to the alerts route as a plain form @S-373', async () => {
+    const html = await renderWithAlerts('')
+
+    expect(html).toContain('Get these jobs by email')
+    expect(html).toMatch(/<form[^>]+action="\/alerts\/subscribe"[^>]+method="post"/)
+    expect(html).toMatch(/<input[^>]*name="email"/)
+    expect(html).toContain('By subscribing you agree')
+    expect(html).toContain('name="alert_website"')
+  })
+
+  it('carries the filters the visitor is looking at, so the alert is exactly that search @S-085', async () => {
+    const html = await renderWithAlerts('?q=cook&type=full-time', ['hospitality'])
+
+    expect(html).toMatch(/<input type="hidden" name="q" value="cook"/)
+    expect(html).toMatch(/<input type="hidden" name="type" value="full-time"/)
+    expect(html).toMatch(/<input type="hidden" name="category" value="hospitality"/)
+  })
+
+  it('draws it on a section page too @S-373', async () => {
+    const html = await renderWithAlerts('', ['hospitality'])
+
+    expect(html).toContain('Get these jobs by email')
+    expect(html).toMatch(/<input type="hidden" name="category" value="hospitality"/)
+  })
+
+  it('protects it with Turnstile, whose script is inline: no bundle, no island, and no other script @S-372 @S-373', async () => {
+    const html = await renderWithAlerts('')
+
+    expect(html).toContain(`&quot;sitekey&quot;:&quot;${KEY}&quot;`)
+    expect(html).toContain('name="cf-turnstile-response"')
+    expect(html).toContain('challenges.cloudflare.com/turnstile/v0/api.js?render=explicit')
+    // The listing is rendered through the container, which has no bundle: a hoisted script would
+    // point at a source path that does not exist in production.
+    expect(html).not.toMatch(/<script[^>]+(src=|type="module")/)
+    expect(html).not.toContain('astro-island')
+    expect(html).not.toContain('Turnstile.astro')
+  })
+
+  it('leaves the widget out without a site key, and still posts the form @S-373', async () => {
+    const html = await renderWithAlerts('', [], null)
+
+    expect(html).toContain('Get these jobs by email')
+    expect(html).not.toContain('cf-turnstile-response')
+    expect(html).not.toContain('challenges.cloudflare.com')
+  })
+
+  it('stays out of the index when filtered, like the page it is on @S-373', async () => {
+    const html = await renderWithAlerts('?q=cook')
+
+    expect(html).toMatch(/<meta name="robots" content="noindex/)
+  })
+})
+
 const memoryCache = () => {
   const store = new Map<string, Response>()
   return {
