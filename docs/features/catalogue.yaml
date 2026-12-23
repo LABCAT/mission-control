@@ -4489,14 +4489,15 @@ stories:
     role: seeker
     story: "A junk or reordered URL never reaches the CMS: it is normalised to one canonical, cached URL."
     steps:
-      - "Open /jobs?type=asdf123&utm_source=chatgpt.com, then /about?junk=1."
-    expected: "Unknown parameters and invalid values are dropped, parameters are sorted, and the browser gets a 301 to the canonical URL before any cache lookup. Tracking parameters (utm_*, gclid, fbclid and others; list configurable) are ignored for the key but kept in the URL, never stripped."
+      - "Open /jobs?type=a%20b!&junk=1&utm_source=chatgpt.com, then /about?junk=1, then /organisations?type=asdf123."
+    expected: "Unknown parameters and malformed values are dropped, parameters are sorted, and the browser gets a 301 to the canonical URL before any cache lookup. The organisation directory also drops a type or size that is not one of its fixed options. A well-formed taxonomy slug on a job listing that the tenant does not have (?category=not-yet) is not redirected: the listing leaves it out of the results and renders the unfiltered page under its own key, because a cached 301 would strand a visitor after the tenant adds that term (S-024). Tracking parameters (utm_*, gclid, fbclid and others; list configurable) are ignored for the key but kept in the URL, never stripped."
     settings:
       - site.cache.trackingParams
     mvp: true
     status: built
     tests:
       - packages/launchpad/src/tenant/cache-key.test.ts
+      - packages/launchpad/src/jobs/listing.test.ts
       - apps/vwok/src/public-cache.test.ts
 
   - id: S-242

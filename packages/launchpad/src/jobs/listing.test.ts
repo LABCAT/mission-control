@@ -489,6 +489,11 @@ describe('listingRedirect @S-024', () => {
     expect(redirect('?category=not-yet')).toBeNull()
   })
 
+  it('redirects a malformed value and an unknown parameter, but not a well-formed slug the tenant lacks @S-241', () => {
+    expect(redirect('?type=a%20b!&junk=1&utm_source=chatgpt.com')).toBe('/jobs?utm_source=chatgpt.com')
+    expect(redirect('?type=asdf123&utm_source=chatgpt.com')).toBeNull()
+  })
+
   it('keeps tracking parameters, after the canonical query, and never redirects for them alone', () => {
     expect(redirect('?utm_source=newsletter&utm_medium=email')).toBeNull()
     expect(redirect('?q=chef&gclid=abc&fbclid=def')).toBeNull()
