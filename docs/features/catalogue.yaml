@@ -1448,13 +1448,15 @@ stories:
     story: "A seeker creates an optional account with an email and password."
     steps:
       - "Register as a seeker with a valid email and an 8+ character password."
-    expected: "The account is created unverified on that tenant, a verification email is sent, and duplicate emails answer the same way."
+    expected: "The account is created unverified on that tenant, a verification email is sent, and duplicate emails answer the same way. The /account/register page checks Turnstile before any account lookup and answers the same for a new and a taken address."
     settings:
       - accounts.seekerSignup
     mvp: true
     status: built
     tests:
       - packages/payload-jobs/src/account-auth.test.ts
+      - apps/vwok/src/employer-handlers.test.ts
+      - e2e/tests/account-emails.spec.ts
 
   - id: S-075
     area: Accounts
@@ -1463,13 +1465,15 @@ stories:
     steps:
       - "Open the verification link, then sign in."
       - "Try to sign in before verifying."
-    expected: "The token works once, sign-in is refused until verification, and a token from another tenant is rejected."
+    expected: "The token works once, sign-in is refused until verification, and a token from another tenant is rejected. The emailed link opens /account/verify-email, which changes nothing until the button is pressed."
     settings:
       - accounts.emailVerification
     mvp: true
     status: built
     tests:
       - packages/payload-jobs/src/account-auth.test.ts
+      - apps/vwok/src/employer-handlers.test.ts
+      - e2e/tests/account-emails.spec.ts
 
   - id: S-076
     area: Accounts
@@ -1506,13 +1510,15 @@ stories:
     story: "A seeker resets a forgotten password and every older session is signed out."
     steps:
       - "Request a reset link, set a new password, then use an old token."
-    expected: "The reset link works once, unknown emails answer the same way, weak passwords are rejected, and old sessions stop working."
+    expected: "The reset link works once, unknown emails answer the same way, weak passwords are rejected, and old sessions stop working. The emailed link opens /account/reset-password, where a new password is chosen; the page only ever redirects to its own addresses."
     settings:
       - accounts.passwordReset
     mvp: true
     status: built
     tests:
       - packages/payload-jobs/src/account-auth.test.ts
+      - apps/vwok/src/employer-handlers.test.ts
+      - e2e/tests/account-emails.spec.ts
 
   - id: S-079
     area: Accounts
@@ -2283,7 +2289,7 @@ stories:
     story: "A site manager approves or rejects jobs waiting for moderation."
     steps:
       - "Open the pending list, approve one job and reject another."
-    expected: "Approval publishes and emails the employer; rejection needs a reason, sends the job back to its employer as a draft, keeps it off the site and shows the reason on the employer's dashboard until they submit again."
+    expected: "Approval publishes and emails the employer; rejection needs a reason, sends the job back to its employer as a draft, keeps it off the site and shows the reason on the employer's dashboard until they submit again. The employer is emailed the reason, with a link to fix and resubmit."
     settings:
       - jobs.moderation
     mvp: true
@@ -2291,6 +2297,7 @@ stories:
     tests:
       - packages/payload-jobs/src/checkout.integration.test.ts
       - packages/payload-jobs/src/admin/RejectJobButton.test.ts
+      - packages/payload-jobs/src/email-engine/notifications.test.ts
 
   - id: S-117
     area: Admin
@@ -4473,7 +4480,7 @@ stories:
     steps:
       - "Submit a job that creates an order."
       - "Have a site manager approve it, and edit a waiting job as the employer."
-    expected: "The employer gets ONE 'Job submitted' email that includes the order; the admin gets one copy; no standalone order email follows; 'live' is sent once, and not again when the job goes live in the same action as the submission; an edit to a waiting job tells the admin."
+    expected: "The employer gets ONE 'Job submitted' email that includes the order; the admin gets one copy; no standalone order email follows; 'live' is sent once, and not again when the job goes live in the same action as the submission; an edit to a waiting job tells the admin. The employer's emails link to the job in their account (the live email to the public page) and the admin's to the job in the admin."
     settings:
       - tenant.adminEmail
     mvp: true
