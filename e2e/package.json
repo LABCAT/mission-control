@@ -1,0 +1,14 @@
+{
+  "name": "mission-control-e2e",
+  "private": true,
+  "type": "module",
+  "description": "PJ-71: the Playwright journey test. Not a pnpm workspace member, so it adds nothing to the root lockfile.",
+  "scripts": {
+    "test": "playwright test",
+    "stack": "node scripts/stack.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.64.1",
+    "@types/node": "^24.19.5"
+  }
+}

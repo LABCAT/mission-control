@@ -17,7 +17,7 @@ import { siteTenant } from '../../../brand'
 export const prerender = false
 
 Astro.response.headers.set('cache-control', 'private, no-store')
-Astro.response.headers.set('referrer-policy', 'no-referrer')
+Astro.response.headers.set('referrer-policy', 'origin')
 
 // The token is only ever put back into the form, never printed.
 const token = (Astro.url.searchParams.get('token') ?? '').slice(0, 200)
