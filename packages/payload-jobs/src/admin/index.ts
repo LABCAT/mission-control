@@ -1,6 +1,7 @@
 import type { SiteManagerNavOptions } from './nav'
 
 export * from './dashboard'
+export { GLOBAL_VIEW_REDIRECT_COMPONENT_PATH, docIDForDatabase, redirectPropNames, withGlobalViewRedirectFix } from './global-view-redirect'
 export * from './links'
 export * from './nav'
 

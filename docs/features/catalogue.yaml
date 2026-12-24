@@ -4705,3 +4705,19 @@ stories:
     status: built
     tests:
       - apps/cms/src/media.test.ts
+
+  - id: S-399
+    area: Site settings
+    role: site manager
+    story: "A site manager opens their site's settings from the admin menu and edits them."
+    steps:
+      - "Sign in as a site manager (tenant admin or editor) and choose Site settings in the menu."
+      - "Open the list link, then the document link, then the other collections in the menu."
+    expected: "Site settings opens the one settings document of the site the manager has selected, in the list and by id; asking for another site's document brings them to their own, never to the other site's; no menu link sends them back to the dashboard."
+    settings:
+      - site.headerBanner
+    mvp: true
+    status: built
+    tests:
+      - apps/cms/src/site-settings-admin.test.ts
+      - packages/payload-jobs/src/admin/global-view-redirect.test.ts
