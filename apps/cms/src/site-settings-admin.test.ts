@@ -38,7 +38,7 @@ type ServerStub = { redirected: string[] }
  * compares the id in the URL, always a string, with the id of the document, a number on
  * Postgres, so it must be told which kind of id the database uses.
  */
-describe.skipIf(!databaseUrl)('site settings in the site manager admin @S-399', () => {
+describe.skipIf(!databaseUrl)('site settings in the site manager admin @S-400', () => {
   let payload: Payload
   const tenants: Record<'A' | 'B', number> = { A: 0, B: 0 }
   const settings: Record<'A' | 'B', number> = { A: 0, B: 0 }

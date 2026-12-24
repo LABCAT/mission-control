@@ -10,7 +10,7 @@ import {
 
 const PLUGIN_PATH = '@payloadcms/plugin-multi-tenant/rsc#GlobalViewRedirect'
 
-describe('global view redirect repair @S-399', () => {
+describe('global view redirect repair @S-400', () => {
   it('reads the URL id as a number when the database uses numbers', () => {
     expect(docIDForDatabase('12', 'number')).toBe(12)
     expect(docIDForDatabase('12', 'text')).toBe('12')

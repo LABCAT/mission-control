@@ -4706,7 +4706,7 @@ stories:
     tests:
       - apps/cms/src/media.test.ts
 
-  - id: S-399
+  - id: S-400
     area: Site settings
     role: site manager
     story: "A site manager opens their site's settings from the admin menu and edits them."
