@@ -57,6 +57,7 @@ import * as migration_20261224_032813_overdue_since from './20261224_032813_over
 import * as migration_20261224_040314_tenant_email_transport from './20261224_040314_tenant_email_transport';
 import * as migration_20261224_051327_tenant_alert_and_listing_settings from './20261224_051327_tenant_alert_and_listing_settings';
 import * as migration_20261224_053846_media_owner from './20261224_053846_media_owner';
+import * as migration_20261224_094720_form_purge_task_slug from './20261224_094720_form_purge_task_slug';
 
 export const migrations = [
   {
@@ -352,6 +353,11 @@ export const migrations = [
   {
     up: migration_20261224_053846_media_owner.up,
     down: migration_20261224_053846_media_owner.down,
-    name: '20261224_053846_media_owner'
+    name: '20261224_053846_media_owner',
+  },
+  {
+    up: migration_20261224_094720_form_purge_task_slug.up,
+    down: migration_20261224_094720_form_purge_task_slug.down,
+    name: '20261224_094720_form_purge_task_slug'
   },
 ];
