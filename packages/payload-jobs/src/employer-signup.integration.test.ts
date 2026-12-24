@@ -716,7 +716,7 @@ describe('employer sign-up (PJ-29)', () => {
       expect(accepted.body.token).toBeTruthy()
 
       // The invite confirms the address, so the new user gets one welcome email (S-108).
-      const welcomes = transport.filter((message) => message.to === email && /^Welcome to /.test(message.subject ?? ''))
+      const welcomes = transport.filter((message) => message.to === email && (message.subject ?? '').startsWith('Welcome to '))
       expect(welcomes).toHaveLength(1)
 
       const member = (await userByEmail(email))!
