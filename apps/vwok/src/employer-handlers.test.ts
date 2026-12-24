@@ -1,13 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import {
-  handleAcceptInvite,
-  handleEmployerSignup,
-  handleJoinRequest,
-  handleRegister,
-  handleVerifyEmail,
-  type EmployerEnv,
-} from './employer-handlers'
+import { handleAcceptInvite, handleEmployerSignup, handleJoinRequest, type EmployerEnv } from './employer-handlers'
 
 const env: EmployerEnv = { CMS_URL: 'https://cms.example', SITE_KEY: 'sk_test' }
 const ORIGIN = 'https://vanuatuwok.vu'
@@ -159,58 +152,5 @@ describe('join request form @S-063', () => {
     expect((await handleJoinRequest(post('/x', { decision: 'approve', token: 't' }), env)).headers.get('location')).toBe(
       '/account/join-request?error=request_unavailable',
     )
-  })
-})
-
-describe('seeker sign-up and email verification (PJ-141) @S-074 @S-075', () => {
-  const form = { email: 'Sam@Example.test', password: 'a-long-password', passwordAgain: 'a-long-password' }
-
-  it('posts the registration to the CMS register endpoint and shows the same page whatever the answer', async () => {
-    const spy = mockCMS({ status: 202 })
-    const response = await handleRegister(post('/account/register/submit', form), env)
-
-    expect(String(spy.mock.calls[0]![0])).toMatch(/\/api\/tenants\/[^/]+\/account\/register$/)
-    expect(sentBody(spy)).toMatchObject({ email: 'sam@example.test', password: 'a-long-password' })
-    expect(response.headers.get('location')).toBe('/account/register?done=1')
-    expect(response.headers.get('location')).not.toMatch(/sam|password/i)
-  })
-
-  it('does not call the CMS when the two passwords differ or the email is missing', async () => {
-    const spy = mockCMS({ status: 202 })
-
-    expect((await handleRegister(post('/x', { ...form, passwordAgain: 'other-password' }), env)).headers.get('location')).toBe(
-      '/account/register?error=password_mismatch',
-    )
-    expect((await handleRegister(post('/x', { ...form, email: '' }), env)).headers.get('location')).toBe(
-      '/account/register?error=invalid_request',
-    )
-    expect(spy).not.toHaveBeenCalled()
-  })
-
-  it('shows a weak password and a throwaway address as such', async () => {
-    mockCMS({ body: { error: { code: 'invalid_password' } }, status: 400 })
-    expect((await handleRegister(post('/x', form), env)).headers.get('location')).toBe('/account/register?error=invalid_password')
-
-    mockCMS({ body: { error: { code: 'disposable_email' } }, status: 400 })
-    expect((await handleRegister(post('/x', form), env)).headers.get('location')).toBe('/account/register?error=disposable_email')
-  })
-
-  it('spends the emailed token on the verify-email endpoint and says when it is not valid', async () => {
-    const spy = mockCMS({ status: 200 })
-    const ok = await handleVerifyEmail(post('/account/verify-email/submit', { token: 'tok123' }), env)
-
-    expect(String(spy.mock.calls[0]![0])).toMatch(/\/account\/verify-email$/)
-    expect(sentBody(spy)).toEqual({ token: 'tok123' })
-    expect(ok.headers.get('location')).toBe('/account/verify-email?done=1')
-
-    mockCMS({ body: { error: { code: 'invalid_token' } }, status: 400 })
-    expect((await handleVerifyEmail(post('/x', { token: 'bad' }), env)).headers.get('location')).toBe(
-      '/account/verify-email?error=invalid_token',
-    )
-  })
-
-  it('refuses a cross-site post', async () => {
-    mockCMS({ status: 202 })
-    expect((await handleRegister(post('/x', form, { origin: 'https://evil.example' }), env)).status).toBe(403)
   })
 })

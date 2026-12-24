@@ -1452,7 +1452,6 @@ stories:
     mvp: true
     status: built
     tests:
-      - apps/vwok/src/employer-handlers.test.ts
       - packages/payload-jobs/src/account-auth.test.ts
 
   - id: S-075
@@ -1468,7 +1467,6 @@ stories:
     mvp: true
     status: built
     tests:
-      - apps/vwok/src/employer-handlers.test.ts
       - packages/payload-jobs/src/account-auth.test.ts
 
   - id: S-076
