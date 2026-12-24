@@ -4,7 +4,8 @@ import { superAdminAccess } from './access'
 
 /**
  * Audit log (S-122). An append-only record of privileged actions: who did it, to whom, when.
- * Today it holds "view as user" starts, exits and the actions taken during one (PJ-119).
+ * It holds "view as user" starts, exits and the actions taken during one (PJ-119), and the
+ * privileged actions in `audit-actions.ts`: job approval, role changes, deletes and mark-paid.
  *
  * - Readable by super admins only, and never writable through the REST/GraphQL API: only code
  *   with `overrideAccess` (this package) appends to it.

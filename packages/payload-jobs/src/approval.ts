@@ -1,6 +1,7 @@
 import type { CollectionAfterChangeHook, CollectionSlug, Endpoint, Payload, PayloadRequest } from 'payload'
 
 import { hasAnyTenantRole, hasTenantRole, isSeekerOnly, isSuperAdmin, type MissionControlUser } from './access'
+import { AUDIT_ACTIONS, recordAdminAction } from './audit-actions'
 import { idsOf, tenantIDOf } from './catalog'
 import { JOB_LOG_NOTE_CONTEXT, type JobLogNote } from './job-log'
 import { JOB_STAFF_ROLES } from './collections/jobs'
@@ -301,6 +302,17 @@ export const approveJob = async ({
     })
     organisationTrusted = true
   }
+
+  // Audit (S-122): who approved which job. Ids and flags only, inside this request's transaction.
+  await recordAdminAction({
+    action: AUDIT_ACTIONS.jobApprove,
+    actor,
+    detail: { organisationTrusted },
+    payload,
+    req,
+    targetID: job.id,
+    tenantID: jobTenant,
+  })
 
   return { changed: true, organisationTrusted, status: String(updated.status ?? 'published') }
 }
