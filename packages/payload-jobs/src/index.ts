@@ -27,6 +27,7 @@ import {
 } from './forms'
 import { withViewAs } from './view-as'
 import { DASHBOARD_COMPONENT_PATH, type SiteManagerAdminOptions } from './admin'
+import { raiseJobOrderEndpoint } from './admin-posting'
 import { approveJobEndpoint, rejectJobEndpoint, releaseJobsOnSettle } from './approval'
 import {
   AUDIT_ACTIONS,
@@ -147,6 +148,7 @@ export * from './collections/jobs'
 export * from './collections/applications'
 export * from './collections/saved-jobs'
 export * from './saved-jobs-endpoints'
+export * from './admin-posting'
 export * from './approval'
 export * from './job-log'
 export * from './job-actions'
@@ -927,6 +929,18 @@ const jobBoardPlugin =
         ...(Array.isArray(baseJobs.endpoints) ? baseJobs.endpoints : []),
         approveJobEndpoint({ slugs, tenantScoped: tenancy === 'multi' }),
         rejectJobEndpoint({ slugs, tenantScoped: tenancy === 'multi' }),
+        // A site manager's post is billed (S-046): POST /api/<jobs>/:id/invoice raises its order.
+        raiseJobOrderEndpoint({
+          couponsEnabled: features.coupons,
+          creditsEnabled: features.credits,
+          isOrganisationOwner: options.orders?.isOrganisationOwner ?? isOrganisationOwnerByRole,
+          purchaseRights: options.orders?.purchaseRights,
+          registry,
+          settingsSlug,
+          slugs,
+          tenantScoped: tenancy === 'multi',
+          tenantsSlug,
+        }),
         ...jobActionEndpoints({ slugs, tenantScoped: tenancy === 'multi', tenantsSlug }),
       ],
     }
