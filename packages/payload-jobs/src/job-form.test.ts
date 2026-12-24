@@ -86,7 +86,8 @@ describe('job description text @S-027', () => {
   ].join('\n\n')
 
   it('turns headings, lists, bold, italic and links into Lexical and back, unchanged', () => {
-    const state = textToDescription(rich) as { root: { children: { children: { format?: number; text?: string; type: string }[]; listType?: string; tag?: string; type: string }[] } }
+    type Node = { children: Node[]; format?: number; listType?: string; tag?: string; text?: string; type: string }
+    const state = textToDescription(rich) as { root: { children: Node[] } }
     const [intro, heading, bullets, numbers, small, contact] = state.root.children
 
     expect(intro).toMatchObject({ type: 'paragraph' })
