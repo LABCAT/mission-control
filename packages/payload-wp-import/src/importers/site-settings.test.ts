@@ -103,7 +103,7 @@ describe('site settings mapping @S-263', () => {
   })
 })
 
-describe('site settings import run @S-263', () => {
+describe('site settings import run @S-263 @S-133', () => {
   const run = async (
     payload = createFakePayload({
       // The tenant seed created the settings document (PJ-103).

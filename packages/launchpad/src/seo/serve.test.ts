@@ -124,7 +124,7 @@ describe('loadSitemap @S-123', () => {
     expect(paths).not.toContain('/draft-page')
   })
 
-  it('leaves a noindex job and a noindex organisation out of the sitemap @S-349', async () => {
+  it('leaves a noindex job and a noindex organisation out of the sitemap @S-349 @S-127', async () => {
     const { cms } = fakeCms({
       jobs: [
         { slug: 'head-chef', updatedAt: '2026-05-01T00:00:00.000Z' },

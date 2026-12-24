@@ -74,6 +74,8 @@ export type AccountJob = {
   id: ID
   /** The plan of a draft, so the dashboard can offer to pay for it; null for every other status. */
   planId: ID | null
+  /** Why a site manager sent the job back (S-116); only on a draft that was rejected. */
+  rejectionReason: null | string
   publishedAt: null | string
   status: null | string
   title: null | string
@@ -353,7 +355,7 @@ export const accountJobsEndpoints = ({
         limit: JOBS_LIMIT,
         overrideAccess: true,
         req,
-        select: { expiresAt: true, plan: true, publishedAt: true, status: true, title: true } as never,
+        select: { expiresAt: true, plan: true, publishedAt: true, rejectionReason: true, status: true, title: true } as never,
         sort: '-updatedAt',
         where: { and: [{ tenant: { equals: tenant.id } }, { organisation: { equals: organisation.id } }] },
       })
@@ -365,6 +367,7 @@ export const accountJobsEndpoints = ({
         id: job.id as ID,
         planId: job.status === 'draft' ? tenantIDOf(job.plan) : null,
         publishedAt: str(job.publishedAt),
+        rejectionReason: job.status === 'draft' ? str(job.rejectionReason) : null,
         status: str(job.status),
         title: str(job.title),
       }))

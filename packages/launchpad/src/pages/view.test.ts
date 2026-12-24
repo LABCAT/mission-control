@@ -126,7 +126,7 @@ describe('loading a site', () => {
     expect(content.menus[0]?.location).toBe('primary')
   })
 
-  it('gives the page metadata from its own SEO fields @S-292', async () => {
+  it('gives the page metadata from its own SEO fields @S-292 @S-127', async () => {
     const { client } = cms()
     const content = await loadSite({ cms: client, pathname: '/about/team', tenant })
     if (content.kind !== 'page') throw new Error('expected a page')

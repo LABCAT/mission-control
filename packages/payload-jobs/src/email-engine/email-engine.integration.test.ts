@@ -109,7 +109,7 @@ describe.skipIf(!databaseUrl)('email engine @S-182', () => {
     await payload.delete({ collection: 'email-templates' as never, overrideAccess: true, where: { id: { exists: true } } })
   })
 
-  it('renders the tenant’s own template, sends from the tenant and logs without any text @S-183 @S-186', async () => {
+  it('renders the tenant’s own template, sends from the tenant and logs without any text @S-183 @S-186 @S-113 @S-107', async () => {
     const { tenantA } = harness
     const created = (await template(tenantA.id, { body: chipBody('firstName'), subject: 'Hi {{firstName}}' })) as { id: number }
 
@@ -211,7 +211,7 @@ describe.skipIf(!databaseUrl)('email engine @S-182', () => {
     expect(sent).toEqual([])
   })
 
-  describe('templates @S-181', () => {
+  describe('templates @S-181 @S-107', () => {
     it('allows one template per event and site', async () => {
       await template(harness.tenantA.id, {})
       await expect(template(harness.tenantA.id, {})).rejects.toThrow()
@@ -253,7 +253,7 @@ describe.skipIf(!databaseUrl)('email engine @S-182', () => {
     })
   })
 
-  describe('retention and volume @S-184 @S-185', () => {
+  describe('retention and volume @S-184 @S-185 @S-143 @S-113', () => {
     const now = new Date('2026-11-24T03:30:00Z')
     const add = (tenant: number, sentAt: string, extra: Record<string, unknown> = {}) =>
       payload.create({

@@ -15,7 +15,7 @@ const menu = (input: Partial<ContentMenu> & { location: string }): ContentMenu =
 })
 
 describe('menus', () => {
-  it('resolves a page item to the page current path, so renaming a slug moves the link @S-295', () => {
+  it('resolves a page item to the page current path, so renaming a slug moves the link @S-295 @S-002', () => {
     const views = menuViews(
       [
         menu({
@@ -32,7 +32,7 @@ describe('menus', () => {
     ])
   })
 
-  it('keeps a custom URL and its new-tab flag, and refuses an unsafe one @S-295', () => {
+  it('keeps a custom URL and its new-tab flag, and refuses an unsafe one @S-295 @S-002', () => {
     const views = menuViews(
       [
         menu({
@@ -53,7 +53,7 @@ describe('menus', () => {
     ])
   })
 
-  it('drops an item whose page is not live, rather than linking nowhere @S-295', () => {
+  it('drops an item whose page is not live, rather than linking nowhere @S-295 @S-002', () => {
     const views = menuViews(
       [menu({ items: [{ label: 'Gone', linkType: 'page', page: 99 }], location: 'top' })],
       pages,

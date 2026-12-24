@@ -2,7 +2,7 @@
 
 Audit of `docs/features/catalogue.yaml`, first against `main` at `9999609` (22 Dec 2026) and refreshed on 23 Dec 2026 against `main` at `94d9b95`. Merged since the first pass: #166, #168..#175, #178, #179 and #182 (job form, listing and filters, applications screen, organisation account, disposable email, description search, featured/banner/recently viewed, job preview/edit/PDF). Open and counted as not done: #176 (e2e), #177 (alert form), #154 and #121 (expiry, cache). Read from the code and tests only; nothing was run, so every "built" below is a static finding, not a live check.
 
-No story status was changed in this PR.
+Story statuses below describe `main` at that audit, except S-122, which PJ-125 moved to `built`.
 
 ## Headline
 
@@ -14,7 +14,7 @@ No story status was changed in this PR.
 
 - **The catalogue is stale rather than the product thin.** The `planned` list predates the split into S-144..S-397. Most "planned" stories were rebuilt as finer stories that are already `built` (job page S-280..S-289, pages S-290..S-296, share images S-250..S-259, imports S-155/S-200..S-263, legacy URLs S-350..S-359, email S-180..S-189/S-380..S-389).
 - **The public listing hole is closed.** At `9999609` `apps/vwok` served no `/jobs`; merged #168, #174 and #175 now serve it with filters, 301s and description search.  Featured-first ordering, the banner and recently viewed landed in #178 and #182.
-- **Remaining gaps are small or in open PRs.** Expiry (#154 on #121) and the alert form on the listing (#177). Not started: agencies, reject-with-reason, alert settings, audit log breadth, analytics, SMTP transport, welcome email.
+- **Remaining gaps are small or in open PRs.** Expiry (#154 on #121) and the alert form on the listing (#177). Not started: agencies, reject-with-reason, alert settings, analytics, SMTP transport, welcome email.
 
 ## What a user cannot do today that vanuatuwok.vu did
 
@@ -48,7 +48,7 @@ Ranked by launch impact. Each ticket is independent unless it says otherwise.
 
 **L-9. Alert settings and run log in admin** (S-089, S-090). Make the 20-job cap and the send hour tenant settings; show `alert-runs` and the missed-run flag in the admin.
 
-**L-10. Audit log breadth** (S-122). It records view-as only. Add approve, role change, delete, mark-paid.
+**L-10. Audit log breadth** (S-122) — **done** by PJ-125: approve, role change, job and organisation delete and mark-paid are recorded (`audit-actions.ts`). Job rejection is added by PJ-124.
 
 **L-11. Admin dashboard numbers** (S-106) and **overdue Xero invoices** (S-096): register `payload-cloudflare-analytics` in `apps/cms` and list overdue orders.
 
@@ -63,7 +63,9 @@ A rate-limit policy test (S-136), a log and bundle secret scan (S-139). The prin
 
 ## Catalogue housekeeping (separate PR, not done here)
 
-Merged PRs flipped S-013..S-018, S-020, S-024, S-026, S-047, S-052, S-068 and S-137 to `built`. These planned stories also have tagged tests that prove them: **S-031, S-037, S-044, S-053, S-069, S-127**. S-096, S-122 and S-136 have tagged tests but are only partly built, so they stay `planned`. The `Built` rows below that are still `planned` and need a `@S-` tag on their existing tests, because CI fails an MVP `built` story with none. Re-point each to the finer story that already proves it.
+Merged PRs flipped S-013..S-018, S-020, S-024, S-026, S-047, S-052, S-068 and S-137 to `built`. These planned stories also have tagged tests that prove them: **S-031, S-037, S-044, S-053, S-069, S-127**. S-096 and S-136 have tagged tests but are only partly built, so they stay `planned`. S-122 is now `built` (PJ-125). The `Built` rows below that are still `planned` and need a `@S-` tag on their existing tests, because CI fails an MVP `built` story with none. Re-point each to the finer story that already proves it.
+
+PJ-127 flipped S-001, S-031, S-037, S-044, S-051, S-053, S-054, S-055, S-065, S-066, S-072, S-097, S-100, S-113, S-127, S-128, S-129, S-133, S-134 and S-143 to `built`, tagging the existing tests that prove them. The other `Built` rows stay `planned` until a test proves their expected text (S-069 stays planned because the history has no links to the job or order, S-048 because the JobPosting data carries no salary, S-059 because no test shows the organisation images served from R2, S-111 because no test shows the admin copy is on for vwok, S-098 because no test shows credits remain when expiry is off, S-107 because no test asserts the tenant logo and footer in the email, and S-002 because no test covers keyboard access to the menus; for example S-008 locale switcher, S-010 tenant isolation, S-021 alerts and sitemap, S-036, S-040/S-067, S-041 waiting message, S-056 reserved space, S-057 R2 cache, S-094 due date, S-099, S-103 invoice label, S-112 reply-to, S-125 OG tags, S-135 every form).
 
 ## Per-story findings
 
@@ -151,7 +153,7 @@ Verdicts: **Built** = the code and a test exist; **Partly** = something real exi
 | S-118 | Built | A site manager manages plans and add-ons without touching code | Plans and add-ons are collections with archive-not-delete (`plans.ts:53`, `add-ons.ts`). |
 | S-119 | Built | A site manager manages users and organisations, including confirming or deleting them | Tenant-scoped Users in the Payload admin (`users-access.test.ts`, `tenancy.test.ts`); anonymising delete (S-311). |
 | S-121 | Partly | A site manager changes any business rule from the tenant settings without a deploy | `tenant-settings.ts` and the site settings collection exist. Some rules are still constants (alerts S-089, `jobs.typesListedSeparately`, `requireCategory`). |
-| S-122 | Partly | Every privileged action is recorded in an audit log | `audit-log.ts` is append-only and super-admin-only, but records only view-as. Approvals, role changes, deletes and mark-paid are not logged. |
+| S-122 | Built | Every privileged action is recorded in an audit log | `audit-log.ts` is append-only and super-admin-only. PJ-125 adds approvals, role changes, job and organisation deletes and mark-paid (`audit-actions.ts`, `audit-actions.integration.test.ts`); job rejection is logged by PJ-124. |
 | S-125 | Built | Every indexable page has one canonical URL and Open Graph metadata | `BaseLayout.astro` canonical and OG; S-349/S-250..259; `SiteLayout.test.ts`. |
 | S-127 | Built | A site manager edits SEO titles and descriptions per page, job and organisation | S-349 SEO tab; tagged `launchpad/src/organisations/organisations.test.ts`, `components.test.ts`. Ready to flip. |
 | S-128 | Built | An AI crawler can read llms.txt and the tenant can allow or block AI crawlers | S-348: `apps/vwok/src/llms.ts`, `robots.ts` with `allowAiCrawlers`; `llms.test.ts`. |
