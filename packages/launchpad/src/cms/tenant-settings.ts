@@ -34,6 +34,7 @@ export const tenantFromSettings = (
       ? { expiredJobGoneAfterMonths: settings.expiredJobGoneAfterMonths }
       : {}),
     ...(settings.expiredJobMode ? { expiredJobMode: settings.expiredJobMode } : {}),
+    ...(settings.jobListing?.typesListedSeparately === false ? { jobListing: { typesListedSeparately: false } } : {}),
     ...(settings.locales ? { locales: settings.locales } : {}),
     ...(settings.publicJobViews === true ? { publicJobViews: true } : {}),
     name: settings.name?.trim() || fallback.name,

@@ -603,6 +603,15 @@ export interface Tenant {
     categoryEditable?: boolean | null;
   };
   /**
+   * How the public job listing treats jobs. Every rule is per site.
+   */
+  jobListing?: {
+    /**
+     * On by default: jobs of a volunteer type stay off the main listing and search, and appear on their own type page or with the “include voluntary jobs” filter. Turn off to list them with every other job.
+     */
+    typesListedSeparately?: boolean | null;
+  };
+  /**
    * The “Post a job” sign-up: what it asks, how duplicates are handled and who may invite colleagues. Every rule is per site.
    */
   employerSignup?: {
@@ -790,6 +799,14 @@ export interface Tenant {
    * How many job alerts one email address can have on this site.
    */
   alertsMaxPerEmail?: number | null;
+  /**
+   * The most jobs one alert email lists. Newer jobs come first.
+   */
+  alertsDigestMaxJobs?: number | null;
+  /**
+   * The hour of the day (0-23, in the site’s timezone) from which alert emails go out. The digest checks hourly, so a later hour is picked up the same day.
+   */
+  alertsDigestHour?: number | null;
   createdBy?: {
     relationTo: 'users';
     value: number | User;
@@ -2648,7 +2665,7 @@ export interface AlertSubscription {
   createdAt: string;
 }
 /**
- * One record per alert digest run. Read only.
+ * One record per alert digest run, newest first. Read only.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "alert-runs".
@@ -3479,6 +3496,11 @@ export interface TenantsSelect<T extends boolean = true> {
         requireCategory?: T;
         categoryEditable?: T;
       };
+  jobListing?:
+    | T
+    | {
+        typesListedSeparately?: T;
+      };
   employerSignup?:
     | T
     | {
@@ -3548,6 +3570,8 @@ export interface TenantsSelect<T extends boolean = true> {
   alertsAllowWithoutAccount?: T;
   alertsDoubleOptIn?: T;
   alertsMaxPerEmail?: T;
+  alertsDigestMaxJobs?: T;
+  alertsDigestHour?: T;
   createdBy?: T;
   updatedBy?: T;
   updatedAt?: T;

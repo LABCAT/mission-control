@@ -131,6 +131,8 @@ export type CmsTenantSettings = {
   expiredJobMode?: string
   /** What the employer's job form requires and lets them change (S-028). */
   jobForm?: { categoryEditable?: boolean; requireCategory?: boolean }
+  /** How the public listing treats jobs (S-016). Absent means the default: volunteer jobs listed apart. */
+  jobListing?: { typesListedSeparately?: boolean }
   /** Resolved jobs slug (PJ-80). */
   jobsSlug?: string
   locales?: { locale?: string }[]

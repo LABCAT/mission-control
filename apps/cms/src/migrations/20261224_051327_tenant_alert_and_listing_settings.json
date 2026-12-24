@@ -627,12 +627,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "organisation_id": {
-          "name": "organisation_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
         "legacy_id": {
           "name": "legacy_id",
           "type": "numeric",
@@ -1184,21 +1178,6 @@
           "method": "btree",
           "with": {}
         },
-        "media_organisation_idx": {
-          "name": "media_organisation_idx",
-          "columns": [
-            {
-              "expression": "organisation_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "media_legacy_id_idx": {
           "name": "media_legacy_id_idx",
           "columns": [
@@ -1421,19 +1400,6 @@
           ],
           "onDelete": "set null",
           "onUpdate": "no action"
-        },
-        "media_organisation_id_organisations_id_fk": {
-          "name": "media_organisation_id_organisations_id_fk",
-          "tableFrom": "media",
-          "tableTo": "organisations",
-          "columnsFrom": [
-            "organisation_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1637,12 +1603,6 @@
         },
         "version__h_folders_id": {
           "name": "version__h_folders_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "version_organisation_id": {
-          "name": "version_organisation_id",
           "type": "integer",
           "primaryKey": false,
           "notNull": false
@@ -2225,21 +2185,6 @@
           "method": "btree",
           "with": {}
         },
-        "_media_v_version_version_organisation_idx": {
-          "name": "_media_v_version_version_organisation_idx",
-          "columns": [
-            {
-              "expression": "version_organisation_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "_media_v_version_version_legacy_id_idx": {
           "name": "_media_v_version_version_legacy_id_idx",
           "columns": [
@@ -2499,19 +2444,6 @@
           "tableTo": "folders",
           "columnsFrom": [
             "version__h_folders_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "_media_v_version_organisation_id_organisations_id_fk": {
-          "name": "_media_v_version_organisation_id_organisations_id_fk",
-          "tableFrom": "_media_v",
-          "tableTo": "organisations",
-          "columnsFrom": [
-            "version_organisation_id"
           ],
           "columnsTo": [
             "id"
@@ -4540,6 +4472,13 @@
           "notNull": false,
           "default": true
         },
+        "job_listing_types_listed_separately": {
+          "name": "job_listing_types_listed_separately",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": true
+        },
         "employer_signup_default_kind": {
           "name": "employer_signup_default_kind",
           "type": "enum_tenants_employer_signup_default_kind",
@@ -4816,6 +4755,20 @@
           "primaryKey": false,
           "notNull": false,
           "default": 10
+        },
+        "alerts_digest_max_jobs": {
+          "name": "alerts_digest_max_jobs",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false,
+          "default": 20
+        },
+        "alerts_digest_hour": {
+          "name": "alerts_digest_hour",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false,
+          "default": 9
         },
         "updated_at": {
           "name": "updated_at",
@@ -28293,6 +28246,6 @@
     "tables": {},
     "columns": {}
   },
-  "id": "a29f5a57-d51a-4fb4-baad-5ce6da4ffb1c",
+  "id": "f88b9bcc-2823-4d27-a9e6-fe5a023cdd9c",
   "prevId": "00000000-0000-0000-0000-000000000000"
 }

@@ -28,6 +28,8 @@ export type SiteTenant = {
   currencyMinorUnits?: null | number
   defaultLocale?: null | string
   domains?: null | TenantDomain[]
+  /** How the public listing treats jobs (S-016). Absent means volunteer jobs are listed apart. */
+  jobListing?: null | { typesListedSeparately?: boolean | null }
   locales?: null | string[] | { locale?: null | string }[]
   name: string
   slug?: null | string

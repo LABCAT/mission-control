@@ -38,6 +38,7 @@ import { DeleteApplicantData as DeleteApplicantData_9f9c8706d2027ec60132fe8d925d
 import { OrderInvoiceLink as OrderInvoiceLink_7838e2c1ffcdfee08e889f61a9270e60 } from '@mission-control/payload-jobs-xero/rsc'
 import { EmailSubjectField as EmailSubjectField_9f9c8706d2027ec60132fe8d925d10a8 } from '@mission-control/payload-jobs/client'
 import { BlocksFeatureClient as BlocksFeatureClient_e70f5e05f09f93e00b997edb1ef0c864 } from '@payloadcms/richtext-lexical/client'
+import { AlertRunsNotice as AlertRunsNotice_da6ebc461f062f871387ccc128d9af2a } from '@mission-control/payload-jobs-alerts/rsc'
 import { LLMInstructionsDescription as LLMInstructionsDescription_3817bf644402e67bfe6577f60ef982de } from '@payloadcms/ui'
 import { FixedToolbarFeatureClient as FixedToolbarFeatureClient_e70f5e05f09f93e00b997edb1ef0c864 } from '@payloadcms/richtext-lexical/client'
 import { LLMInstructionsCell as LLMInstructionsCell_ab83ff7e88da8d3530831f296ec4756a } from '@payloadcms/ui/rsc'
@@ -101,6 +102,7 @@ export const importMap = {
   "@mission-control/payload-jobs-xero/rsc#OrderInvoiceLink": OrderInvoiceLink_7838e2c1ffcdfee08e889f61a9270e60,
   "@mission-control/payload-jobs/client#EmailSubjectField": EmailSubjectField_9f9c8706d2027ec60132fe8d925d10a8,
   "@payloadcms/richtext-lexical/client#BlocksFeatureClient": BlocksFeatureClient_e70f5e05f09f93e00b997edb1ef0c864,
+  "@mission-control/payload-jobs-alerts/rsc#AlertRunsNotice": AlertRunsNotice_da6ebc461f062f871387ccc128d9af2a,
   "@payloadcms/ui#LLMInstructionsDescription": LLMInstructionsDescription_3817bf644402e67bfe6577f60ef982de,
   "@payloadcms/richtext-lexical/client#FixedToolbarFeatureClient": FixedToolbarFeatureClient_e70f5e05f09f93e00b997edb1ef0c864,
   "@payloadcms/ui/rsc#LLMInstructionsCell": LLMInstructionsCell_ab83ff7e88da8d3530831f296ec4756a,
