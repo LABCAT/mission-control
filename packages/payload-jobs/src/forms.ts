@@ -275,7 +275,7 @@ const lexicalParagraph = (text: string) => ({
   version: 1,
 })
 
-const lexicalDocument = (paragraphs: string[]) => ({
+export const lexicalDocument = (paragraphs: string[]) => ({
   root: {
     children: paragraphs.map(lexicalParagraph),
     direction: null,

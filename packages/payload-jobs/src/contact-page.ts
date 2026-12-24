@@ -1,5 +1,7 @@
 import type { CollectionSlug, Payload } from 'payload'
 
+import { lexicalDocument } from './forms'
+
 /**
  * The contact system page (PJ-102). Legacy vwok's /contact was a form plus a Google map, so a
  * site's contact page is the generic Form block pointing at a contact form, followed by the
@@ -41,12 +43,19 @@ export type ContactPageSeed = {
   map: ContactMap
   /** The form's title in the Forms collection, also how a re-run finds it. */
   formTitle: string
+  /** What a visitor reads after sending. The form builder requires one, so there is a default. */
+  confirmationMessage?: string
   /** Label on the submit button, when the form builder's default is not wanted. */
   submitButtonLabel?: string
 }
 
 /** The document the form builder stores in the Forms collection. */
+export const DEFAULT_CONFIRMATION = 'Thank you. Your message has been sent.'
+
 export const contactFormData = (seed: ContactPageSeed): Record<string, unknown> => ({
+  // The form builder refuses a form with no confirmation message, so a seeded form always has one.
+  confirmationMessage: lexicalDocument([seed.confirmationMessage ?? DEFAULT_CONFIRMATION]),
+  confirmationType: 'message',
   fields: seed.fields.map((field) => ({
     blockType: field.kind,
     label: field.label,

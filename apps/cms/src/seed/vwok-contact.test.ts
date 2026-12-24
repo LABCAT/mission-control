@@ -27,6 +27,20 @@ describe('vwok contact page seed @S-323', () => {
     expect(new Set(data.fields.map((field) => field.name)).size).toBe(data.fields.length)
   })
 
+  it('gives the form a confirmation message, which the form builder requires', () => {
+    // Without one the form builder rejects the seeded form ("Confirmation Message" is invalid),
+    // so seed:contact fails and /contact has no form.
+    const data = contactFormData(vwokContact) as {
+      confirmationMessage?: { root?: { children?: { children?: { text?: string }[] }[] } }
+      confirmationType?: string
+    }
+
+    expect(data.confirmationType).toBe('message')
+    expect(data.confirmationMessage?.root?.children?.[0]?.children?.[0]?.text).toBe(
+      'Thank you. Your message has been sent.',
+    )
+  })
+
   it('puts the form before the map, as the legacy page did', () => {
     const layout = contactPageLayout(12, vwokContact)
 
