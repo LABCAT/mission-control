@@ -82,6 +82,7 @@ export type AccountJob = {
 }
 
 const str = (value: unknown): null | string => (typeof value === 'string' && value ? value : null)
+const amount = (value: unknown): null | number => (typeof value === 'number' ? value : null)
 
 /** The caller's organisation record, checked against the tenant. Throws a 404 for anything else. */
 const ownOrganisationDoc = async ({
@@ -656,8 +657,6 @@ export const accountJobsEndpoints = ({
             })
           ).docs as unknown as Record<string, unknown>[])
         : []
-      const amount = (value: unknown): null | number => (typeof value === 'number' ? value : null)
-
       return {
         order: {
           couponCode: str(order.couponCode),

@@ -61,6 +61,7 @@ export const SiteManagerDashboard = async ({ payload, server, user }: ServerProp
         <Stat label="Live jobs" value={dashboard.jobCounts.live} />
         <Stat label="Ended jobs" value={dashboard.jobCounts.ended} />
         {dashboard.orders ? <Stat label="Orders" value={dashboard.orders.count} /> : null}
+        {dashboard.orders ? <Stat label="Overdue invoices" value={dashboard.orders.overdue.count} /> : null}
       </div>
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '2rem' }}>
@@ -72,6 +73,23 @@ export const SiteManagerDashboard = async ({ payload, server, user }: ServerProp
             </li>
           ))}
         </Panel>
+
+        {dashboard.orders ? (
+          <Panel title="Overdue invoices" empty="No Xero invoices are overdue.">
+            {dashboard.orders.overdue.orders.map((order) => (
+              <li key={order.id}>
+                <a href={adminCollectionPath(adminRoute, dashboard.orders?.slug ?? '', order.id)}>
+                  #{order.id}
+                </a>
+                <span style={{ opacity: 0.7 }}>
+                  {order.organisation ? ` — ${order.organisation}` : ''}
+                  {order.overdueSince ? `, overdue since ${order.overdueSince.slice(0, 10)}` : ''}
+                </span>
+                {order.currency ? <span> {money(order.totalMinor)}</span> : null}
+              </li>
+            ))}
+          </Panel>
+        ) : null}
 
         {dashboard.orders ? (
           <Panel title="Recent orders" empty="No orders yet.">

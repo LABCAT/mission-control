@@ -166,6 +166,33 @@ describe('site manager dashboard @S-117', () => {
     expect(jobBoardSlugs({ custom: {} } as never)).toEqual({})
   })
 
+  it('lists the active tenant’s overdue Xero invoices, oldest first, and no one else’s @S-096', async () => {
+    const make = (tenant: number, organisation: number, extra: Record<string, unknown>) =>
+      create(ORDERS_SLUG, {
+        currency: 'VUV', discount: 0, organisation, paymentMethod: 'invoice', paymentProvider: 'invoice',
+        subtotal: 3900, tax: 0, tenant, total: 3900, ...extra,
+      })
+    const older = await make(harness.tenantA.id, ids.orgA, { overdueSince: '2026-12-01T00:00:00.000Z', status: 'invoiced' })
+    const newer = await make(harness.tenantA.id, ids.orgA, { overdueSince: '2026-12-10T00:00:00.000Z', status: 'invoiced' })
+    // Not overdue: invoiced but on time, and another tenant's overdue order.
+    await make(harness.tenantA.id, ids.orgA, { status: 'invoiced' })
+    await make(harness.tenantB.id, ids.orgB, { overdueSince: '2026-12-02T00:00:00.000Z', status: 'invoiced' })
+
+    const mine = await loadSiteManagerDashboard({ payload: harness.payload, tenantID: harness.tenantA.id, user: harness.tenantAdminA as never })
+    expect(mine.orders?.overdue.count).toBe(2)
+    expect(mine.orders?.overdue.orders.map((order) => order.id)).toEqual([older, newer])
+    expect(mine.orders?.overdue.orders[0]).toMatchObject({ organisation: 'Org A', overdueSince: expect.stringContaining('2026-12-01'), totalMinor: 3900 })
+
+    // Asking for another tenant's numbers as this tenant's manager yields nothing.
+    const others = await loadSiteManagerDashboard({ payload: harness.payload, tenantID: harness.tenantB.id, user: harness.tenantAdminA as never })
+    expect(others.orders?.overdue).toEqual({ count: 0, orders: [] })
+
+    // Paying one takes it off the list.
+    await harness.payload.update({ collection: ORDERS_SLUG, data: { status: 'paid' }, id: older, overrideAccess: true })
+    const after = await loadSiteManagerDashboard({ payload: harness.payload, tenantID: harness.tenantA.id, user: harness.tenantAdminA as never })
+    expect(after.orders?.overdue.orders.map((order) => order.id)).toEqual([newer])
+  })
+
   it('resolves the active tenant from the selector cookie, falling back to the first', () => {
     const user = harness.tenantAdminA as never
 
