@@ -4709,7 +4709,7 @@ stories:
   - id: S-399
     area: Admin
     role: site manager
-    story: "A site manager reads a short how-to inside the admin, written from the finished screens, covering jobs, organisation pages, orders and Xero invoices, credits, coupons, pages/blocks/menus, alerts, reports, the analytics panel, and privacy/deletion requests, with a screenshot of each finished screen."
+    story: "A site manager reads a short how-to inside the admin, written from the finished screens, covering jobs, organisation pages, orders and Xero invoices, credits, coupons, pages/blocks/menus, alerts, reports, site settings and analytics, and privacy/deletion requests, with a screenshot of each finished screen."
     steps:
       - "Sign in as a site manager, open the dashboard and follow the how-to link, or the Help link after the nav collections."
       - "Read each guide in turn and follow its links into the collections."

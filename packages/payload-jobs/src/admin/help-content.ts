@@ -205,7 +205,7 @@ export const helpSections = (slugs: Partial<HelpSlugs>): HelpSection[] => {
       title: 'Reports',
       intro: 'Download CSVs for jobs and orders by month, and for job views.',
       steps: [
-        'Open Reports in the admin (/admin/reports). If it says no reports are available, reports are switched off for this site — ask a super admin.',
+        'Open Reports in the admin (the Reports link in this guide, or the page address ending /reports). If it says no reports are available, reports are switched off for this site — ask a super admin.',
         'Choose “Jobs and orders by month” or “Job views”, set From and To dates, and tick the fields you need. At least one field must be ticked.',
         'Download CSV. The file contains exactly the ticked columns for the selected tenant and date range; the end date is included.',
         'Job views reports include imported legacy views, so totals will not start at zero.',
@@ -220,13 +220,13 @@ export const helpSections = (slugs: Partial<HelpSlugs>): HelpSection[] => {
     }),
     section({
       title: 'Site settings and analytics',
-      intro: 'Your site’s name, logo and footer; traffic numbers on the dashboard.',
+      intro: 'Your site’s name, logo and footer. Traffic numbers are not on the dashboard yet.',
       steps: [
         'Open Site settings for this tenant’s name, logo, footer, language, currency and header banner. Changes appear on the public site; there is no separate publish step.',
         'Check the tenant (top of the admin) before saving — site settings belong to one site only, and another site’s settings never change.',
         'Plans, coupons, locations and taxonomies sit beside site settings in the menu: the lists behind every job form and checkout.',
-        'The dashboard may also show a traffic panel (visits, page views, top pages and referrers for the last 7 or 30 days). Use it to spot a broken campaign link, not as a visit counter to quote externally.',
-        'If the panel says “not set up”, traffic analytics are not connected for this site yet. Job-view numbers in Reports still work.',
+        'The dashboard does not show a traffic panel yet: Cloudflare traffic analytics is not part of this admin until the add-on is registered. When it is, it will show visits, page views, top pages and referrers for the last 7 or 30 days, and this guide will gain a capture of it.',
+        'Until then, the Job views report (see Reports) is the place for how often jobs are viewed.',
         'Media and Documents in the menu are this site’s uploads (logos, covers and PDF descriptions). Use folders to keep them tidy; deleting a file still used by a job or organisation is refused.',
       ],
       links: [

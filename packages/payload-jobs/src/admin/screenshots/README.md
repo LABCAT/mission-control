@@ -16,7 +16,7 @@ placeholder, and `helpCoverage()` lists it as owed.
 | `pages.png` | The Pages list. | site manager |
 | `alerts.png` | The Alert subscriptions list with confirmation state. | site manager |
 | `reports.png` | The Reports page: report, date range, field checkboxes, “Download CSV”. | site manager |
-| `analytics.png` | Site settings for one tenant. | platform staff (as a site manager the menu link redirected to the dashboard) |
+| `analytics.png` | Site settings for one tenant. The dashboard traffic panel is not captured: `payload-cloudflare-analytics` is not registered in `apps/cms` yet (launch gap L-11). | platform staff (as a site manager the menu link redirected to the dashboard) |
 | `privacy.png` | A user screen with “Remove personal data”. | site manager |
 | `emails.png` | A new email template with the variable picker. | platform staff: not in a site manager's menu by default |
 
