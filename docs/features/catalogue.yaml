@@ -54,7 +54,7 @@ stories:
     steps:
       - "Open any public page."
       - "Open each menu and follow one link."
-    expected: "Menus render from CMS menu records, keyboard accessible, and links resolve to the configured pages or URLs."
+    expected: "Menus render from CMS menu records on every public page (CMS pages, listings, jobs, sign-in and the 404), keyboard accessible, and links resolve to the configured pages or URLs."
     settings:
       - site.menus
     mvp: true
@@ -62,6 +62,8 @@ stories:
     tests:
       - packages/launchpad/src/components/PageView.test.ts
       - packages/launchpad/src/pages/menus.test.ts
+      - apps/vwok/src/site-menus.test.ts
+      - packages/launchpad/src/components/launch-gaps.test.ts
 
   - id: S-003
     area: Public site
@@ -1751,6 +1753,7 @@ stories:
       - apps/vwok/src/jobs-listing-route.test.ts
       - apps/vwok/src/listing-response.test.ts
       - .github/scripts/site-key-smoke.test.ts
+      - e2e/tests/listing-styles.spec.ts
 
   - id: S-374
     area: Job alerts
@@ -2624,7 +2627,7 @@ stories:
     steps:
       - "Open `/about-us/`, `/contact-2/`, `/employer/`, `/home-2/`, `/blog/` and `/?feed=`."
       - "Open `/login/?redirect_to=…&role=…`, `/register/`, `/sign-up/`, `/my-profile/` and `/submit/`."
-    expected: "A renamed page 301s to its new address and keeps its children with it; the account pages go to `/account` or `/account/login`; the feeds go to the site feed route; a page that kept its address (`/contact/`, `/organisations/`) is left to its own route rather than being redirected to itself."
+    expected: "A renamed page 301s to its new address and keeps its children with it; the account pages go to `/account` or `/account/sign-in`; the feeds go to the site feed route; a page that kept its address (`/contact/`, `/organisations/`) is left to its own route rather than being redirected to itself."
     settings:
       - seo.legacyRedirects
     mvp: true
@@ -2632,6 +2635,7 @@ stories:
     tests:
       - packages/launchpad/src/redirects/legacy-map.test.ts
       - apps/vwok/src/legacy-crawl.test.ts
+      - apps/vwok/src/redirect-targets.test.ts
 
   - id: S-355
     area: SEO and URLs
@@ -2680,6 +2684,7 @@ stories:
     tests:
       - packages/launchpad/src/redirects/legacy-map.test.ts
       - apps/vwok/src/legacy-routes.test.ts
+      - apps/vwok/src/redirect-targets.test.ts
 
   - id: S-358
     area: SEO and URLs
@@ -4766,14 +4771,22 @@ stories:
     steps:
       - "Sign in as a site manager (tenant admin or editor) and choose Site settings in the menu."
       - "Open the list link, then the document link, then the other collections in the menu."
-    expected: "Site settings opens the one settings document of the site the manager has selected, in the list and by id; asking for another site's document brings them to their own, never to the other site's; no menu link sends them back to the dashboard."
+    expected: "Site settings opens the one settings document of the site the manager has selected, in the list and by id; asking for another site's document brings them to their own, never to the other site's; no menu link sends them back to the dashboard. What they set there shows on the site: the header banner, the footer text and tagline, the page language, and the logo and site name in the header."
     settings:
       - site.headerBanner
+      - site.footerText
+      - site.tagline
+      - site.lang
+      - site.siteName
+      - site.logo
     mvp: true
     status: built
     tests:
       - apps/cms/src/site-settings-admin.test.ts
       - packages/payload-jobs/src/admin/global-view-redirect.test.ts
+      - packages/launchpad/src/cms/header-banner.test.ts
+      - apps/vwok/src/header-banner.test.ts
+      - packages/launchpad/src/components/launch-gaps.test.ts
 
   - id: S-399
     area: Admin
