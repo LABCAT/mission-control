@@ -2210,6 +2210,7 @@ stories:
     status: built
     tests:
       - packages/payload-jobs/src/email-engine/transport.integration.test.ts
+      - packages/payload-jobs/src/email-engine/transport.test.ts
       - apps/cms/src/tenant-email.test.ts
       - apps/cms/src/collections/tenant-test-email.test.ts
 

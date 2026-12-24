@@ -104,7 +104,7 @@ import { taxonomyCollections } from './taxonomies'
 import { jobLifecycleHook, orderEventHook } from './plug-points/gate'
 import { createPayloadJobsRegistry } from './plug-points/payload-jobs-registry'
 import { jobBoardAddOnsField } from './plug-points/tenant-field'
-import { jobBoardSettingsGlobal, jobBoardTenantFields } from './tenancy'
+import { jobBoardMultiTenantFields, jobBoardSettingsGlobal, jobBoardTenantFields } from './tenancy'
 import { withSiteManagerNav } from './admin/nav'
 import { tenantSettingsEndpoint } from './tenant-settings'
 import { jobViewEndpoint, type JobViewOptions } from './views'
@@ -737,7 +737,7 @@ const jobBoardPlugin =
                 ...accountEndpoints,
                 ...formSubmissionEndpoints,
               ],
-              fields: [...collection.fields, ...jobBoardTenantFields, addOnsField],
+              fields: [...collection.fields, ...jobBoardTenantFields, ...jobBoardMultiTenantFields, addOnsField],
               hooks: {
                 ...collection.hooks,
                 ...(features.pages

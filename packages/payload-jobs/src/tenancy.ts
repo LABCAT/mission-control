@@ -317,8 +317,6 @@ export const jobBoardTenantFields: Field[] = [
   },
   // Logo, colours and footer of every email, and how long the email log is kept (PJ-50).
   ...tenantEmailFields(showForSiteTenant),
-  // How the tenant sends: Cloudflare or its own SMTP, credentials write-only and encrypted (PJ-131).
-  ...tenantEmailTransportFields(showForSiteTenant),
   // Contact and other public forms (PJ-102). 0 means "email only": the notification is sent
   // and no submission is stored.
   {
@@ -342,6 +340,9 @@ export const jobBoardTenantFields: Field[] = [
     },
   },
 ]
+
+/** Multi-tenant only (PJ-131): how the tenant sends. Not on the single-tenant global, whose sender is never looked up by tenant. */
+export const jobBoardMultiTenantFields: Field[] = tenantEmailTransportFields(showForSiteTenant)
 
 export const jobBoardSettingsGlobal = (
   slug = 'job-board-settings',

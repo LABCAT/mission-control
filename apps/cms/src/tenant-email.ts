@@ -6,8 +6,9 @@ import type { PayloadEmailAdapter } from 'payload'
 /**
  * mission-control: per-tenant email transport (PJ-131, S-115).
  *
- * Wraps the Cloudflare Email Sending adapter. For each message it finds the tenant that owns
- * the `from` address:
+ * Wraps the Cloudflare Email Sending adapter. For each message it finds the sending tenant:
+ * by the `tenant` the email engine puts on the message, or, for mail without one, by the
+ * `from` address when exactly one tenant owns it:
  *
  * - Cloudflare (the default, and any sender no tenant owns): the wrapped adapter sends it.
  * - SMTP: the message goes over the tenant's own SMTP server, with its password or Google
@@ -26,6 +27,11 @@ export type TenantEmailOptions = {
   /** Test seam: resolve the transport for a sender address. */
   load?: typeof loadTenantTransport
   redirect?: () => RedirectConfig | undefined
+  /**
+   * True in the e2e stack: mail goes to the local capture server through the Cloudflare adapter,
+   * for SMTP tenants too, so a test can never open a real SMTP connection.
+   */
+  capture?: () => boolean
   /** Test seam: replaces the SMTP client, and lets tests run outside Workers. */
   send?: SendSmtp
 }
@@ -68,10 +74,11 @@ export const tenantEmail =
       ...cloudflare,
       name: 'tenant-email',
       async sendEmail(raw) {
-        const message = raw as EmailMessageInput
+        const { tenant, ...rest } = raw as EmailMessageInput & { tenant?: number | string }
+        const message = rest as EmailMessageInput
         const address = senderAddress(message.from)
-        const transport = await (options.load ?? loadTenantTransport)(payload, { fromAddress: address })
-        if (transport.provider === 'cloudflare') return cloudflare.sendEmail(raw)
+        const transport = await (options.load ?? loadTenantTransport)(payload, { fromAddress: address, tenantID: tenant })
+        if (transport.provider === 'cloudflare' || options.capture?.()) return cloudflare.sendEmail(message as never)
 
         if (!transport.smtp) throw new Error(transport.reason)
 

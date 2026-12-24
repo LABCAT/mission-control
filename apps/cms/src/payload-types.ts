@@ -721,6 +721,10 @@ export interface Tenant {
     deleteMonths?: number | null;
   };
   /**
+   * How many days a form submission is kept before it is deleted. 0 sends the email and stores nothing.
+   */
+  formRetentionDays?: number | null;
+  /**
    * How this site sends email. Cloudflare Email Sending is the default. Choose SMTP to send through the tenant’s own mail server (for Google Workspace use OAuth2).
    */
   emailTransport?: {
@@ -758,10 +762,6 @@ export interface Tenant {
       encrypted?: string | null;
     };
   };
-  /**
-   * How many days a form submission is kept before it is deleted. 0 sends the email and stores nothing.
-   */
-  formRetentionDays?: number | null;
   /**
    * Which add-ons this site uses, for example ["alerts", "reports"]. Leave empty for all installed add-ons; [] switches them all off.
    */
@@ -3513,6 +3513,7 @@ export interface TenantsSelect<T extends boolean = true> {
         visibleDays?: T;
         deleteMonths?: T;
       };
+  formRetentionDays?: T;
   emailTransport?:
     | T
     | {
@@ -3534,7 +3535,6 @@ export interface TenantsSelect<T extends boolean = true> {
               encrypted?: T;
             };
       };
-  formRetentionDays?: T;
   addOns?: T;
   alertsAllowWithoutAccount?: T;
   alertsDoubleOptIn?: T;

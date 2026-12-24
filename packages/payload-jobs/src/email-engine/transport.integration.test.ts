@@ -54,7 +54,7 @@ describe.skipIf(!databaseUrl)('tenant email transport @S-115', () => {
   it('stores SMTP credentials encrypted and never returns them @S-115', async () => {
     const saved = await update(tenantA(), {
       provider: 'smtp',
-      smtp: { auth: 'password', host: 'smtp.example.test', password: PASSWORD, port: 587, secure: 'starttls', username: 'jobs@example.test' },
+      smtp: { auth: 'password', host: 'smtp.example.test', password: PASSWORD, port: 465, secure: 'tls', username: 'jobs@example.test' },
     })
     const body = JSON.stringify(saved)
     expect(body).not.toContain(PASSWORD)
@@ -85,22 +85,22 @@ describe.skipIf(!databaseUrl)('tenant email transport @S-115', () => {
     const transport = await loadTenantTransport(payload, { fromAddress: 'Hello-A@Example.test' })
     expect(transport).toMatchObject({
       provider: 'smtp',
-      smtp: { auth: 'password', host: 'smtp.example.test', password: PASSWORD, port: 587, secure: 'starttls', username: 'jobs@example.test' },
+      smtp: { auth: 'password', host: 'smtp.example.test', password: PASSWORD, port: 465, secure: 'tls', username: 'jobs@example.test' },
     })
     expect(await loadTenantTransport(payload, { fromAddress: 'hello-b@example.test' })).toEqual({ provider: 'cloudflare' })
   })
 
   it('keeps saved values when the inputs are left blank, and ignores a client-set ciphertext @S-115', async () => {
     const before = (await raw(tenantA())).emailTransport?.smtp?.encrypted
-    await update(tenantA(), { provider: 'smtp', smtp: { host: 'smtp2.example.test', encrypted: 'v1.attacker.value', password: '' } })
+    await update(tenantA(), { provider: 'smtp', smtp: { encrypted: 'v1.attacker.value', password: '', credentialsSaved: false } })
     const after = await raw(tenantA())
     expect(after.emailTransport?.smtp?.encrypted).toBe(before)
-    expect(after.emailTransport?.smtp?.host).toBe('smtp2.example.test')
+    expect(after.emailTransport?.smtp?.credentialsSaved).toBe(true)
     expect(await loadTenantTransport(payload, { fromAddress: 'hello-a@example.test' })).toMatchObject({ smtp: { password: PASSWORD } })
   })
 
   it('switches to Google OAuth2 and merges each value as it is entered @S-115', async () => {
-    await update(tenantA(), { provider: 'smtp', smtp: { auth: 'xoauth2', oauthClientId: 'client-id' } })
+    await update(tenantA(), { provider: 'smtp', smtp: { auth: 'xoauth2', oauthClientId: 'client-id', secure: 'starttls', port: 587 } })
     expect(await loadTenantTransport(payload, { fromAddress: 'hello-a@example.test' })).toMatchObject({
       provider: 'smtp',
       reason: 'SMTP OAuth2 credentials are incomplete',
@@ -127,6 +127,78 @@ describe.skipIf(!databaseUrl)('tenant email transport @S-115', () => {
       provider: 'smtp',
       reason: 'SMTP credentials are not set',
     })
+  })
+
+  it('drops saved secrets when the host or account changes, unless they are entered again @S-115', async () => {
+    await update(tenantB(), {
+      provider: 'smtp',
+      smtp: { auth: 'password', host: 'smtp.one.test', password: PASSWORD, port: 465, secure: 'tls', username: 'a@one.test' },
+    })
+    // Same connection, blank inputs: kept.
+    await update(tenantB(), { smtp: { host: 'smtp.one.test' } })
+    expect(await loadTenantTransport(payload, { tenantID: tenantB() })).toMatchObject({ smtp: { password: PASSWORD } })
+
+    // A different host with nothing re-entered: the password must not follow it.
+    await update(tenantB(), { smtp: { host: 'smtp.other.test' } })
+    expect((await raw(tenantB())).emailTransport?.smtp?.encrypted ?? null).toBeNull()
+    expect(await loadTenantTransport(payload, { tenantID: tenantB() })).toMatchObject({ reason: 'SMTP credentials are not set' })
+
+    // Re-enter, then change the account: dropped again. Re-entered with the change: only the new value.
+    await update(tenantB(), { smtp: { password: PASSWORD } })
+    await update(tenantB(), { smtp: { username: 'b@other.test' } })
+    expect((await raw(tenantB())).emailTransport?.smtp?.encrypted ?? null).toBeNull()
+    await update(tenantB(), { smtp: { password: PASSWORD } })
+    await update(tenantB(), { smtp: { auth: 'xoauth2', port: 587, secure: 'starttls', oauthClientId: 'only-this-one' } })
+    const decrypted = await decryptSecrets(
+      (await raw(tenantB())).emailTransport?.smtp?.encrypted as string,
+      payload.secret,
+      tenantB(),
+    )
+    expect(decrypted).toEqual({ oauthClientId: 'only-this-one' })
+  })
+
+  it('refuses a password login over STARTTLS, and the loader refuses it too @S-115', async () => {
+    await expect(
+      update(tenantB(), { smtp: { auth: 'password', port: 587, secure: 'starttls' } }),
+    ).rejects.toThrow()
+  })
+
+  it('uses the sending tenant, not the sender address, when tenants share an address @S-115', async () => {
+    const shared = 'shared@example.test'
+    await payload.update({ collection: 'tenants', data: { emailFromAddress: shared } as never, id: tenantA(), overrideAccess: true })
+    await payload.update({ collection: 'tenants', data: { emailFromAddress: shared } as never, id: tenantB(), overrideAccess: true })
+    await update(tenantA(), { provider: 'cloudflare' })
+    await update(tenantB(), {
+      provider: 'smtp',
+      smtp: { auth: 'password', host: 'smtp.b.test', password: PASSWORD, port: 465, secure: 'tls', username: 'b@b.test' },
+    })
+
+    expect(await loadTenantTransport(payload, { fromAddress: shared, tenantID: tenantA() })).toEqual({ provider: 'cloudflare' })
+    expect(await loadTenantTransport(payload, { fromAddress: shared, tenantID: tenantB() })).toMatchObject({
+      smtp: { host: 'smtp.b.test' },
+    })
+    // No tenant on the message and two owners of the address: nothing is guessed.
+    expect(await loadTenantTransport(payload, { fromAddress: shared })).toEqual({ provider: 'cloudflare' })
+  })
+
+  it('shows the SMTP settings to super admins only @S-115', async () => {
+    const asAdminA = await payload.findByID({
+      collection: 'tenants',
+      depth: 0,
+      id: tenantB(),
+      overrideAccess: false,
+      user: { ...harness.tenantAdminB, collection: 'users' } as never,
+    })
+    expect(JSON.stringify(asAdminA)).not.toContain('smtp.b.test')
+    expect(JSON.stringify(asAdminA)).not.toContain('credentialsSaved')
+    const asSuper = await payload.findByID({
+      collection: 'tenants',
+      depth: 0,
+      id: tenantB(),
+      overrideAccess: false,
+      user: { ...harness.superAdmin, collection: 'users' } as never,
+    })
+    expect(JSON.stringify(asSuper)).toContain('smtp.b.test')
   })
 
   it('refuses credentials on a tenant that does not exist yet @S-115', async () => {

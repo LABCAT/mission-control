@@ -1,5 +1,7 @@
 import { APIError, type CollectionSlug, type Field, type Payload, type PayloadRequest } from 'payload'
 
+import { isSuperAdmin } from '../access'
+
 /**
  * Per-tenant email transport (PJ-131, S-115).
  *
@@ -137,6 +139,18 @@ type SmtpGroup = {
 const nonEmpty = (value: unknown): string | undefined =>
   typeof value === 'string' && value.trim() ? value.trim() : undefined
 
+const CONNECTION_FIELDS = ['host', 'port', 'secure', 'username', 'auth'] as const
+
+const DEFAULT_SMTP = { auth: 'password', host: 'smtp.gmail.com', port: 465, secure: 'tls' } as const
+
+/** Compare with the saved value, treating "never saved" as the field's default. */
+const sameValue = (before: unknown, after: unknown, key: (typeof CONNECTION_FIELDS)[number]): boolean => {
+  const saved = before ?? (key === 'username' ? '' : DEFAULT_SMTP[key])
+  const next = typeof after === 'string' ? after.trim() : after
+
+  return String(saved).trim().toLowerCase() === String(next ?? '').trim().toLowerCase()
+}
+
 /** Context flag: only the group's own hook may write the ciphertext field. */
 const WRITE_FLAG = 'tenantEmailCredentialsWrite'
 
@@ -162,6 +176,12 @@ export const applyCredentialInputs = async (args: {
     if (text) entered[key] = text
   }
   const wantsClear = value.clearCredentials === true
+  // Saved secrets belong to the server they were entered for. If where or who we connect as
+  // changes, they are dropped unless re-entered, so they never go to a new host.
+  const previous = (originalDoc?.emailTransport as { smtp?: SmtpGroup } | undefined)?.smtp
+  const connectionChanged =
+    Boolean(stored) &&
+    CONNECTION_FIELDS.some((key) => value[key] !== undefined && !sameValue(previous?.[key], value[key], key))
   const next: SmtpGroup = { ...value }
   for (const key of SECRET_INPUTS) delete next[key]
   delete next.clearCredentials
@@ -171,7 +191,7 @@ export const applyCredentialInputs = async (args: {
       throw new APIError('Save the tenant first, then add its email credentials.', 400, undefined, true)
     }
     let merged: SmtpSecrets = {}
-    if (!wantsClear && stored) {
+    if (!wantsClear && !connectionChanged && stored) {
       try {
         merged = await decryptSecrets(stored, payloadSecret, tenantID)
       } catch {
@@ -182,6 +202,9 @@ export const applyCredentialInputs = async (args: {
     const hasAny = Object.keys(merged).length > 0
     next.encrypted = hasAny ? await encryptSecrets(merged, payloadSecret, tenantID) : null
     next.credentialsSaved = hasAny
+  } else if (connectionChanged) {
+    next.encrypted = null
+    next.credentialsSaved = false
   } else {
     // Nothing entered: keep exactly what is stored, whatever the client sent.
     next.encrypted = stored
@@ -198,7 +221,7 @@ const isPassword = (_: unknown, sibling: Record<string, unknown>): boolean =>
 const isOauth = (_: unknown, sibling: Record<string, unknown>): boolean =>
   isSmtp(_, sibling) && sibling?.auth === 'xoauth2'
 
-/** Fields for `tenants` (or the single-tenant settings). Appended by `jobBoardTenantFields`. */
+/** Fields for the multi-tenant `tenants` collection only: the loader reads that collection, so the single-tenant settings global does not get them. */
 export const tenantEmailTransportFields = (condition?: (data: Record<string, unknown>) => boolean): Field[] => {
   const writeOnly = (name: (typeof SECRET_INPUTS)[number], label: string, show: typeof isSmtp): Field => ({
     name,
@@ -237,7 +260,21 @@ export const tenantEmailTransportFields = (condition?: (data: Record<string, unk
           name: 'smtp',
           type: 'group',
           admin: { condition: isSmtp },
+          // Connection details and the saved-credentials marker: super admins only (PJ-131).
+          access: {
+            create: ({ req }) => isSuperAdmin(req.user as never),
+            read: ({ req }) => isSuperAdmin(req.user as never),
+            update: ({ req }) => isSuperAdmin(req.user as never),
+          },
           hooks: {
+            // The write permission lasts for this one save only.
+            afterChange: [
+              ({ req, value }) => {
+                req.context[WRITE_FLAG] = false
+
+                return value
+              },
+            ],
             beforeChange: [
               ({ originalDoc, req, value }) =>
                 applyCredentialInputs({
@@ -251,11 +288,18 @@ export const tenantEmailTransportFields = (condition?: (data: Record<string, unk
           },
           fields: [
             { name: 'host', type: 'text', defaultValue: 'smtp.gmail.com' },
-            { name: 'port', type: 'number', defaultValue: 587, min: 1, max: 65535, admin: { step: 1 } },
+            { name: 'port', type: 'number', defaultValue: 465, min: 1, max: 65535, admin: { step: 1 } },
             {
               name: 'secure',
               type: 'select',
-              defaultValue: 'starttls',
+              defaultValue: 'tls',
+              // A password must never cross the network before TLS is certain. Implicit TLS is
+              // certain; STARTTLS is not (a server that does not offer it leaves the login in
+              // the clear), so password logins use TLS. Google OAuth2 refuses without STARTTLS.
+              validate: (value: null | string | undefined, { siblingData }: { siblingData: Record<string, unknown> }) =>
+                (siblingData?.auth ?? 'password') === 'password' && value !== 'tls'
+                  ? 'A password login needs implicit TLS (port 465). Use Google OAuth2 for STARTTLS (587).'
+                  : true,
               options: [
                 { label: 'STARTTLS (port 587)', value: 'starttls' },
                 { label: 'TLS (port 465)', value: 'tls' },
@@ -354,8 +398,8 @@ export const resolveTenantTransport = async (tenant: TransportTenant, payloadSec
   const base = {
     auth,
     host,
-    port: typeof smtp.port === 'number' ? smtp.port : 587,
-    secure: smtp.secure === 'tls' ? ('tls' as const) : ('starttls' as const),
+    port: typeof smtp.port === 'number' ? smtp.port : 465,
+    secure: smtp.secure === 'starttls' ? ('starttls' as const) : ('tls' as const),
     username,
   }
   if (auth === 'xoauth2') {
@@ -369,28 +413,43 @@ export const resolveTenantTransport = async (tenant: TransportTenant, payloadSec
       smtp: { ...base, oauth: { clientId: oauthClientId, clientSecret: oauthClientSecret, refreshToken: oauthRefreshToken } },
     }
   }
+  if (base.secure !== 'tls') return { provider: 'smtp', reason: 'SMTP password login needs implicit TLS (port 465)' }
   if (!secrets.password) return { provider: 'smtp', reason: 'SMTP password is not set' }
 
   return { provider: 'smtp', smtp: { ...base, password: secrets.password } }
 }
 
-/** Which tenant sends from this address: its ID and resolved transport. */
 export type TenantTransportLookup = {
+  /**
+   * The tenant that is sending. Always preferred: it cannot be confused with another tenant.
+   * Without it, the sender address is used, and only when exactly one tenant owns it.
+   */
+  tenantID?: null | number | string
   /** The sender address the message uses (`jobs@example.com`). */
-  fromAddress: string
+  fromAddress?: string
   tenantsSlug?: string
 }
 
 /**
- * The transport for the tenant whose sender address is `fromAddress`. No match means
- * Cloudflare. If several tenants share the address and disagree on the transport, nothing is
- * guessed: it fails with a reason, rather than sending as the wrong tenant.
+ * The transport for one sending tenant. No tenant means Cloudflare. A tenant is found by its
+ * ID when the message carries one; otherwise by sender address, but only when that address
+ * belongs to exactly one tenant. An address shared by several tenants is never guessed: it
+ * uses Cloudflare, so one tenant's SMTP choice cannot take over another tenant's mail.
  */
 export const loadTenantTransport = async (
-  payload: Pick<Payload, 'find' | 'secret'>,
-  { fromAddress, tenantsSlug = 'tenants' }: TenantTransportLookup,
+  payload: Pick<Payload, 'find' | 'findByID' | 'secret'>,
+  { fromAddress, tenantID, tenantsSlug = 'tenants' }: TenantTransportLookup,
 ): Promise<TenantTransport> => {
-  const address = fromAddress.trim()
+  if (tenantID !== undefined && tenantID !== null && tenantID !== '') {
+    const tenant = (await payload
+      .findByID({ collection: tenantsSlug as CollectionSlug, depth: 0, id: tenantID, overrideAccess: true })
+      .catch(() => null)) as unknown as null | TransportTenant
+    if (!tenant) return { provider: 'cloudflare' }
+
+    return resolveTenantTransport(tenant, payload.secret)
+  }
+
+  const address = (fromAddress ?? '').trim()
   if (!address) return { provider: 'cloudflare' }
 
   const found = await payload.find({
@@ -403,12 +462,7 @@ export const loadTenantTransport = async (
   })
   const tenants = found.docs as unknown as (TransportTenant & { emailFromAddress?: null | string })[]
   const matching = tenants.filter((tenant) => tenant.emailFromAddress?.trim().toLowerCase() === address.toLowerCase())
-  if (matching.length === 0) return { provider: 'cloudflare' }
+  if (matching.length !== 1) return { provider: 'cloudflare' }
 
-  const resolved = await Promise.all(matching.map((tenant) => resolveTenantTransport(tenant, payload.secret)))
-  const first = resolved[0] as TenantTransport
-  if (resolved.every((entry) => entry.provider === 'cloudflare')) return { provider: 'cloudflare' }
-  if (matching.length === 1) return first
-
-  return { provider: 'smtp', reason: 'Several tenants share this sender address with different transports' }
+  return resolveTenantTransport(matching[0] as TransportTenant, payload.secret)
 }

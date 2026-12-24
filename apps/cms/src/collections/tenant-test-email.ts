@@ -21,7 +21,7 @@ export const sendTestEmailEndpoint: Endpoint = {
 
     const tenant = (await req.payload
       .findByID({ collection: 'tenants', depth: 0, id, overrideAccess: true })
-      .catch(() => null)) as null | { emailFromAddress?: null | string; emailFromName?: null | string; emailTransport?: { provider?: string }; name?: string }
+      .catch(() => null)) as null | { id?: number | string; emailFromAddress?: null | string; emailFromName?: null | string; emailTransport?: { provider?: string }; name?: string }
     if (!tenant) return Response.json({ error: 'Not found' }, { status: 404 })
     if (!tenant.emailFromAddress) return Response.json({ error: 'The tenant has no sender address' }, { status: 400 })
 
@@ -29,6 +29,7 @@ export const sendTestEmailEndpoint: Endpoint = {
     try {
       await req.payload.sendEmail({
         from: { address: tenant.emailFromAddress, ...(tenant.emailFromName ? { name: tenant.emailFromName } : {}) },
+        tenant: tenant.id ?? id,
         subject: `Test email from ${tenant.name ?? 'your site'}`,
         text: `This is a test of the ${transport === 'smtp' ? 'SMTP' : 'Cloudflare Email Sending'} transport.`,
         to,

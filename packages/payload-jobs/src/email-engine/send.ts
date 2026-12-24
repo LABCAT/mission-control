@@ -53,6 +53,8 @@ export type OutgoingMessage = {
   from: { address: string; name?: string }
   html: string
   subject: string
+  /** The sending tenant (PJ-131), so the transport is the tenant's own and never guessed. */
+  tenant?: number | string
   text: string
   to: string
 }
@@ -208,6 +210,7 @@ export const sendTemplateWith = async (
       from: { address: from, ...(tenant?.emailFromName ? { name: tenant.emailFromName } : {}) },
       html: rendered.html,
       subject: rendered.subject,
+      ...(multi && tenantID !== null ? { tenant: tenantID } : {}),
       text: rendered.text,
       to: recipient,
     }

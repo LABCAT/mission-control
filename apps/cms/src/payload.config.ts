@@ -140,6 +140,8 @@ export default buildConfig({
   email: tenantEmail({
     cloudflare: cloudflareEmail({ redirect: () => emailRedirect(workerEnv), ...emailCapture(workerEnv) }),
     redirect: () => emailRedirect(workerEnv),
+    // PJ-71: in the e2e stack every tenant's mail goes to the capture server, SMTP tenants included.
+    capture: () => Boolean(emailCapture(workerEnv).provider),
   }),
   globals: [SystemStatus],
   jobs: { tasks: [heartbeatTask] },
