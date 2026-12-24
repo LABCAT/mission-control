@@ -25,6 +25,7 @@
   },
   "dependencies": {
     "@labcat2020/payload-email-cloudflare": "workspace:*",
+    "@mission-control/payload-email-smtp": "workspace:*",
     "@mission-control/payload-jobs": "workspace:*",
     "@mission-control/payload-jobs-alerts": "workspace:*",
     "@mission-control/payload-jobs-reports": "workspace:*",

@@ -725,6 +725,44 @@ export interface Tenant {
    */
   formRetentionDays?: number | null;
   /**
+   * How this site sends email. Cloudflare Email Sending is the default. Choose SMTP to send through the tenant’s own mail server (for Google Workspace use OAuth2).
+   */
+  emailTransport?: {
+    provider: 'cloudflare' | 'smtp';
+    smtp?: {
+      host?: string | null;
+      port?: number | null;
+      secure?: ('starttls' | 'tls') | null;
+      auth?: ('password' | 'xoauth2') | null;
+      /**
+       * The sending account, for example the Google Workspace user.
+       */
+      username?: string | null;
+      /**
+       * Write-only. Leave blank to keep the saved value. It cannot be shown again.
+       */
+      password?: string | null;
+      /**
+       * Write-only. Leave blank to keep the saved value. It cannot be shown again.
+       */
+      oauthClientId?: string | null;
+      /**
+       * Write-only. Leave blank to keep the saved value. It cannot be shown again.
+       */
+      oauthClientSecret?: string | null;
+      /**
+       * Write-only. Leave blank to keep the saved value. It cannot be shown again.
+       */
+      oauthRefreshToken?: string | null;
+      clearCredentials?: boolean | null;
+      /**
+       * Whether credentials are saved. The values are never shown.
+       */
+      credentialsSaved?: boolean | null;
+      encrypted?: string | null;
+    };
+  };
+  /**
    * Which add-ons this site uses, for example ["alerts", "reports"]. Leave empty for all installed add-ons; [] switches them all off.
    */
   addOns?:
@@ -3480,6 +3518,27 @@ export interface TenantsSelect<T extends boolean = true> {
         deleteMonths?: T;
       };
   formRetentionDays?: T;
+  emailTransport?:
+    | T
+    | {
+        provider?: T;
+        smtp?:
+          | T
+          | {
+              host?: T;
+              port?: T;
+              secure?: T;
+              auth?: T;
+              username?: T;
+              password?: T;
+              oauthClientId?: T;
+              oauthClientSecret?: T;
+              oauthRefreshToken?: T;
+              clearCredentials?: T;
+              credentialsSaved?: T;
+              encrypted?: T;
+            };
+      };
   addOns?: T;
   alertsAllowWithoutAccount?: T;
   alertsDoubleOptIn?: T;

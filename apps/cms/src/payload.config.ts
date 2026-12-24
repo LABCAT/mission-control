@@ -28,6 +28,8 @@ import { SystemStatus } from './globals/SystemStatus'
 // mission-control: email adapter lives in a generic package (PJ-92)
 import { cloudflareEmail } from '@labcat2020/payload-email-cloudflare'
 import { emailCapture, emailRedirect } from './email-redirect'
+// mission-control: each tenant sends through Cloudflare or its own SMTP (PJ-131).
+import { tenantEmail } from './tenant-email'
 import { heartbeatTask } from './jobs/heartbeat'
 // mission-control: forms collections and the Turnstile check for public submissions (PJ-102).
 import { FORMS_SUBMISSIONS_SLUG, FORMS_SLUG, formBuilderOptions } from './forms'
@@ -134,7 +136,13 @@ export default buildConfig({
   // mission-control: redirect-all (PJ-94): everything goes to EMAIL_REDIRECT_TO unless
   // ENVIRONMENT=production; with no inbox set nothing is delivered. Read per send, never at module scope.
   // mission-control: PJ-71 e2e mail capture, only with E2E_MAIL_CAPTURE_URL and never in production.
-  email: cloudflareEmail({ redirect: () => emailRedirect(workerEnv), ...emailCapture(workerEnv) }),
+  // mission-control: PJ-131 routes per tenant: Cloudflare unless the tenant chose its own SMTP.
+  email: tenantEmail({
+    cloudflare: cloudflareEmail({ redirect: () => emailRedirect(workerEnv), ...emailCapture(workerEnv) }),
+    redirect: () => emailRedirect(workerEnv),
+    // PJ-71: in the e2e stack every tenant's mail goes to the capture server, SMTP tenants included.
+    capture: () => Boolean(emailCapture(workerEnv).provider),
+  }),
   globals: [SystemStatus],
   jobs: { tasks: [heartbeatTask] },
   // mission-control: resized media variants (PJ-10)

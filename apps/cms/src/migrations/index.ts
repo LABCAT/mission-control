@@ -54,6 +54,7 @@ import * as migration_20261224_000110_job_rejection_reason from './20261224_0001
 import * as migration_20261224_022724_job_form_settings from './20261224_022724_job_form_settings';
 import * as migration_20261224_025542_account_emails from './20261224_025542_account_emails';
 import * as migration_20261224_032813_overdue_since from './20261224_032813_overdue_since';
+import * as migration_20261224_040314_tenant_email_transport from './20261224_040314_tenant_email_transport';
 
 export const migrations = [
   {
@@ -334,6 +335,11 @@ export const migrations = [
   {
     up: migration_20261224_032813_overdue_since.up,
     down: migration_20261224_032813_overdue_since.down,
-    name: '20261224_032813_overdue_since'
+    name: '20261224_032813_overdue_since',
+  },
+  {
+    up: migration_20261224_040314_tenant_email_transport.up,
+    down: migration_20261224_040314_tenant_email_transport.down,
+    name: '20261224_040314_tenant_email_transport'
   },
 ];

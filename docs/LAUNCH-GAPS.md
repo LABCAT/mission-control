@@ -39,9 +39,9 @@ Ranked by launch impact. Each ticket is independent unless it says otherwise.
 **L-6. Job form leftovers** — **done** by merged #179 (PDF upload, preview, live-job edit with the `editingNeedsApproval` setting, migration `20261223_001355_job_editing_setting`). The setting defaults to on, the old site's rule, so employers cannot edit live jobs until a site manager switches it off.
 
 **L-7. Email transport and the missing mail** (super admin). Stories: S-115, S-108.
-- `apps/cms/src/payload.config.ts` wires Cloudflare Email Sending only. The SMTP/Gmail OAuth2 adapter is built but not selectable per tenant. 
+- **Transport choice done by PJ-131 (S-115):** each tenant sends through Cloudflare Email Sending (default) or its own SMTP, with Google OAuth2 (STARTTLS 587 or TLS 465) or a password (implicit TLS 465 only, so a login is never sent in the clear). Credentials are entered per tenant in the admin (super admin only), write-only and stored encrypted with a key derived from `PAYLOAD_SECRET`; rotating that secret means re-entering them. `POST /api/tenants/:id/test-email` sends a test to the signed-in super admin. The routing is `apps/cms/src/tenant-email.ts`; the redirect (PJ-94) applies to SMTP too. The welcome, verify and reset emails are done (PJ-126).
 - **Done (PJ-126):** the welcome, verify and password-reset emails are tenant templates and are sent through the Cloudflare transport. Verify and reset cannot be switched off.
-- Founder decision: is Cloudflare Email Sending on `vanuatuwok.vu` (PJ-03) enough for launch? If yes, L-7 is closed. If not, the per-tenant SMTP selection is what remains.
+- Founder decision: is Cloudflare Email Sending on `vanuatuwok.vu` (PJ-03) enough for launch? With PJ-131 either transport works, so L-7 is closed once vwok's Google OAuth2 credentials are entered.
 
 ### Can wait (site manager tools)
 

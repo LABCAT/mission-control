@@ -12,6 +12,7 @@ import { tenantSessionFields } from './account-sessions'
 import { tenantJobFormField } from './job-form-settings'
 import { tenantPublicationField } from './publication-settings'
 import { tenantEmailFields } from './email-engine/settings'
+import { tenantEmailTransportFields } from './email-engine/transport'
 import { tenantEmployerSignupField } from './employer-signup-settings'
 import { tenantRetentionField } from './retention'
 import { tenantTaxField } from './tax-settings'
@@ -339,6 +340,9 @@ export const jobBoardTenantFields: Field[] = [
     },
   },
 ]
+
+/** Multi-tenant only (PJ-131): how the tenant sends. Not on the single-tenant global, whose sender is never looked up by tenant. */
+export const jobBoardMultiTenantFields: Field[] = tenantEmailTransportFields(showForSiteTenant)
 
 export const jobBoardSettingsGlobal = (
   slug = 'job-board-settings',
