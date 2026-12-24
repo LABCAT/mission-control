@@ -536,7 +536,7 @@ stories:
     steps:
       - "Enter a title."
       - "Write the description and format it with the toolbar or the markup (headings, lists, bold, italic, links)."
-    expected: "The title is required, the description saves as Lexical JSON and renders safely on the job page. A description formatted in the admin editor survives an edit of the title."
+    expected: "The title is required, the description saves as Lexical JSON and renders safely on the job page (links that are not http, https, mailto or site-relative are stripped when it is saved). A description formatted in the admin editor survives an edit of the title."
     settings:
       - jobs.descriptionEditor
     mvp: true
@@ -544,6 +544,7 @@ stories:
     tests:
       - packages/payload-jobs/src/job-form.test.ts
       - packages/payload-jobs/src/account-jobs-rich.integration.test.ts
+      - packages/payload-jobs/src/rich-text-safe.test.ts
       - apps/vwok/src/components/JobFormView.test.ts
       - e2e/tests/journey.spec.ts
 

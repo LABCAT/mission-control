@@ -24,7 +24,7 @@ Ranked by launch impact. Each ticket is independent unless it says otherwise.
 
 **L-1. Serve the job listing in vwok** — **done** (PJ-129 fixed `/jobs/{location}/{category}`, which the legacy job-child redirect sent to `/jobs/{location}` before the route ran) by merged #168, #174 and #175. `/jobs`, the clean category/type/location pages, the empty-page `noindex`, salary and date filters, the 301 for junk parameters and description and location search are on `main` with tagged tests. Featured jobs came with #178. Left: the alert form on the listing (open #177). The "volunteer jobs listed separately" rule is now a tenant setting (S-016, PJ-133).
 
-**L-2. Employer posts a job** — **mostly done** by merged #166 (two-step form, plan chooser, checkout). Left: the rich-text editor (S-027), chip picker (S-030) and tenant settings for required and editable category (S-028); the Voluntary default band (S-029) is not confirmed.
+**L-2. Employer posts a job** — **done** by merged #166 (two-step form, plan chooser, checkout) and the job form finish (S-027..S-030): the description editor (a toolbar over a small markup, stored as Lexical), the tenant `jobForm` settings for required and editable category (S-028), the Voluntary default band for volunteer job types (S-029, a tenant salary band with the slug `voluntary`) and the location chip picker (S-030). Stored descriptions are cleaned on save by `rich-text-safe.ts`: a link that is not http, https, mailto or site-relative is unwrapped to its text (PJ-137).
 
 **L-3. Jobs expire on time** (site manager, employer). Stories: S-140, S-141, S-109 (expiring email).
 - Today: listings hide a job at `expiresAt`, but its status never moves to `expired`, so no expired email goes out and there are no reminders.
