@@ -234,6 +234,13 @@ describe('listingWhere', () => {
     expect(baseWhere({})).toContain('"jobType":{"exists":false}')
   })
 
+  it('lists voluntary jobs with the rest when the tenant turns the separate listing off @S-016', () => {
+    const where = JSON.stringify(listingWhere({ facets, filters: {}, now: NOW, typesListedSeparately: false }))
+
+    expect(where).not.toContain('not_in')
+    expect(JSON.stringify(listingWhere({ facets, filters: {}, now: NOW, typesListedSeparately: true }))).toContain('"jobType":{"not_in":[22]}')
+  })
+
   it('includes voluntary jobs when the filter asks, or when a voluntary type is chosen', () => {
     expect(baseWhere({ voluntary: '1' })).not.toContain('not_in')
     expect(baseWhere({ type: 'voluntary' })).not.toContain('not_in')

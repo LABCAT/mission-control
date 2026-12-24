@@ -12,6 +12,9 @@ import { alertSubscriptionReadAccess } from './subscriptions'
 
 export const ALERT_RUNS_SLUG = 'alert-runs'
 
+/** Import-map path of the missed-run warning shown above the log (S-090). */
+export const ALERT_RUNS_NOTICE_COMPONENT_PATH = '@mission-control/payload-jobs-alerts/rsc#AlertRunsNotice'
+
 export const alertRunFields = (): Field[] => [
   { name: 'startedAt', type: 'date', required: true, index: true, admin: { readOnly: true } },
   { name: 'finishedAt', type: 'date', admin: { readOnly: true } },
@@ -36,11 +39,12 @@ export const alertRunCollection = ({
     update: () => false,
   },
   admin: {
-    defaultColumns: ['startedAt', 'alertsChecked', 'emailsSent', 'emailsFailed'],
-    description: 'One record per alert digest run. Read only.',
+    defaultColumns: ['startedAt', 'alertsChecked', 'emailsSent', 'emailsFailed', 'finishedAt'],
+    description: 'One record per alert digest run, newest first. Read only.',
     group: 'Job board',
     useAsTitle: 'startedAt',
   },
+  defaultSort: '-startedAt',
   fields: alertRunFields(),
   versions: false,
 })
