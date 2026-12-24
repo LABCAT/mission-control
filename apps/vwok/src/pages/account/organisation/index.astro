@@ -10,6 +10,7 @@ import Button from '@labcat2020/rocketship/components/Button'
 import Checkbox from '@labcat2020/rocketship/components/Checkbox'
 import Container from '@labcat2020/rocketship/components/Container'
 import Field from '@labcat2020/rocketship/components/Field'
+import FileInput from '@labcat2020/rocketship/components/FileInput'
 import Input from '@labcat2020/rocketship/components/Input'
 import Label from '@labcat2020/rocketship/components/Label'
 import Select from '@labcat2020/rocketship/components/Select'
@@ -37,10 +38,14 @@ if (page.kind === 'unavailable') Astro.response.status = 503
 
 const ready = page.kind === 'ready' ? page : null
 const notice = ready?.error ? (ORGANISATION_NOTICES[ready.error] ?? ORGANISATION_NOTICES.unavailable) : null
-const refused = ready !== null && ready.error !== null && ready.error !== 'saved'
+const refused = ready !== null && ready.error !== null && !['image_removed', 'image_saved', 'saved'].includes(ready.error)
 const problem = (field: string) => ready?.problems.find((entry) => entry.field === field)?.message
 const invalid = (field: string) => (problem(field) ? 'true' : undefined)
 const form = ready?.organisation.form
+const IMAGES = [
+  ['logo', 'Logo', 'Shown in the directory and on your organisation page.'],
+  ['cover', 'Cover image', 'A wide banner at the top of your organisation page.'],
+] as const
 const SOCIALS = [
   ['facebook', 'Facebook'],
   ['instagram', 'Instagram'],
@@ -62,6 +67,38 @@ const SOCIALS = [
         <ul role="alert">
           {ready.problems.map((entry) => <li>{entry.message}</li>)}
         </ul>
+      )
+    }
+
+    {
+      ready && (
+        <section aria-labelledby="org-images">
+          <h2 id="org-images">Images</h2>
+          {IMAGES.map(([kind, label, hint]) => {
+            const image = ready.organisation.images[kind]
+            return (
+              <div>
+                <h3>{label}</h3>
+                <p id={`org-${kind}-hint`}>{hint} PNG, JPEG or WebP, up to 5 MB.</p>
+                {image && <img alt={image.alt ?? label} height="96" src={image.url} />}
+                <form action={ORGANISATION_PATH} enctype="multipart/form-data" method="post">
+                  <input name="intent" type="hidden" value={`upload-${kind}`} />
+                  <Field>
+                    <Label for={`org-${kind}`}>{image ? `Replace the ${label.toLowerCase()}` : `Upload a ${label.toLowerCase()}`}</Label>
+                    <FileInput accept="image/png,image/jpeg,image/webp" aria-describedby={`org-${kind}-hint`} id={`org-${kind}`} name={kind} required />
+                  </Field>
+                  <Button type="submit">Upload</Button>
+                </form>
+                {image && (
+                  <form action={ORGANISATION_PATH} method="post">
+                    <input name="intent" type="hidden" value={`remove-${kind}`} />
+                    <Button type="submit">Remove the {label.toLowerCase()}</Button>
+                  </form>
+                )}
+              </div>
+            )
+          })}
+        </section>
       )
     }
 

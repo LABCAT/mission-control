@@ -268,6 +268,11 @@ describe('JobPosting structured data @S-284 @S-048', () => {
     expect(jsonLd).toEqual({
       '@context': 'https://schema.org',
       '@type': 'JobPosting',
+      baseSalary: {
+        '@type': 'MonetaryAmount',
+        currency: 'VUV',
+        value: { '@type': 'QuantitativeValue', unitText: 'MONTH', value: 150000 },
+      },
       datePosted: '2026-11-01T00:00:00.000Z',
       description: 'Run the kitchen',
       employmentType: 'FULL_TIME',
@@ -283,6 +288,21 @@ describe('JobPosting structured data @S-284 @S-048', () => {
       title: 'Head Chef',
       validThrough: '2026-12-01T00:00:00.000Z',
     })
+  })
+
+  it('carries a salary range in the tenant currency, and none when the line cannot be read @S-048', () => {
+    const withSalary = (displayedSalary: null | string) =>
+      jobPageJsonLd({ detail: toJobDetail({ ...published, displayedSalary }, {})!, siteUrl: 'https://x.test', tenant })?.baseSalary
+
+    expect(withSalary('VT 80,000 - 120,000 per month')).toEqual({
+      '@type': 'MonetaryAmount',
+      currency: 'VUV',
+      value: { '@type': 'QuantitativeValue', maxValue: 120000, minValue: 80000, unitText: 'MONTH' },
+    })
+    expect(withSalary('USD 25 per hour')).toMatchObject({ currency: 'USD', value: { unitText: 'HOUR', value: 25 } })
+    expect(withSalary('Negotiable')).toBeUndefined()
+    expect(withSalary('Vt 150,000')).toBeUndefined() // no pay period: a guess would be wrong
+    expect(withSalary(null)).toBeUndefined()
   })
 
   it('leaves out an employment type it does not know rather than guess', () => {

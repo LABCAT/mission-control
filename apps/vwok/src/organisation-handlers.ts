@@ -1,11 +1,15 @@
 import {
   EMPTY_ORGANISATION_FORM,
   loadOrganisation,
+  ORGANISATION_IMAGE_KINDS,
   ORGANISATION_PATH,
+  removeOrganisationImage,
   saveOrganisation,
+  uploadOrganisationImage,
   SOCIAL_NETWORKS,
   type JobFormClient,
   type Organisation,
+  type OrganisationImageKind,
   type OrganisationForm,
   type OrganisationProblem,
 } from '@mission-control/launchpad/account'
@@ -66,6 +70,29 @@ const readForm = (data: FormData): OrganisationForm & { requestPublicPage: boole
   }
 }
 
+/** Upload or remove the logo or cover. The CMS decides who may, and checks the file itself. */
+const runImage = async (
+  client: JobFormClient,
+  token: string,
+  data: FormData,
+  kind: OrganisationImageKind,
+  remove: boolean,
+  organisation: Organisation,
+  expired: () => OrganisationPageResult,
+): Promise<OrganisationPageResult> => {
+  const file = data.get(kind)
+  const result = remove
+    ? await removeOrganisationImage(client, token, kind)
+    : file instanceof File && file.size > 0
+      ? await uploadOrganisationImage(client, token, kind, file)
+      : { code: 'invalid_organisation' as const, ok: false as const, problems: [{ field: kind, message: 'Choose an image to upload.' }] }
+  if (result.ok) return { cookies: [], kind: 'redirect', location: `${ORGANISATION_PATH}?notice=${remove ? 'image_removed' : 'image_saved'}` }
+  if (result.code === 'not_authenticated') return expired()
+  if (result.code === 'forbidden' || result.code === 'not_found') return { kind: 'forbidden' }
+
+  return { error: result.code, kind: 'ready', organisation, problems: result.problems }
+}
+
 /**
  * `/account/organisation`: the page (GET) and its post (POST) in one, so a refused form comes
  * back with what was typed. A saved form goes back to the page with a `saved` notice.
@@ -92,9 +119,10 @@ export const runOrganisationPage = async (request: Request, env: OrganisationEnv
   }
 
   if (request.method !== 'POST') {
-    const saved = new URL(request.url).searchParams.get('notice') === 'saved'
+    const notice = new URL(request.url).searchParams.get('notice')
+    const shown = notice === 'saved' || notice === 'image_saved' || notice === 'image_removed' ? notice : null
 
-    return { error: saved ? 'saved' : null, kind: 'ready', organisation: loaded.organisation, problems: [] }
+    return { error: shown, kind: 'ready', organisation: loaded.organisation, problems: [] }
   }
 
   if (!isSameOriginPost(request)) return { kind: 'forbidden' }
@@ -105,6 +133,11 @@ export const runOrganisationPage = async (request: Request, env: OrganisationEnv
   } catch {
     return { kind: 'forbidden' }
   }
+
+  // The logo and cover have their own forms on the page; the profile form sends no intent.
+  const intent = data.get('intent')
+  const imageKind = ORGANISATION_IMAGE_KINDS.find((kind) => intent === `upload-${kind}` || intent === `remove-${kind}`)
+  if (imageKind) return runImage(client, token, data, imageKind, intent === `remove-${imageKind}`, loaded.organisation, expired)
 
   const { requestPublicPage, ...form } = readForm(data)
   const result = await saveOrganisation(client, token, { ...EMPTY_ORGANISATION_FORM, ...form, requestPublicPage })
