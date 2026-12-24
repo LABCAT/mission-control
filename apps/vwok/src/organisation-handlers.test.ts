@@ -133,3 +133,52 @@ describe('organisation form post @S-059', () => {
     expect(spy.mock.calls.every((call) => (call[1] as RequestInit).method === 'GET')).toBe(true)
   })
 })
+
+describe('organisation logo and cover @S-059', () => {
+  const upload = (intent: string, file?: File, headers: Record<string, string> = { ...COOKIE, origin: ORIGIN }) => {
+    const body = new FormData()
+    body.set('intent', intent)
+    if (file) body.set(intent.replace(/^(upload|remove)-/, ''), file)
+
+    return new Request(URL_, { body, headers, method: 'POST' })
+  }
+  const PNG = () => new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'logo.png', { type: 'image/png' })
+
+  it('sends the file to the CMS and comes back with a notice, not the profile form', async () => {
+    const spy = mockCMS(LOADED, { body: { organisation: {} } })
+    const page = await runOrganisationPage(upload('upload-logo', PNG()), env)
+
+    expect(page).toEqual({ cookies: [], kind: 'redirect', location: '/account/organisation?notice=image_saved' })
+    const [url, init] = spy.mock.calls[1]! as [string, RequestInit]
+    expect(url).toBe('https://cms.example/api/tenants/vwok/account/organisation/logo')
+    expect((init.body as FormData).get('logo')).toBeInstanceOf(File)
+    // The profile itself is not saved by an image post.
+    expect(spy.mock.calls.filter(([target, request]) => String(target).endsWith('/account/organisation') && (request as RequestInit).method === 'POST')).toHaveLength(0)
+  })
+
+  it('removes an image, and shows both notices only from its own table', async () => {
+    const spy = mockCMS(LOADED, { body: { organisation: {} } })
+    expect(await runOrganisationPage(upload('remove-cover'), env)).toMatchObject({ location: '/account/organisation?notice=image_removed' })
+    expect((spy.mock.calls[1]![1] as RequestInit).method).toBe('DELETE')
+
+    mockCMS(LOADED)
+    const shown = await runOrganisationPage(new Request(`${URL_}?notice=image_saved`, { headers: COOKIE }), env)
+    expect(shown).toMatchObject({ error: 'image_saved', kind: 'ready' })
+    expect(await runOrganisationPage(new Request(`${URL_}?notice=anything`, { headers: COOKIE }), env)).toMatchObject({ error: null })
+  })
+
+  it('gives the CMS’s reason for a refused file, asks for a file when there is none, and refuses another origin', async () => {
+    mockCMS(LOADED, { body: { error: { code: 'invalid_organisation', problems: [{ field: 'logo', message: 'The logo is not a valid PNG image.' }] } }, status: 400 })
+    expect(await runOrganisationPage(upload('upload-logo', PNG()), env)).toMatchObject({
+      error: 'invalid_organisation',
+      kind: 'ready',
+      problems: [{ field: 'logo', message: 'The logo is not a valid PNG image.' }],
+    })
+
+    const spy = mockCMS(LOADED)
+    expect(await runOrganisationPage(upload('upload-cover'), env)).toMatchObject({ problems: [{ field: 'cover', message: 'Choose an image to upload.' }] })
+    expect(spy).toHaveBeenCalledTimes(1)
+
+    expect((await runOrganisationPage(upload('upload-logo', PNG(), { ...COOKIE, origin: 'https://evil.example' }), env)).kind).toBe('forbidden')
+  })
+})

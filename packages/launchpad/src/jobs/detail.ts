@@ -18,7 +18,7 @@ import {
   type TenantJobPageSource,
 } from '../tenant/job-page-settings'
 import { resolveLocale } from '../tenant/locale'
-import { jobPostingStructuredData, type JobPostingStructuredData } from '../tenant/seo'
+import { baseSalaryFromText, jobPostingStructuredData, type JobPostingStructuredData } from '../tenant/seo'
 import type { SiteTenant } from '../tenant/types'
 import type { JobSummary, MediaImage } from '../types'
 import { applyMode, type ApplyMode } from './apply'
@@ -299,7 +299,7 @@ export type JobPostingInput = {
   jobTypeSlug?: null | string
   /** Absolute site origin, so `sameAs` and the address are absolute. */
   siteUrl?: null | string
-  /** The tenant the job belongs to. Not used yet; kept so a caller need not change later. */
+  /** The tenant the job belongs to; its currency prices a salary line that names none. */
   tenant?: SiteTenant
 }
 
@@ -311,10 +311,12 @@ export const jobPageJsonLd = ({
   detail,
   jobTypeSlug,
   siteUrl,
+  tenant,
 }: JobPostingInput): JobPostingStructuredData | null => {
   const description = detail.descriptionHtml?.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
 
   return jobPostingStructuredData({
+    baseSalary: baseSalaryFromText(detail.displayedSalary, tenant?.currency),
     datePosted: detail.postedAt,
     description: description || undefined,
     employmentType: jobTypeSlug ? EMPLOYMENT_TYPES[jobTypeSlug] : undefined,
@@ -389,7 +391,7 @@ export const jobDetailView = ({
       live,
     }),
     detail,
-    ...(indexable ? { jsonLd: jobPageJsonLd({ detail, jobTypeSlug, siteUrl }) ?? undefined } : {}),
+    ...(indexable ? { jsonLd: jobPageJsonLd({ detail, jobTypeSlug, siteUrl, tenant }) ?? undefined } : {}),
     expired: !live,
     noindex: !indexable,
     showViews: live && settings.publicJobViews,

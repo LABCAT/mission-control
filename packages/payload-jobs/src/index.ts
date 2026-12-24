@@ -708,6 +708,8 @@ const jobBoardPlugin =
                   ? 'documents'
                   : null
                 : options.documentsSlug,
+            // Where the owner's logo and cover are stored (S-059); none, no upload.
+            mediaSlug,
             slugs,
             tenantsSlug,
             usersSlug: accountUsersSlug,

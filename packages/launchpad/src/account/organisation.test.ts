@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { EMPTY_ORGANISATION_FORM, loadOrganisation, saveOrganisation, type JobFormClient } from './index'
+import { EMPTY_ORGANISATION_FORM, loadOrganisation, removeOrganisationImage, saveOrganisation, uploadOrganisationImage, type JobFormClient } from './index'
 
 const client = (response: { body?: unknown; status?: number }, spy = vi.fn()): JobFormClient => ({
   cmsUrl: 'https://cms.example/',
@@ -53,5 +53,42 @@ describe('organisation client @S-059', () => {
     expect(refused).toEqual({ code: 'invalid_organisation', ok: false, problems: [{ field: 'billingEmail', message: 'Enter a valid email address.' }] })
 
     expect(await saveOrganisation(client({ body: { error: { code: 'view_as_blocked' } }, status: 403 }), 't', EMPTY_ORGANISATION_FORM)).toMatchObject({ code: 'view_as_blocked', ok: false })
+  })
+
+  it('reads the logo and cover the CMS shows, and nothing else of them', async () => {
+    const result = await loadOrganisation(
+      client({ body: { organisation: { cover: null, logo: { alt: 'Brew logo', filename: 'x.png', url: '/api/media/file/x.png' }, name: 'Brew' } } }),
+      't',
+    )
+
+    expect(result).toMatchObject({ ok: true, organisation: { images: { cover: null, logo: { alt: 'Brew logo', url: '/api/media/file/x.png' } } } })
+    expect(JSON.stringify(result)).not.toContain('filename')
+  })
+
+  it('sends the file as multipart to the organisation’s own logo or cover endpoint @S-059', async () => {
+    const spy = vi.fn()
+    const file = new File([new Uint8Array([1, 2, 3])], 'logo.png', { type: 'image/png' })
+    expect(await uploadOrganisationImage(client({ body: { organisation: {} } }, spy), 'jwt', 'logo', file)).toEqual({ ok: true })
+
+    const [url, init] = spy.mock.calls[0]! as [string, RequestInit]
+    expect(url).toBe('https://cms.example/api/tenants/vwok/account/organisation/logo')
+    expect(init.method).toBe('POST')
+    expect(init.body).toBeInstanceOf(FormData)
+    expect((init.body as FormData).get('logo')).toBeInstanceOf(File)
+    expect(init.headers).not.toHaveProperty('content-type')
+
+    await removeOrganisationImage(client({ body: { organisation: {} } }, spy), 'jwt', 'cover')
+    expect((spy.mock.calls[1]![1] as RequestInit).method).toBe('DELETE')
+    expect(spy.mock.calls[1]![0]).toBe('https://cms.example/api/tenants/vwok/account/organisation/cover')
+  })
+
+  it('gives back the CMS’s reason for a refused image @S-059', async () => {
+    const refused = await uploadOrganisationImage(
+      client({ body: { error: { code: 'invalid_organisation', problems: [{ field: 'logo', message: 'The logo must be a PNG, JPEG or WebP image.' }] } }, status: 400 }),
+      't',
+      'logo',
+      new File(['x'], 'logo.svg'),
+    )
+    expect(refused).toEqual({ code: 'invalid_organisation', ok: false, problems: [{ field: 'logo', message: 'The logo must be a PNG, JPEG or WebP image.' }] })
   })
 })
