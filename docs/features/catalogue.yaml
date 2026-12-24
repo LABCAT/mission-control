@@ -1036,7 +1036,7 @@ stories:
     settings:
       - organisations.profile
     mvp: true
-    status: built
+    status: planned
     tests:
       - packages/payload-jobs/src/account-organisation.integration.test.ts
       - packages/payload-jobs/src/organisation-profile.test.ts
