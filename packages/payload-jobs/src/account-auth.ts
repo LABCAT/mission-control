@@ -107,7 +107,7 @@ export type AccountAuthOptions = {
   signInPath?: string
   /** The site's sign-in page, linked from the welcome email. It needs no token. */
   signInPagePath?: string
-  /** Turnstile on the request-code endpoint. Fails closed without a secret. */
+  /** Turnstile on the request-code and register endpoints. Fails closed without a secret. */
   turnstile?: FormTurnstileOptions
   tenantsSlug?: string
   usersSlug?: string
@@ -938,6 +938,12 @@ const register: Handler = async ({ options, req, tenant }) => {
   const password = readPassword(body)
 
   await enforceRateLimit({ action: 'register', identifier: email, options, req, tenant })
+
+  // PJ-143: the same bot check as sign-in and the public forms, before any account lookup, so a
+  // refusal says nothing about whether an address has an account. Fails closed without a secret.
+  // Loaded here because sign-in.ts imports this file.
+  const { checkTurnstile, requestIP } = await import('./sign-in')
+  await checkTurnstile(options, body, requestIP(req.headers))
 
   // S-137: the same throwaway-domain check as employer sign-up, on the same tenant setting. It
   // reads only the address, before any account lookup, so the refusal says nothing about whether

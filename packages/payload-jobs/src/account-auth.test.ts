@@ -191,7 +191,7 @@ const login = (tenant: Tenant, email: string, password = PASSWORD, options: Call
   post(tenant, 'login', { email, password }, options)
 
 const register = (tenant: Tenant, email: string, extra: object = {}) =>
-  post(tenant, 'register', { email, firstName: 'Ada', password: PASSWORD, ...extra })
+  post(tenant, 'register', { email, firstName: 'Ada', password: PASSWORD, 'cf-turnstile-response': 'ok', ...extra })
 
 const forgot = (tenant: Tenant, email: string) => post(tenant, 'forgot-password', { email })
 
@@ -233,7 +233,14 @@ describe('account auth endpoints', () => {
         },
       }),
       plugins: [
-        payloadJobs({ accountAuth: { rateLimiter: () => limiter }, tenancy: 'multi' }),
+        payloadJobs({
+          accountAuth: {
+            rateLimiter: () => limiter,
+            // PJ-143: register checks Turnstile; 'ok' is the one token the stub accepts.
+            turnstile: { secret: () => 'test-secret-key', verify: async ({ token }) => ({ success: token === 'ok' }) },
+          },
+          tenancy: 'multi',
+        }),
         multiTenantPlugin({
           // payloadJobs adds these in tenancy "multi"; the plugin must scope them.
           collections: Object.fromEntries(PAYLOAD_JOBS_TENANT_COLLECTIONS.map((slug) => [slug, {}])),
@@ -558,6 +565,30 @@ describe('account auth endpoints', () => {
   })
 
   describe('register and email verification @S-074 @S-075', () => {
+    it('refuses a sign-up with no Turnstile token or a bad one, and creates nothing (PJ-143)', async () => {
+      const email = newEmail('bot')
+      const missing = await post(tenantA, 'register', { email, password: PASSWORD })
+      const bad = await register(tenantA, email, { 'cf-turnstile-response': 'nope' })
+
+      expect(missing.status).toBe(400)
+      expect(missing.body.error.code).toBe('turnstile_failed')
+      expect(bad.status).toBe(400)
+      expect(bad.body.error.code).toBe('turnstile_failed')
+      expect(sent).toHaveLength(0)
+      expect(
+        (await payload.find({ collection: 'users', overrideAccess: true, where: { email: { equals: email } } })).totalDocs,
+      ).toBe(0)
+    })
+
+    it('fails the bot check the same way for an address that already has an account (no enumeration, PJ-143)', async () => {
+      const taken = await createUser({ tenant: tenantA })
+      const fresh = await post(tenantA, 'register', { email: newEmail('fresh'), password: PASSWORD })
+      const existing = await post(tenantA, 'register', { email: taken, password: PASSWORD })
+
+      expect(existing.status).toBe(fresh.status)
+      expect(existing.body).toEqual(fresh.body)
+    })
+
     it('creates an unverified seeker on the tenant and sends the verification email', async () => {
       const email = newEmail('seeker')
       const result = await register(tenantA, email)
@@ -1014,7 +1045,7 @@ describe('account auth endpoints', () => {
             await post(
               tenantA,
               'register',
-              { email: newEmail('burst'), password: PASSWORD },
+              { email: newEmail('burst'), password: PASSWORD, 'cf-turnstile-response': 'ok' },
               { ip: '203.0.113.7' },
             )
           ).status,

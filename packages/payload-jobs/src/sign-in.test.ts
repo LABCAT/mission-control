@@ -190,7 +190,7 @@ const post = (tenant: Tenant, action: string, body: unknown, options: CallOption
 
 
 const register = (tenant: Tenant, email: string) =>
-  post(tenant, 'register', { email, firstName: 'Ada', password: PASSWORD })
+  post(tenant, 'register', { email, firstName: 'Ada', password: PASSWORD, turnstileToken: 'ok' })
 
 const request = (tenant: Tenant, email: string, extra: object = {}, options: CallOptions = {}) =>
   post(tenant, 'sign-in/request', { email, turnstileToken: 'ok', ...extra }, options)
