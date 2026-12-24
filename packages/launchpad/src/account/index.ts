@@ -108,6 +108,8 @@ export type AccountJob = {
   /** A draft's plan, so it can be paid for on the checkout page; null for any other job. */
   planId?: null | number | string
   publishedAt: null | string
+  /** Why a site manager sent this draft back (S-116). */
+  rejectionReason?: null | string
   status: null | string
   title: null | string
 }
