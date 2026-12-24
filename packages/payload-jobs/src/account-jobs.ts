@@ -621,5 +621,58 @@ export const accountJobsEndpoints = ({
 
       return organisationHistory({ includeStaffFields: false, organisation: organisation.id, payload: req.payload, req, slugs })
     }),
+    // One of the organisation's orders, which the history links to (S-069). The member's view: the
+    // money, the status and the jobs it pays for; never the staff log or the invoice-sync references.
+    endpoint('orders/:id', async ({ req, tenant, user }) => {
+      const organisation = await ownOrganisation({ req, slugs, tenant, user })
+      const id = req.routeParams?.id
+      if (typeof id !== 'string' && typeof id !== 'number') throw new AccountAuthError(NOT_FOUND)
+
+      const order = (await req.payload
+        .findByID({ collection: slugs.orders as CollectionSlug, depth: 0, disableErrors: true, id, overrideAccess: true, req })
+        .catch(() => null)) as null | Record<string, unknown>
+      if (
+        !order ||
+        String(tenantIDOf(order.tenant)) !== String(tenant.id) ||
+        String(tenantIDOf(order.organisation)) !== String(organisation.id)
+      ) {
+        throw new AccountAuthError(NOT_FOUND)
+      }
+
+      const jobIDs = (Array.isArray(order.jobs) ? order.jobs : []).flatMap((entry) => {
+        const jobID = tenantIDOf(entry)
+
+        return jobID === null ? [] : [jobID]
+      })
+      const jobs = jobIDs.length
+        ? ((
+            await req.payload.find({
+              collection: slugs.jobs as CollectionSlug,
+              depth: 0,
+              overrideAccess: true,
+              pagination: false,
+              req,
+              where: { and: [{ id: { in: jobIDs } }, { organisation: { equals: organisation.id } }] },
+            })
+          ).docs as unknown as Record<string, unknown>[])
+        : []
+      const amount = (value: unknown): null | number => (typeof value === 'number' ? value : null)
+
+      return {
+        order: {
+          couponCode: str(order.couponCode),
+          createdAt: str(order.createdAt),
+          currency: str(order.currency),
+          discount: amount(order.discount),
+          id: order.id as ID,
+          jobs: jobs.map((job) => ({ id: job.id as ID, status: str(job.status), title: str(job.title) })),
+          paymentMethod: str(order.paymentMethod),
+          status: str(order.status),
+          subtotal: amount(order.subtotal),
+          tax: amount(order.tax),
+          total: amount(order.total),
+        },
+      }
+    }),
   ]
 }
