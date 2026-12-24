@@ -51,7 +51,7 @@ Ranked by launch impact. Each ticket is independent unless it says otherwise.
 
 **L-10. Audit log breadth** (S-122) — **done** by PJ-125: approve, role change, job and organisation delete and mark-paid are recorded (`audit-actions.ts`). Job rejection is added by PJ-124.
 
-**L-11. Admin dashboard numbers** (S-106) — register `payload-cloudflare-analytics` in `apps/cms`. **Overdue Xero invoices** (S-096) — **done** by PJ-132: the site manager's dashboard lists them. They are flagged by the hourly payment sync, which a host switches on with `paymentSync: true` on `payloadJobsXero` (off in `apps/cms` until Xero is connected for real; the founder decides when). New order field `overdueSince`; the PR carries `migration` and includes `20261224_030511_overdue_since` (additive nullable column and index, up/down verified by the round-trip).
+**L-11. Admin dashboard numbers** (S-106) — register `payload-cloudflare-analytics` in `apps/cms`. **Overdue Xero invoices** (S-096) — **done** by PJ-132: the site manager's dashboard lists them. They are flagged by the hourly payment sync, which a host switches on with `paymentSync: true` on `payloadJobsXero` (off in `apps/cms` until Xero is connected for real; the founder decides when). New order field `overdueSince`; the PR carries `migration` and includes `20261224_032813_overdue_since` (additive nullable column and index, up/down verified by the round-trip).
 
 **L-12. Header banner (S-003) and recently viewed (S-007)** — **done** by merged #178 and #182.
 
