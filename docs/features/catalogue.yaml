@@ -249,8 +249,10 @@ stories:
     expected: "Focus order is logical, controls have names, contrast passes and Lighthouse accessibility is 100."
     settings: []
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - e2e/tests/a11y.spec.ts
+      - packages/launchpad/src/tenant/branding.test.ts
 
   - id: S-010
     area: Public site
@@ -328,6 +330,7 @@ stories:
     tests:
       - apps/vwok/src/jobs-listing-route.test.ts
       - packages/launchpad/src/jobs/listing.test.ts
+      - apps/vwok/src/legacy-routes.test.ts
 
   - id: S-015
     area: Search and listings
@@ -343,6 +346,7 @@ stories:
     tests:
       - apps/vwok/src/jobs-listing-route.test.ts
       - packages/launchpad/src/jobs/listing.test.ts
+      - apps/vwok/src/legacy-routes.test.ts
 
   - id: S-016
     area: Search and listings
@@ -406,8 +410,9 @@ stories:
       - search.filters.salary
       - search.filters.datePosted
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/launchpad/src/jobs/listing.test.ts
 
   - id: S-020
     area: Search and listings
@@ -2966,8 +2971,11 @@ stories:
     settings:
       - security.rateLimits
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/rate-limit-policy.test.ts
+      - packages/payload-jobs/src/apply.test.ts
+      - packages/payload-jobs/src/views.integration.test.ts
 
   - id: S-137
     area: Security
@@ -3005,8 +3013,9 @@ stories:
     expected: "Secrets live in Cloudflare secrets, the public bundle has no keys, and logs never print tokens or passwords."
     settings: []
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - scripts/security/secret-scan.test.ts
 
   # ---------------------------------------------------------------------------
   # Scheduled jobs and retention
