@@ -2364,13 +2364,16 @@ stories:
     role: super admin
     story: "Every privileged action is recorded in an audit log."
     steps:
-      - "View as a user, delete a user and merge organisations."
-    expected: "Each action records who did it, to whom, and when, and the log is readable by super admins."
+      - "View as a user, remove a user's personal data, merge organisations, delete a site, a job or an organisation, change a user's role, approve a job and mark an order paid."
+    expected: "Each action records who did it, to whom, and when. Entries hold ids and role names only, never secrets or message bodies. The log is append only and readable by super admins."
     settings:
       - admin.auditLog
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/audit-actions.integration.test.ts
+      - packages/payload-jobs/src/tenant-offboarding.integration.test.ts
+      - packages/payload-jobs/src/tenant-offboarding.test.ts
 
   # ---------------------------------------------------------------------------
   # SEO, feeds and URLs

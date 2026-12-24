@@ -48,7 +48,7 @@ Ranked by launch impact. Each ticket is independent unless it says otherwise.
 
 **L-9. Alert settings and run log in admin** (S-089, S-090). Make the 20-job cap and the send hour tenant settings; show `alert-runs` and the missed-run flag in the admin.
 
-**L-10. Audit log breadth** (S-122). It records view-as only. Add approve, role change, delete, mark-paid.
+**L-10. Audit log breadth** (S-122) — **done** by PJ-125: approve, role change, job and organisation delete and mark-paid are recorded (`audit-actions.ts`). Job rejection is added by PJ-124.
 
 **L-11. Admin dashboard numbers** (S-106) and **overdue Xero invoices** (S-096): register `payload-cloudflare-analytics` in `apps/cms` and list overdue orders.
 
