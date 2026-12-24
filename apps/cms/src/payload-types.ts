@@ -586,6 +586,19 @@ export interface Tenant {
     trustOnApproval?: boolean | null;
   };
   /**
+   * What the employer’s job form asks for. Every rule is per site.
+   */
+  jobForm?: {
+    /**
+     * On by default: the form rejects a job with no category.
+     */
+    requireCategory?: boolean | null;
+    /**
+     * On by default: an employer can change the categories of a live job (when live edits are allowed). When off, a live job keeps the categories it was posted with.
+     */
+    categoryEditable?: boolean | null;
+  };
+  /**
    * The “Post a job” sign-up: what it asks, how duplicates are handled and who may invite colleagues. Every rule is per site.
    */
   employerSignup?: {
@@ -2385,11 +2398,14 @@ export interface EmailTemplate {
     | 'organisation-invite'
     | 'organisation-join-request'
     | 'organisation-possible-duplicate'
+    | 'account-verify-email'
+    | 'account-password-reset'
+    | 'account-welcome'
     | 'alert-confirm'
     | 'alert-digest'
     | 'alert-manage-link';
   /**
-   * Untick to stop sending this email on this site. Skipped sends are logged.
+   * Untick to stop sending this email on this site. Skipped sends are logged. Verify and password reset cannot be switched off.
    */
   enabled?: boolean | null;
   /**
@@ -3409,6 +3425,12 @@ export interface TenantsSelect<T extends boolean = true> {
         allowEndEarly?: T;
         editingNeedsApproval?: T;
         trustOnApproval?: T;
+      };
+  jobForm?:
+    | T
+    | {
+        requireCategory?: T;
+        categoryEditable?: T;
       };
   employerSignup?:
     | T
@@ -4746,6 +4768,9 @@ export interface Variable {
     | 'approveLink'
     | 'denyLink'
     | 'matchedName'
+    | 'verifyLink'
+    | 'resetLink'
+    | 'signInLink'
     | 'alertSummary'
     | 'frequency'
     | 'confirmUrl'

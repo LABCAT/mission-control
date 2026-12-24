@@ -12,6 +12,7 @@ import {
   listingWhere,
   loadJobListing,
   locationDescendantIDs,
+  readListingQuery,
   resolveFilterPath,
   type LoadJobListingOptions,
   serveJobListing,
@@ -590,6 +591,147 @@ describe('listingCache', () => {
   it('is the same for the same request and scoped per tenant', () => {
     expect(keyFor('?q=chef')).toEqual(keyFor('?q=chef'))
     expect(jobListingCacheTags('vwok')).toEqual(['site:vwok', 'site:vwok:jobs'])
+  })
+})
+
+/**
+ * A tiny evaluator for the `where` clauses the listing builds, so the test checks which jobs a
+ * combined query keeps rather than the shape of the query. It knows exactly the operators the
+ * listing uses and throws on any other, so a new operator cannot slip past unchecked.
+ */
+type Row = Record<string, unknown>
+const matches = (row: Row, where: unknown): boolean => {
+  const clause = where as Record<string, any>
+  return Object.entries(clause).every(([key, condition]) => {
+    if (key === 'and') return (condition as unknown[]).every((part) => matches(row, part))
+    if (key === 'or') return (condition as unknown[]).some((part) => matches(row, part))
+
+    const value = row[key]
+    return Object.entries(condition as Record<string, any>).every(([operator, operand]) => {
+      const many = Array.isArray(value) ? value : [value]
+      switch (operator) {
+        case 'equals':
+          return value === operand
+        case 'in':
+          return many.some((item) => (operand as unknown[]).includes(item))
+        case 'not_in':
+          return !many.some((item) => (operand as unknown[]).includes(item))
+        case 'like':
+          return typeof value === 'string' && value.toLowerCase().includes(String(operand).toLowerCase())
+        case 'exists':
+          return (value !== undefined && value !== null) === operand
+        case 'greater_than':
+          return String(value) > String(operand)
+        case 'greater_than_equal':
+          return String(value) >= String(operand)
+        case 'less_than_equal':
+          return String(value) <= String(operand)
+        default:
+          throw new Error(`the test does not know the operator ${operator}`)
+      }
+    })
+  })
+}
+
+describe('combined filters @S-019', () => {
+  // Every job matches all but (at most) one filter, so a query that ORed the filters, or dropped
+  // one, would keep a job it should not.
+  const base = {
+    categories: [1],
+    companyName: 'Island Bistro',
+    descriptionText: 'Lead the kitchen',
+    expiresAt: '2026-12-01T00:00:00.000Z',
+    jobType: 20,
+    location: 12,
+    publishedAt: '2026-05-30T00:00:00.000Z',
+    salaryBand: 31,
+    status: 'published',
+    title: 'Head Chef',
+  }
+  const rows: Record<string, Row> = {
+    all: { ...base, id: 1 },
+    wrongKeyword: { ...base, id: 2, title: 'Receptionist', descriptionText: 'Front desk' },
+    wrongCategory: { ...base, id: 3, categories: [2] },
+    wrongType: { ...base, id: 4, jobType: 21 },
+    wrongLocation: { ...base, id: 5, location: 13 },
+    wrongSalary: { ...base, id: 6, salaryBand: 30 },
+    tooOld: { ...base, id: 7, publishedAt: '2026-04-01T00:00:00.000Z' },
+    expired: { ...base, id: 8, expiresAt: '2026-05-01T00:00:00.000Z' },
+  }
+  const all = {
+    category: 'hospitality',
+    location: 'efate',
+    posted: 'week',
+    q: 'chef',
+    salary: '50000-100000',
+    type: 'full-time',
+  }
+  const keptBy = (filters: Record<string, string>) =>
+    Object.entries(rows)
+      .filter(([, row]) => matches(row, listingWhere({ facets, filters, now: NOW })))
+      .map(([name]) => name)
+
+  it('keeps only the job that matches keyword, category, type, location, salary and date together', () => {
+    expect(keptBy(all)).toEqual(['all'])
+  })
+
+  it('keeps one job back per filter, so no filter is ORed or ignored', () => {
+    expect(keptBy({ ...all, q: '' })).toEqual(['all', 'wrongKeyword'])
+    expect(keptBy({ ...all, category: '' })).toEqual(['all', 'wrongCategory'])
+    expect(keptBy({ ...all, type: '' })).toEqual(['all', 'wrongType'])
+    expect(keptBy({ ...all, location: '' })).toEqual(['all', 'wrongLocation'])
+    expect(keptBy({ ...all, salary: '' })).toEqual(['all', 'wrongSalary'])
+    expect(keptBy({ ...all, posted: '' })).toEqual(['all', 'tooOld'])
+  })
+
+  it('never lists an expired job, however the other filters combine', () => {
+    expect(keptBy({})).not.toContain('expired')
+    expect(keptBy(all)).not.toContain('expired')
+  })
+
+  it('round-trips the whole filter set through the URL', () => {
+    const href = listingHref({ basePath: '/jobs', definitions, filters: all, page: 1 })
+
+    expect(href).toBe('/jobs?q=chef&category=hospitality&type=full-time&location=efate&salary=50000-100000&posted=week')
+    expect(readListingQuery(href.split('?')[1] ?? '')).toEqual({ filters: all, page: 1 })
+    // The canonical form is stable, so a shared link is never redirected.
+    expect(listingRedirect({ basePath: '/jobs', search: href.split('?')[1] ?? '' })).toBeNull()
+  })
+
+  it('shows every active filter and gives a link that removes just that one', () => {
+    const view = jobListingView({ basePath: '/jobs', definitions, facets, filters: all, jobs: [], page: 1, total: 0 })
+    expect(view.hasActiveFilters).toBe(true)
+
+    const controls = jobFilterControls(facets)
+    for (const name of Object.keys(all)) {
+      expect(controls.map((control) => control.name), name).toContain(name)
+
+      const { [name]: _removed, ...rest } = all as Record<string, string>
+      const without = listingHref({ basePath: '/jobs', definitions, filters: rest, page: 1 })
+      expect(without).not.toContain(`${name}=`)
+      expect(readListingQuery(without.split('?')[1] ?? '').filters).toEqual(rest)
+    }
+  })
+
+  it('applies the same filters through the loader, so the page and the URL agree', async () => {
+    const { cms, find, findAll } = fakeCms(() => listOf([job()]))
+    // The CMS names a location's parent `parent`; the shared fake answers with the mapped `parentID`.
+    const answerLocations = findAll.getMockImplementation()!
+    findAll.mockImplementation(async (collection, options) =>
+      collection === 'locations'
+        ? (facets.locations.map(({ parentID, ...rest }) => ({ ...rest, parent: parentID })) as never)
+        : answerLocations(collection, options),
+    )
+    const search = 'q=chef&category=hospitality&type=full-time&location=efate&salary=50000-100000&posted=week'
+
+    const result = await loadJobListing({ cms, now: NOW, search, tenant })
+
+    if (!result.found) throw new Error('expected a view')
+    expect(result.view.filters).toEqual(all)
+    expect(result.view.inexact).toBe(false)
+    const [, query] = listCall(find)
+    expect(matches(rows.all as Row, query.where)).toBe(true)
+    expect(matches(rows.wrongSalary as Row, query.where)).toBe(false)
   })
 })
 

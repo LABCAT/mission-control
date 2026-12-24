@@ -22,7 +22,7 @@ Ranked by launch impact. Each ticket is independent unless it says otherwise.
 
 ### Blockers
 
-**L-1. Serve the job listing in vwok** — **done** by merged #168, #174 and #175. `/jobs`, the clean category/type/location pages, the empty-page `noindex`, salary and date filters, the 301 for junk parameters and description and location search are on `main` with tagged tests. Featured jobs came with #178. Left: the alert form on the listing (open #177). The "volunteer jobs listed separately" rule is also hard-coded (S-016).
+**L-1. Serve the job listing in vwok** — **done** (PJ-129 fixed `/jobs/{location}/{category}`, which the legacy job-child redirect sent to `/jobs/{location}` before the route ran) by merged #168, #174 and #175. `/jobs`, the clean category/type/location pages, the empty-page `noindex`, salary and date filters, the 301 for junk parameters and description and location search are on `main` with tagged tests. Featured jobs came with #178. Left: the alert form on the listing (open #177). The "volunteer jobs listed separately" rule is also hard-coded (S-016).
 
 **L-2. Employer posts a job** — **mostly done** by merged #166 (two-step form, plan chooser, checkout). Left: the rich-text editor (S-027), chip picker (S-030) and tenant settings for required and editable category (S-028); the Voluntary default band (S-029) is not confirmed.
 
@@ -39,8 +39,9 @@ Ranked by launch impact. Each ticket is independent unless it says otherwise.
 **L-6. Job form leftovers** — **done** by merged #179 (PDF upload, preview, live-job edit with the `editingNeedsApproval` setting, migration `20261223_001355_job_editing_setting`). The setting defaults to on, the old site's rule, so employers cannot edit live jobs until a site manager switches it off.
 
 **L-7. Email transport and the missing mail** (super admin). Stories: S-115, S-108.
-- `apps/cms/src/payload.config.ts` wires Cloudflare Email Sending only. The SMTP/Gmail OAuth2 adapter is built but not selectable per tenant. There is no welcome email, and verify and password-reset use Payload's default text.
-- Founder decision: is Cloudflare Email Sending on `vanuatuwok.vu` (PJ-03) enough for launch? If yes, this drops to the welcome email and the two templates.
+- `apps/cms/src/payload.config.ts` wires Cloudflare Email Sending only. The SMTP/Gmail OAuth2 adapter is built but not selectable per tenant. 
+- **Done (PJ-126):** the welcome, verify and password-reset emails are tenant templates and are sent through the Cloudflare transport. Verify and reset cannot be switched off.
+- Founder decision: is Cloudflare Email Sending on `vanuatuwok.vu` (PJ-03) enough for launch? If yes, L-7 is closed. If not, the per-tenant SMTP selection is what remains.
 
 ### Can wait (site manager tools)
 
@@ -59,7 +60,7 @@ Ranked by launch impact. Each ticket is independent unless it says otherwise.
 **L-13. Agency posting** (S-045, S-070, S-071, S-046). Nothing exists beyond an `agency` organisation kind, and `docs/migration/USAGE.md` does not say whether the old site used it. Confirm with the client before building. Admin posting for a client (S-046) is possible in the Payload admin today but does not raise an order.
 
 ### Not blocking
-A rate-limit policy test (S-136), a log and bundle secret scan (S-139). The print stylesheet (S-058) and the salary and date filters landed in #174.
+(S-136 and S-139 now have tests, PJ-129.) The print stylesheet (S-058) and the salary and date filters landed in #174.
 
 ## Catalogue housekeeping (separate PR, not done here)
 
@@ -80,7 +81,7 @@ Verdicts: **Built** = the code and a test exist; **Partly** = something real exi
 | S-005 | Built | A visitor sends a message through the contact form and gets confirmation | Contact page + form block: S-320/S-323/S-324; `contact-page.ts`, `forms.ts`, `forms.integration.test.ts`. |
 | S-007 | Built | A visitor sees their recently viewed jobs on the site without an account | Merged #178 and #182: `RecentlyViewed.astro` on the listing and pages, script inlined for the container-rendered listing; tagged `viewed-jobs.test.ts`, `listing-scripts.test.ts`. |
 | S-008 | Built | The public site is English only and declares its language correctly | `launchpad/src/components/BaseLayout.astro:62` sets `lang` from `resolveLocale(tenant)`; `tenant/locale.test.ts`. |
-| S-009 | Partly | A visitor using a keyboard or screen reader can use every public page | Lighthouse 100 is enforced for home, a job page and the demo listing (`apps/vwok/lighthouserc*.json`). Account, employer and alert pages have no a11y check. |
+| S-009 | Built | A visitor using a keyboard or screen reader can use every public page | Lighthouse 100 is enforced for home, a job page and the demo listing (`apps/vwok/lighthouserc*.json`). PJ-129 adds `e2e/tests/a11y.spec.ts`: axe-core (WCAG 2.0/2.1 A and AA) on the alert, employer sign-up and sign-in pages and ten signed-in account pages. It found low-contrast secondary buttons (the brand green is 4.07:1 on white) and fixed them with a derived `--rs-color-accent-text` (`tenant/branding.ts`). Each page is also tabbed through: every stop must be visible, named, show a focus indicator and move forward in document order. |
 | S-010 | Built | Each tenant's public site shows only its own branding, logo and theme tokens | `apps/vwok/src/brand.ts`, `launchpad/src/tenant/branding.ts`; `branding.test.ts`, `brand.test.ts`. Only vwok exists as a site app. |
 | S-012 | Built | A visitor browses all live jobs, newest first, with featured jobs above the list | `/jobs` (#168) with featured jobs above the list (merged #178, `FEATURED_PLACEMENT` in `listing.ts`); tagged `listing.test.ts`. |
 | S-013 | Built | A visitor uses keyword search across job titles, descriptions, organisations and locations | Merged #175: matches every word of the keyword, in any order and inside longer words, across title, organisation name, description (stored in the hidden `description_text` column, migration) and location with its sub-locations, using `ILIKE` on stored text. That meets the catalogue's criterion as it now reads (it names `ILIKE`, not full text). `listing.test.ts` is tagged. |
@@ -89,7 +90,7 @@ Verdicts: **Built** = the code and a test exist; **Partly** = something real exi
 | S-016 | Partly | A visitor opens a job type page, and volunteer jobs can be listed separately as in the old site | Merged #168: `/jobs/type/{slug}` pages list their live jobs, and volunteer jobs are left off the main listing and search by a hard-coded rule (`VOLUNTARY_PARAM` in `listing.ts`). The `jobs.typesListedSeparately` switch is not a tenant setting, so a site manager cannot turn it off. |
 | S-017 | Built | A visitor filters jobs by salary band | Merged #174 (salary filter); tagged tests. |
 | S-018 | Built | A visitor filters jobs by date posted | Merged #174 (date-posted filter, bounded above by now); tagged tests. |
-| S-019 | Partly | A visitor combines keyword, location, category, type, salary and date filters | All six filters now exist (#168, #174, #175). No test that combines all six with AND was found. |
+| S-019 | Built | A visitor combines keyword, location, category, type, salary and date filters | PJ-129: `listing.test.ts` runs the real `where` over eight jobs, each failing one filter, and shows all six filters combine with AND, expiry always applies, and the URL round-trips. |
 | S-020 | Built | A filter with no matches returns a useful empty page without indexing it | Merged #168: empty filter pages are 200, `noindex` and out of the sitemap (`listing-response.ts`, `sitemap.test.ts`). |
 | S-021 | Built | Expired jobs never appear in listings, search, alerts or the sitemap | `liveJobsWhere` is shared by the routed listing, latest-jobs, sitemap and alerts. |
 | S-024 | Built | Junk query parameters and tracking parameters never create duplicate pages | Merged #174: 301 for junk and unsorted parameters; tagged tests. |
@@ -163,10 +164,10 @@ Verdicts: **Built** = the code and a test exist; **Partly** = something real exi
 | S-133 | Built | The importer brings the legacy pages, menus, site settings and alert subscribers | S-260..S-263 plus `importers/alerts.ts`; `pages.test.ts`, `menus.test.ts`, `site-settings.test.ts`. |
 | S-134 | Built | A verification report compares legacy and new counts before cutover | S-397: `payload-wp-import/src/verify`, PR #162 merged. Its entry script has not been run against real data. |
 | S-135 | Built | Every public form is protected by Turnstile and a honeypot | Turnstile on apply, sign-in, employer sign-up, alerts; honeypot in `rocketship-payload/src/form.ts` (S-324, S-372). |
-| S-136 | Partly | Form and API endpoints are rate limited per IP and per email | Rate limits exist on apply, forms, alerts, views, sign-in and checkout. No single policy or Retry-After test across them; only `apply.test.ts` is tagged. |
+| S-136 | Built | Form and API endpoints are rate limited per IP and per email | PJ-129: `rate-limit-policy.test.ts` fails when an endpoint file has no limit and no stated reason, and checks per-IP, per-email, per-action and per-tenant keys, `Retry-After` and window reset. It found that the job-view 429 sent no `Retry-After`; fixed. Exempt, with reasons: admin-only actions, `job-actions` and `saved-jobs-endpoints` (signed-in users acting on their own records). |
 | S-137 | Built | Disposable email domains are blocked at sign-up | Merged #172: seeker registration refuses disposable domains; employer sign-up already did. |
 | S-138 | Partly | Uploaded logos, covers, CVs and PDFs are only reachable by the right people | CV links are signed and expire (`application-endpoints.ts`, S-366). `Media.ts` allows public read, which suits logos and covers; whether job PDFs and other private files need tighter rules was not audited. |
-| S-139 | Partly | No secret is committed, logged or exposed to the public site | Secrets are Worker secrets by convention (`.dev.vars.example`, `dev-vars-example.test.ts`). No log-scrubbing or bundle-scan test. |
+| S-139 | Built | No secret is committed, logged or exposed to the public site | PJ-129: `scripts/security/secret-scan.test.ts` scans tracked files for key shapes, checks the `.example` env files are blank and wrangler `vars` hold no secret, keeps secret names out of page markup and scripts, scans every `logger`/`console` call for credentials, and scans `apps/vwok/dist/client` when a build exists. The log check is static; there is no runtime redaction. |
 | S-140 | Missing | An hourly job expires jobs that reached their close date | No expiry task on main. PR #154 adds it and is stacked on #121. Listings already hide expired jobs by date. |
 | S-141 | Missing | An employer gets expiry reminders at the configured days before close | Reminders are in #154 only. |
 | S-143 | Built | Retention jobs delete applications, form submissions and email logs after their configured periods | Applications (S-300..S-303, `retention.ts`), forms (S-322, `forms.ts`), email log (S-184). |

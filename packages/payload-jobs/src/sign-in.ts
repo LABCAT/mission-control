@@ -1,4 +1,4 @@
-import type { CollectionSlug, Endpoint, Payload, PayloadRequest } from 'payload'
+import type { Endpoint, Payload, PayloadRequest } from 'payload'
 
 import {
   AccountAuthError,
@@ -12,6 +12,7 @@ import {
   publicUser,
   readBody,
   resolveOptions,
+  sendWelcomeEmail,
   tenantSiteURL,
   type AccountAuthOptions,
   type AccountTenant,
@@ -19,6 +20,7 @@ import {
   type RawUser,
   type ResolvedOptions,
 } from './account-auth'
+import { confirmUserAddress } from './account-verified'
 import { issueSession, sessionSeconds } from './account-sessions'
 import { createTenantEmailSender } from './email'
 import {
@@ -471,12 +473,9 @@ const verifyCode: Handler = async ({ options, req, tenant }) => {
 
   // Receiving the code proves the address, so it also confirms an account that was never verified.
   if ((user as { _verified?: boolean })._verified === false) {
-    await req.payload.db.updateOne({
-      id: user.id,
-      collection: options.usersSlug as CollectionSlug,
-      data: { _verificationToken: null, _verified: true, updatedAt: null },
-      returning: false,
-    })
+    if (await confirmUserAddress(req.payload, options.usersSlug, user.id)) {
+      await sendWelcomeEmail(req.payload, options, tenant, user)
+    }
   }
 
   const session = await issueSession({

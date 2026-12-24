@@ -4,8 +4,10 @@ import {
   brandingStyle,
   brandingStyleAttribute,
   brandingTokens,
+  contrastRatio,
   normaliseHex,
   readableOn,
+  readableTextOnLight,
   relativeLuminance,
 } from './branding'
 
@@ -63,6 +65,7 @@ describe('brandingTokens', () => {
       '--rs-color-accent': '#06914b',
       '--rs-color-accent-contrast': '#000000',
       '--rs-color-accent-hover': '#b02a2a',
+      '--rs-color-accent-text': 'light-dark(#068847, #06914b)',
       '--rs-color-focus-ring': '#dd3333',
       '--rs-color-link': '#06914b',
       '--rs-color-link-hover': '#b02a2a',
@@ -75,6 +78,7 @@ describe('brandingTokens', () => {
   })
 
   it('emits only the tokens the tenant set', () => {
+    // Already 5.6:1 on white, so it is its own text colour and nothing is derived.
     expect(brandingTokens({ colorPrimary: '#0066bf' })).toEqual({
       '--rs-color-accent': '#0066bf',
       '--rs-color-accent-contrast': '#ffffff',
@@ -90,6 +94,26 @@ describe('brandingTokens', () => {
       '--rs-color-accent-contrast': '#ffffff',
       '--rs-color-link': '#112233',
     })
+  })
+})
+
+describe('readableTextOnLight @S-009', () => {
+  it('leaves a colour that already reads as text alone', () => {
+    expect(readableTextOnLight('#0066bf')).toBe('#0066bf')
+    expect(readableTextOnLight('#000000')).toBe('#000000')
+  })
+
+  it('darkens a pale brand colour until it passes AA on white, and no further', () => {
+    for (const colour of ['#06914b', '#dd3333', '#f5a623', '#7ec8e3', '#ffff00']) {
+      const text = readableTextOnLight(colour)
+      expect(contrastRatio(text, '#ffffff'), colour).toBeGreaterThanOrEqual(4.5)
+    }
+
+    expect(contrastRatio('#06914b', '#ffffff')).toBeLessThan(4.5)
+    // The result is the brand colour mixed 6% toward black; 5% still fails, so it is no darker than it must be.
+    expect(readableTextOnLight('#06914b')).toBe('#068847')
+    expect(contrastRatio('#068847', '#ffffff')).toBeGreaterThanOrEqual(4.5)
+    expect(contrastRatio('#068a47', '#ffffff')).toBeLessThan(4.5)
   })
 })
 
@@ -109,7 +133,7 @@ describe('brandingStyle', () => {
 describe('brandingStyleAttribute', () => {
   it('is the declarations without a selector or braces, ready for a style attribute', () => {
     expect(brandingStyleAttribute({ colorPrimary: '#06914b' })).toBe(
-      '--rs-color-accent: #06914b; --rs-color-accent-contrast: #000000; --rs-color-link: #06914b',
+      '--rs-color-accent: #06914b; --rs-color-accent-contrast: #000000; --rs-color-accent-text: light-dark(#068847, #06914b); --rs-color-link: #06914b',
     )
   })
 
