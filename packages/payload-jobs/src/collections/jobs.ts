@@ -41,6 +41,7 @@ import {
   type JobStatus,
 } from '../job-status'
 import { jobPlacementsField } from '../placements'
+import { sanitiseRichText } from '../rich-text-safe'
 import { seoFields, SEO_TAB_LABEL } from '../seo-fields'
 import { assertPlanAllowsJob, PricingError, type QuoteJob } from '../pricing'
 import { loadTenantDoc } from '../tenant-doc'
@@ -643,7 +644,7 @@ export const jobsCollection = ({
   const privateRead = jobPrivateFieldRead(tenantScoped)
 
   const descriptionField: Field = richTextDescription
-    ? { name: 'description', type: 'richText', localized: true }
+    ? { name: 'description', type: 'richText', hooks: { beforeChange: [({ value }) => sanitiseRichText(value)] }, localized: true } // S-027: no unsafe links stored
     : { name: 'description', type: 'textarea', localized: true }
   const jobDescriptionPdf: Field | null = documentsSlug
     ? {

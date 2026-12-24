@@ -136,6 +136,18 @@ describe('job description saved as Lexical @S-027', () => {
     expect(JSON.stringify((await stored(created.body.job.id)).description)).not.toContain('"format":8')
   })
 
+  it('strips an unsafe link from a description written through the admin or API @S-027', async () => {
+    const created = await form('jobs', 'post', { body: { description: 'First', title: 'Hostile' } })
+    const text = (value: string) => ({ detail: 0, format: 0, mode: 'normal', style: '', text: value, type: 'text', version: 1 })
+    const link = (url: string) => ({ children: [text('click')], direction: 'ltr', fields: { linkType: 'custom', newTab: false, url }, format: '', indent: 0, type: 'link', version: 3 })
+    const hostile = { root: { children: [{ children: [link('javascript:alert(1)'), link('https://ok.example/')], direction: 'ltr', format: '', indent: 0, type: 'paragraph', version: 1 }], direction: 'ltr', format: '', indent: 0, type: 'root', version: 1 } }
+    await harness.payload.update({ collection: 'jobs', data: { description: hostile } as never, id: created.body.job.id, ...system })
+
+    const saved = JSON.stringify((await stored(created.body.job.id)).description)
+    expect(saved).not.toContain('javascript:')
+    expect(saved).toContain('https://ok.example/')
+  })
+
   it('stores no description for an empty box', async () => {
     const created = await form('jobs', 'post', { body: { description: '  ', title: 'Empty' } })
 
