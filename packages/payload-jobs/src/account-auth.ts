@@ -11,6 +11,7 @@ import {
 
 import { getTenantRole, type MissionControlUser, type TenantRole } from './access'
 import { createTenantEmailSender, type TenantEmailSender } from './email'
+import { spendVerificationToken } from './account-verified'
 import { isDisposableEmail } from './employer-signup-rules'
 import { readEmployerSignupSettings } from './employer-signup-settings'
 import type { FormTurnstileOptions } from './forms'
@@ -543,7 +544,7 @@ const sendVerificationEmail = (
   const url = `${base}${options.verifyEmailPath}?token=${encodeURIComponent(token)}`
 
   return sendAccountEmail({
-    doc: { firstName: user.firstName ?? '', verifyLink: url },
+    doc: { verifyLink: url },
     event: 'account-verify-email',
     fallback: {
       intro: `Confirm your email address to finish creating your ${name} account.`,
@@ -959,6 +960,24 @@ const register: Handler = async ({ options, req, tenant }) => {
   return accountResponse(SUBMITTED_OK, 202)
 }
 
+/** Hosts without the Postgres pool verify through Payload; it cannot say who won a race. */
+const verifyWithPayload = async (
+  req: PayloadRequest,
+  options: ResolvedOptions,
+  token: string,
+): Promise<boolean> => {
+  if ((req.payload.db as unknown as { pool?: unknown }).pool) return false
+
+  try {
+    await req.payload.verifyEmail({ collection: options.usersSlug as CollectionSlug, token })
+  } catch (error) {
+    if (statusOf(error) < 500) return false
+    throw error
+  }
+
+  return true
+}
+
 const verifyEmail: Handler = async ({ options, req, tenant }) => {
   await assertNotViewingAs(req, 'account.verify-email')
   const body = await readBody(req)
@@ -971,19 +990,15 @@ const verifyEmail: Handler = async ({ options, req, tenant }) => {
     throw new AccountAuthError(ERRORS.invalidToken)
   }
 
-  try {
-    // Payload clears the token as it verifies, so it works once.
-    await req.payload.verifyEmail({
-      collection: options.usersSlug as CollectionSlug,
-      token: body.token as string,
-    })
-  } catch (error) {
-    if (statusOf(error) < 500) throw new AccountAuthError(ERRORS.invalidToken)
-    throw error
-  }
+  // One statement spends the token and confirms the address, so it works once and only the
+  // request that did it sends the welcome email.
+  const spent = await spendVerificationToken(req.payload, options.usersSlug, body.token as string)
 
-  // Only the request that spends the token gets here, so the welcome goes out once.
-  await sendWelcomeEmail(req.payload, options, tenant, owner)
+  if (spent !== null) {
+    await sendWelcomeEmail(req.payload, options, tenant, owner)
+  } else if (!(await verifyWithPayload(req, options, body.token as string))) {
+    throw new AccountAuthError(ERRORS.invalidToken)
+  }
 
   return accountResponse(SUBMITTED_OK)
 }

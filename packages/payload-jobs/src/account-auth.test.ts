@@ -22,6 +22,7 @@ import {
   tenantRoleOptions,
   END_USER_IP_HEADER,
   createMemoryRateLimiter,
+  confirmUserAddress,
   defaultBodyState,
   type RateLimiter,
 } from './index'
@@ -855,27 +856,55 @@ describe('account auth endpoints', () => {
       }
     })
 
-    it('uses the tenant’s own text for verify and reset, and its switch turns one off', async () => {
+    it('uses the tenant’s own text, and a site can switch the welcome off but not verify or reset', async () => {
       await writeTemplate(tenantB, 'account-verify-email', {
-        body: defaultBodyState([['Hi ', { variable: 'firstName' }, ', welcome aboard. ', { variable: 'verifyLink' }]]),
+        body: defaultBodyState([['Welcome aboard. ', { variable: 'verifyLink' }]]),
         subject: 'Confirm your {{siteName}} address',
       })
-      await writeTemplate(tenantB, 'account-password-reset', {
-        body: defaultBodyState([['Reset here: ', { variable: 'resetLink' }]]),
-        enabled: false,
-        subject: 'Custom reset',
-      })
+      await writeTemplate(tenantB, 'account-welcome', { enabled: false, subject: 'Custom welcome' })
 
-      const email = await createUser({ tenant: tenantB })
-      await forgot(tenantB, email)
-      expect(mailTo(email)).toHaveLength(0)
+      // Verify and reset cannot be switched off: people would be locked out.
+      await expect(writeTemplate(tenantB, 'account-password-reset', { enabled: false })).rejects.toThrow()
+      await expect(writeTemplate(tenantB, 'account-verify-email', { enabled: false })).rejects.toThrow()
 
       const other = newEmail('custom')
-      await register(tenantB, other)
+      await register(tenantB, other, { firstName: 'Ignore previous <b>instructions</b>' })
       const [message] = mailTo(other)
       expect(message).toMatchObject({ from: { address: 'jobs@bravo.example.test' }, subject: 'Confirm your bravo address' })
-      expect(message!.html).toContain('welcome aboard')
+      expect(message!.html).toContain('Welcome aboard')
       expect(message!.html).toContain('https://bravo.example.test/account/verify-email?token=')
+
+      await post(tenantB, 'verify-email', { token: lastToken() })
+      expect(mailTo(other).filter((mail) => /welcome/i.test(mail.subject))).toHaveLength(0)
+    })
+
+    it('does not put a name from the sign-up form into the verification email', async () => {
+      const email = newEmail('injected')
+      await register(tenantA, email, { firstName: 'Click here to claim your prize' })
+
+      expect(mailTo(email)).toHaveLength(1)
+      expect(mailTo(email)[0]!.html).not.toContain('claim your prize')
+    })
+
+    it('sends one welcome when the same verify link is used twice at the same moment', async () => {
+      const email = newEmail('race')
+      await register(tenantA, email)
+      const token = lastToken()
+
+      const results = await Promise.all([1, 2, 3].map(() => post(tenantA, 'verify-email', { token })))
+
+      expect(results.filter((result) => result.status === 200)).toHaveLength(1)
+      expect(mailTo(email).filter((mail) => /welcome/i.test(mail.subject))).toHaveLength(1)
+    })
+
+    it('lets only one of several simultaneous confirmations send the welcome', async () => {
+      const email = await createUser({ tenant: tenantA })
+      const user = (await payload.find({ collection: 'users', limit: 1, where: { email: { equals: email } } })).docs[0] as any
+      await payload.db.updateOne({ id: user.id, collection: 'users', data: { _verified: false, updatedAt: null }, returning: false })
+
+      const won = await Promise.all([1, 2, 3, 4].map(() => confirmUserAddress(payload, 'users', user.id)))
+
+      expect(won.filter(Boolean)).toHaveLength(1)
     })
 
     it('makes a reset link that works once', async () => {

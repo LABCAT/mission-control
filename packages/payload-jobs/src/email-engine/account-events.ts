@@ -25,17 +25,19 @@ const hello: DefaultParagraph = ['Hello ', { variable: 'firstName' }, ',']
 export const ACCOUNT_EMAIL_EVENTS: EmailTemplateEvent[] = [
   {
     slug: 'account-verify-email',
+    // No first name: anyone can register an address with any name, and this email goes to that
+    // address before it is confirmed.
     defaultBody: [
-      hello,
+      ['Hello,'],
       ['Confirm your email address to finish creating your ', { variable: 'siteName' }, ' account.'],
       ['Verify my email: ', { variable: 'verifyLink' }],
       ['If you did not create an account, you can ignore this email.'],
     ],
     defaultSubject: 'Verify your email for {{siteName}}',
+    mustSend: true,
     label: 'Verify your email (new account)',
     recipient: recipientOf('to'),
     variables: [
-      plain('firstName', 'First name'),
       plain('siteName', 'Site name'),
       plain('verifyLink', 'Verify link'),
     ],
@@ -49,6 +51,7 @@ export const ACCOUNT_EMAIL_EVENTS: EmailTemplateEvent[] = [
       ['If you did not ask for this, you can ignore this email. Your password has not changed.'],
     ],
     defaultSubject: 'Reset your {{siteName}} password',
+    mustSend: true,
     label: 'Password reset',
     recipient: recipientOf('to'),
     variables: [

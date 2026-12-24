@@ -43,6 +43,11 @@ export type EmailTemplateEvent = {
   /** Plain text, with `{{key}}` for variables. */
   defaultSubject: string
   label: string
+  /**
+   * The email cannot be switched off: without it people are locked out (verify, password reset).
+   * The template can still change its text.
+   */
+  mustSend?: boolean
   /** Who the email goes to, when the caller does not name a recipient. */
   recipient?: (doc: Record<string, unknown>) => null | string | undefined
   slug: string
