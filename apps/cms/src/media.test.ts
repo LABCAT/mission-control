@@ -40,6 +40,10 @@ let adminA: Actor
 let editorA: Actor
 let employerA: Actor
 let adminB: Actor
+let orgOne: { id: number }
+let orgTwo: { id: number }
+let employerOne: Actor & { organisation: number }
+let employerTwo: Actor & { organisation: number }
 
 const png = (width: number, height: number) =>
   sharp({ create: { background: '#336699', channels: 3, height, width } }).png().toBuffer()
@@ -223,6 +227,37 @@ describe.skipIf(!databaseUrl)('media and documents (R2, tenant scoped)', () => {
     editorA = await user('editor-a', 'user', [{ role: 'editor', tenant: tenantA.id }])
     employerA = await user('employer-a', 'user', [{ role: 'employer', tenant: tenantA.id }])
     adminB = await user('admin-b', 'user', [{ role: 'tenant-admin', tenant: tenantB.id }])
+
+    const organisation = async (slug: string) =>
+      (await payload.create({
+        collection: 'organisations',
+        data: { name: slug, slug: `${slug}-${run}`, tenant: tenantA.id } as never,
+        overrideAccess: true,
+      })) as unknown as { id: number }
+    orgOne = await organisation('org-one')
+    orgTwo = await organisation('org-two')
+    const employer = async (name: string, org: { id: number }) => {
+      const doc = await payload.create({
+        collection: 'users',
+        data: {
+          email: `${name}-${run}@example.invalid`,
+          organisation: org.id,
+          password: 'test-password',
+          role: 'user',
+          tenants: [{ role: 'employer', tenant: tenantA.id }],
+        } as never,
+        overrideAccess: true,
+      })
+      return {
+        collection: 'users' as const,
+        id: doc.id as number,
+        organisation: org.id,
+        role: 'user' as const,
+        tenants: [{ role: 'employer', tenant: tenantA.id }],
+      }
+    }
+    employerOne = await employer('employer-one', orgOne)
+    employerTwo = await employer('employer-two', orgTwo)
   }, 120_000)
 
   afterAll(async () => {
@@ -346,6 +381,68 @@ describe.skipIf(!databaseUrl)('media and documents (R2, tenant scoped)', () => {
       await expect(
         payload.delete({ collection: 'media', id: doc.id, overrideAccess: false, user: adminB as never }),
       ).rejects.toThrow()
+    })
+
+    it('lets only the owning organisation, staff and super admins update or delete media @S-398', async () => {
+      const png1 = await png(300, 300)
+      const mine = (await uploadMedia(employerOne, tenantA.id, 'own.png', png1)) as Record<string, any>
+      const update = (user: Actor, id: number) =>
+        payload.update({ collection: 'media', data: { alt: 'changed' }, id, overrideAccess: false, user: user as never })
+      const remove = (user: Actor, id: number) =>
+        payload.delete({ collection: 'media', id, overrideAccess: false, user: user as never })
+
+      // The upload is owned by the uploader's organisation, whatever the request said.
+      expect(typeof mine.organisation === 'object' ? mine.organisation.id : mine.organisation).toBe(orgOne.id)
+
+      // Another organisation's employer in the same tenant is refused.
+      await expect(update(employerTwo, mine.id)).rejects.toThrow()
+      await expect(remove(employerTwo, mine.id)).rejects.toThrow()
+      // and cannot take ownership by uploading with someone else's organisation.
+      const spoof = (await payload.create({
+        collection: 'media',
+        data: { alt: 'spoof', organisation: orgOne.id, tenant: tenantA.id },
+        file: file(png1, 'spoof.png', 'image/png'),
+        overrideAccess: false,
+        user: employerTwo as never,
+      })) as Record<string, any>
+      expect(typeof spoof.organisation === 'object' ? spoof.organisation.id : spoof.organisation).toBe(orgTwo.id)
+
+      // The owner, staff of the tenant and super admins may.
+      await expect(update(employerOne, mine.id)).resolves.toBeTruthy()
+      await expect(update(editorA, mine.id)).resolves.toBeTruthy()
+      await expect(update(adminA, mine.id)).resolves.toBeTruthy()
+      await expect(update(superAdmin, mine.id)).resolves.toBeTruthy()
+      // The owner cannot hand the file to another organisation: the field is staff-only.
+      const handed = (await payload.update({
+        collection: 'media',
+        data: { organisation: orgTwo.id },
+        id: mine.id,
+        overrideAccess: false,
+        user: employerOne as never,
+      })) as Record<string, any>
+      expect(typeof handed.organisation === 'object' ? handed.organisation.id : handed.organisation).toBe(orgOne.id)
+      await expect(remove(employerOne, mine.id)).resolves.toBeTruthy()
+    })
+
+    it('leaves media with no owner editable by staff only @S-398', async () => {
+      const legacy = await payload.create({
+        collection: 'media',
+        data: { alt: 'legacy logo', tenant: tenantA.id },
+        file: file(await png(300, 300), 'ownerless.png', 'image/png'),
+        overrideAccess: true,
+      })
+      const update = (user: Actor) =>
+        payload.update({ collection: 'media', data: { alt: 'x' }, id: legacy.id, overrideAccess: false, user: user as never })
+
+      await expect(update(employerOne)).rejects.toThrow()
+      await expect(update(employerTwo)).rejects.toThrow()
+      await expect(update(editorA)).resolves.toBeTruthy()
+      await expect(
+        payload.delete({ collection: 'media', id: legacy.id, overrideAccess: false, user: employerOne as never }),
+      ).rejects.toThrow()
+      await expect(
+        payload.delete({ collection: 'media', id: legacy.id, overrideAccess: false, user: adminA as never }),
+      ).resolves.toBeTruthy()
     })
 
     it('falls back to the original when an image has no variants (Worker uploads)', async () => {
