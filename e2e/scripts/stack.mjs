@@ -67,6 +67,8 @@ step('seed-locations', 'pnpm', ['--filter', 'cms', 'seed:locations'], {
   SEED_LOCATIONS_CONFIRM: '1',
   SEED_LOCATIONS_TENANT: 'vwok',
 })
+// The contact page (PJ-139): the form block and the map, as on production.
+step('seed-contact', 'pnpm', ['--filter', 'cms', 'seed:contact'], { SEED_CONTACT_CONFIRM: '1', SEED_CONTACT_TENANT: 'vwok' })
 const seedFile = join(runDir, 'seed.json')
 step('seed-e2e', 'pnpm', ['--filter', 'cms', 'seed:e2e', seedFile])
 const seed = JSON.parse(readFileSync(seedFile, 'utf8'))

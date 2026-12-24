@@ -228,6 +228,16 @@ export type FormEmail = {
   to: string
 }
 
+/**
+ * What the form builder really hands the hook: its type says strings, but a form row with no
+ * Reply-To, Cc or Bcc gives null or ''.
+ */
+export type FormEmailInput = Omit<FormEmail, 'bcc' | 'cc' | 'replyTo'> & {
+  bcc?: null | string
+  cc?: null | string
+  replyTo?: null | string
+}
+
 /** The tenant fields the notification needs. */
 export type FormEmailTenant = {
   adminEmail?: null | string
@@ -247,15 +257,25 @@ const addressOf = ({ emailFromAddress, emailFromName }: FormEmailTenant): string
  * tenant's email settings, and an email with no recipient goes to the tenant's admin address.
  * An email that already names a From keeps it, so an editor who sets one in the form keeps it.
  */
-export const withTenantSender = (emails: FormEmail[], tenant: FormEmailTenant): FormEmail[] => {
+export const withTenantSender = (emails: FormEmailInput[], tenant: FormEmailTenant): FormEmail[] => {
   const from = addressOf(tenant)
   const adminEmail = tenant.adminEmail?.trim() ?? ''
 
-  return emails.map((email) => ({
-    ...email,
-    ...(from ? { from } : {}),
-    ...(email.to?.trim() || !adminEmail ? {} : { to: adminEmail }),
-  }))
+  return emails.map((email) => {
+    // A stored form row with no Reply-To, Cc or Bcc reaches the hook as null or '', and the mail
+    // adapter reads an address out of any value that is not undefined: it threw, so the visitor's
+    // message was stored but never emailed (PJ-139). An empty header is left out instead.
+    const { bcc, cc, replyTo, ...rest } = email
+
+    return {
+      ...rest,
+      ...(bcc?.trim() ? { bcc } : {}),
+      ...(cc?.trim() ? { cc } : {}),
+      ...(replyTo?.trim() ? { replyTo } : {}),
+      ...(from ? { from } : {}),
+      ...(email.to?.trim() || !adminEmail ? {} : { to: adminEmail }),
+    } as FormEmail // the plugin's type wants replyTo; leaving it out when empty is the point
+  })
 }
 
 /** One row of a form's `emails` array, as the form builder reads it. */
@@ -263,6 +283,8 @@ export type FormNotification = {
   emailFrom?: null | string
   emailTo?: null | string
   message?: unknown
+  /** The form builder's Reply-To: an address or a `{{field}}` placeholder. */
+  replyTo?: null | string
   subject?: null | string
 }
 
@@ -275,7 +297,7 @@ const lexicalParagraph = (text: string) => ({
   version: 1,
 })
 
-const lexicalDocument = (paragraphs: string[]) => ({
+export const lexicalDocument = (paragraphs: string[]) => ({
   root: {
     children: paragraphs.map(lexicalParagraph),
     direction: null,
@@ -300,9 +322,13 @@ export const defaultFormNotification = (form: {
     .filter((field) => field && ANSWERED_KINDS.has(field.blockType ?? '') && field.name)
     .map((field) => `${field.label?.trim() || field.name}: {{${field.name}}}`)
 
+  // Replying to the notification should reach the visitor: the form's first email field.
+  const replyField = (form.fields ?? []).find((field) => field?.blockType === 'email' && field.name)
+
   return {
     emailTo: '',
     message: lexicalDocument(['A new form submission arrived.', ...answers]),
+    ...(replyField ? { replyTo: `{{${replyField.name}}}` } : {}),
     subject: form.title?.trim() || 'New form submission',
   }
 }

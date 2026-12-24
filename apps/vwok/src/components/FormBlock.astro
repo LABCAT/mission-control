@@ -1,0 +1,27 @@
+---
+/**
+ * The page's `form` block (PJ-139): the contact form. The generic block draws the fields; this
+ * wrapper adds what is the site's own: where it posts, the Turnstile widget when the deployment
+ * has a site key, the page to come back to, and the wording of the result.
+ */
+import Form from '@mission-control/rocketship-payload/astro/form'
+import Turnstile from '@mission-control/launchpad/components/Turnstile'
+import type { FormBlock } from '@mission-control/rocketship-payload/types'
+
+import { FORM_SUBMIT_ROUTE, RETURN_FIELD, formResult, SENT_MESSAGE } from '../contact-form'
+import { siteEnv, turnstileSiteKey } from '../env'
+
+type Props = { block: FormBlock }
+
+const { block } = Astro.props as Props
+
+const siteKey = turnstileSiteKey(await siteEnv())
+const { error, status } = formResult(Astro.url.searchParams)
+---
+
+<Form action={FORM_SUBMIT_ROUTE} block={block} messages={{ error, sent: SENT_MESSAGE }} status={status}>
+  <Fragment slot="before-submit">
+    <input name={RETURN_FIELD} type="hidden" value={Astro.url.pathname} />
+    {siteKey && <Turnstile action="form-submit" id="form-turnstile" siteKey={siteKey} />}
+  </Fragment>
+</Form>

@@ -108,8 +108,12 @@ stories:
       - contact.recipient
       - security.turnstile
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - apps/vwok/src/contact-form.test.ts
+      - apps/vwok/src/components/FormBlock.test.ts
+      - apps/vwok/src/page-blocks.test.ts
+      - e2e/tests/journey.spec.ts
 
   - id: S-006
     area: Public site
@@ -2210,8 +2214,11 @@ stories:
       - contact.recipient
       - security.turnstile
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - apps/vwok/src/contact-form.test.ts
+      - packages/payload-jobs/src/forms.integration.test.ts
+      - e2e/tests/journey.spec.ts
 
   - id: S-113
     area: Emails
@@ -3017,8 +3024,11 @@ stories:
     settings:
       - security.turnstile
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - apps/vwok/src/contact-form.test.ts
+      - apps/vwok/src/components/FormBlock.test.ts
+      - e2e/tests/journey.spec.ts
 
   - id: S-136
     area: Security
