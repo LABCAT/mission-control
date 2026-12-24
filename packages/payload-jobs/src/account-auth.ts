@@ -11,7 +11,6 @@ import {
 
 import { getTenantRole, type MissionControlUser, type TenantRole } from './access'
 import { createTenantEmailSender, type TenantEmailSender } from './email'
-import { sendTemplate } from './email-engine/send'
 import { isDisposableEmail } from './employer-signup-rules'
 import { readEmployerSignupSettings } from './employer-signup-settings'
 import type { FormTurnstileOptions } from './forms'
@@ -436,6 +435,8 @@ const sendAccountEmail = async ({
       return
     }
 
+    // Loaded here, not at the top: the email engine imports collections that import this file.
+    const { sendTemplate } = await import('./email-engine/send')
     const result = await sendTemplate(
       payload,
       event,
