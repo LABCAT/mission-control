@@ -10,7 +10,7 @@ placeholder, and `helpCoverage()` lists it as owed.
 | --- | --- | --- |
 | `jobs.png` | A pending job: organisation, status, Approve and publish, Reject, Invoice organisation. | site manager |
 | `organisations.png` | The “Public page” section: listing requested, approved, page enabled. | site manager |
-| `orders.png` | An order: organisation, plan, status and “Open invoice”. | site manager |
+| `orders.png` | An order: organisation, plan, status and the invoice link (captured before a Xero sync, so it reads “Open invoice”). | site manager |
 | `credits.png` | The credit ledger (adjustments with notes). | platform staff: not in a site manager's menu by default |
 | `coupons.png` | A coupon: code, discount type, amount, maximum uses. | site manager |
 | `pages.png` | The Pages list. | site manager |
