@@ -2182,9 +2182,13 @@ stories:
     expected: "The chosen transport sends from the tenant sender; vwok uses YCV Gmail OAuth2; non-production mail redirects to one inbox."
     settings:
       - email.transport
+      - email.smtp
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/email-engine/transport.integration.test.ts
+      - apps/cms/src/tenant-email.test.ts
+      - apps/cms/src/collections/tenant-test-email.test.ts
 
   # ---------------------------------------------------------------------------
   # Admin and moderation

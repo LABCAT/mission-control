@@ -11,6 +11,7 @@ import { tenantLocationFields } from './location-settings'
 import { tenantSessionFields } from './account-sessions'
 import { tenantPublicationField } from './publication-settings'
 import { tenantEmailFields } from './email-engine/settings'
+import { tenantEmailTransportFields } from './email-engine/transport'
 import { tenantEmployerSignupField } from './employer-signup-settings'
 import { tenantRetentionField } from './retention'
 import { tenantTaxField } from './tax-settings'
@@ -313,6 +314,8 @@ export const jobBoardTenantFields: Field[] = [
   },
   // Logo, colours and footer of every email, and how long the email log is kept (PJ-50).
   ...tenantEmailFields(showForSiteTenant),
+  // How the tenant sends: Cloudflare or its own SMTP, credentials write-only and encrypted (PJ-131).
+  ...tenantEmailTransportFields(showForSiteTenant),
   // Contact and other public forms (PJ-102). 0 means "email only": the notification is sent
   // and no submission is stored.
   {

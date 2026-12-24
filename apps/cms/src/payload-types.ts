@@ -708,6 +708,44 @@ export interface Tenant {
     deleteMonths?: number | null;
   };
   /**
+   * How this site sends email. Cloudflare Email Sending is the default. Choose SMTP to send through the tenant’s own mail server (for Google Workspace use OAuth2).
+   */
+  emailTransport?: {
+    provider: 'cloudflare' | 'smtp';
+    smtp?: {
+      host?: string | null;
+      port?: number | null;
+      secure?: ('starttls' | 'tls') | null;
+      auth?: ('password' | 'xoauth2') | null;
+      /**
+       * The sending account, for example the Google Workspace user.
+       */
+      username?: string | null;
+      /**
+       * Write-only. Leave blank to keep the saved value. It cannot be shown again.
+       */
+      password?: string | null;
+      /**
+       * Write-only. Leave blank to keep the saved value. It cannot be shown again.
+       */
+      oauthClientId?: string | null;
+      /**
+       * Write-only. Leave blank to keep the saved value. It cannot be shown again.
+       */
+      oauthClientSecret?: string | null;
+      /**
+       * Write-only. Leave blank to keep the saved value. It cannot be shown again.
+       */
+      oauthRefreshToken?: string | null;
+      clearCredentials?: boolean | null;
+      /**
+       * Whether credentials are saved. The values are never shown.
+       */
+      credentialsSaved?: boolean | null;
+      encrypted?: string | null;
+    };
+  };
+  /**
    * How many days a form submission is kept before it is deleted. 0 sends the email and stores nothing.
    */
   formRetentionDays?: number | null;
@@ -3452,6 +3490,27 @@ export interface TenantsSelect<T extends boolean = true> {
     | {
         visibleDays?: T;
         deleteMonths?: T;
+      };
+  emailTransport?:
+    | T
+    | {
+        provider?: T;
+        smtp?:
+          | T
+          | {
+              host?: T;
+              port?: T;
+              secure?: T;
+              auth?: T;
+              username?: T;
+              password?: T;
+              oauthClientId?: T;
+              oauthClientSecret?: T;
+              oauthRefreshToken?: T;
+              clearCredentials?: T;
+              credentialsSaved?: T;
+              encrypted?: T;
+            };
       };
   formRetentionDays?: T;
   addOns?: T;

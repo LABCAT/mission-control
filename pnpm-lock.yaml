@@ -28,6 +28,9 @@ importers:
       '@labcat2020/payload-email-cloudflare':
         specifier: workspace:*
         version: link:../../packages/payload-email-cloudflare
+      '@mission-control/payload-email-smtp':
+        specifier: workspace:*
+        version: link:../../packages/payload-email-smtp
       '@mission-control/payload-jobs':
         specifier: workspace:*
         version: link:../../packages/payload-jobs
