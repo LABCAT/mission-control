@@ -376,7 +376,7 @@ describe('loadJobDetail @S-282 @S-283', () => {
     expect(result.view.similar).toEqual([])
   })
 
-  it('renders a closed job with the notice and similar live jobs, and no JobPosting', async () => {
+  it('renders a closed job with the notice and similar live jobs, and no JobPosting @S-054', async () => {
     const calls: unknown[] = []
     const result = await loadJobDetail({
       cms: cmsWith({ jobs: [expired, live, other] }, calls),

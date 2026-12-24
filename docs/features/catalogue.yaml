@@ -58,7 +58,7 @@ stories:
     settings:
       - site.menus
     mvp: true
-    status: built
+    status: planned
     tests:
       - packages/launchpad/src/components/PageView.test.ts
       - packages/launchpad/src/pages/menus.test.ts
@@ -2635,7 +2635,8 @@ stories:
     tests:
       - packages/launchpad/src/components/components.test.ts
       - packages/launchpad/src/organisations/organisations.test.ts
-
+      - packages/launchpad/src/pages/view.test.ts
+      - packages/launchpad/src/seo/serve.test.ts
   - id: S-128
     area: SEO and URLs
     role: seeker
