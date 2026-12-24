@@ -363,6 +363,8 @@ stories:
     tests:
       - apps/vwok/src/jobs-listing-route.test.ts
       - packages/launchpad/src/jobs/listing.test.ts
+      - packages/payload-jobs/src/job-listing-settings.test.ts
+      - packages/launchpad/src/cms/tenant-settings.test.ts
 
   - id: S-017
     area: Search and listings
@@ -1649,13 +1651,15 @@ stories:
     story: "A site manager caps how many jobs one alert email lists and when alerts send."
     steps:
       - "Set max jobs and send hour; run the alert job."
-    expected: "The digest honours both settings, defaulting to 5 jobs and the old site's send hour."
+    expected: "The digest honours both settings, defaulting to 20 jobs and sending from 09:00 site time, as the digest always has. The task still runs hourly, so any hour needs no cron change."
     settings:
       - alerts.maxJobs
       - alerts.sendHour
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs-alerts/src/settings.test.ts
+      - packages/payload-jobs-alerts/src/digest.integration.test.ts
 
   - id: S-370
     area: Job alerts
@@ -1759,12 +1763,14 @@ stories:
     story: "A site manager sees the alert run log and is warned when a run is missed."
     steps:
       - "Open the alert log after a run and after a skipped run."
-    expected: "Each run lists counts, the missed-run warning appears, and per-email detail is reachable through the email log."
+    expected: "Each run lists counts, newest first, the missed-run warning appears above the log for a site whose digest has not run, and per-email detail is reachable through the email log."
     settings:
       - alerts.runLog
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs-alerts/src/digest.integration.test.ts
+      - apps/cms/src/import-map.test.ts
 
   - id: S-091
     area: Job alerts
@@ -3010,12 +3016,17 @@ stories:
     story: "Uploaded logos, covers, CVs and PDFs are only reachable by the right people."
     steps:
       - "Open an application CV as the employer, as another employer and anonymously."
-    expected: "The employer can read its CVs, another organisation cannot, and anonymous reads are refused."
+      - "Open another organisation's draft job PDF as an employer, and as a site manager of the tenant."
+      - "Open a logo or cover anonymously."
+    expected: "The employer can read its CVs, another organisation cannot, and anonymous reads are refused. An employer reads only the job PDFs of jobs it can see and cannot upload, replace or delete documents; site managers keep their tenant's documents; a site key reads only a live job's PDF. Logos and covers (media) stay public to read."
     settings:
       - security.uploadAccess
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - apps/cms/src/media.test.ts
+      - packages/payload-jobs/src/collections/applications.test.ts
+      - packages/payload-jobs/src/account-jobs.integration.test.ts
 
   - id: S-139
     area: Security

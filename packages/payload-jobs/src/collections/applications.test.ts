@@ -282,7 +282,7 @@ describe('applications in Postgres @S-052', () => {
     ).rejects.toMatchObject({ status: 403 })
   })
 
-  it('keeps the CV files as private as the applications', async () => {
+  it('keeps the CV files as private as the applications @S-138', async () => {
     const files = async (user: unknown) =>
       (
         await harness.payload.find({

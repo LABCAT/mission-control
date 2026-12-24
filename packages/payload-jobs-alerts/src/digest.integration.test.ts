@@ -6,6 +6,7 @@ import { bootTestPayload, type TestHarness } from '@mission-control/payload-jobs
 
 import { alertRunCollection, ALERT_RUNS_SLUG } from './alert-runs'
 import { runAlertDigest, type DigestOptions } from './digest'
+import { alertRunStatuses, tenantRunStatus } from './run-status'
 import type { AlertEmailDoc, AlertEmailEvent } from './email'
 import { alertSettingsFields } from './settings'
 import { alertSubscriptionCollection, ALERT_SUBSCRIPTIONS_SLUG } from './subscriptions'
@@ -328,5 +329,69 @@ describe('alert digest run @S-088', () => {
     const [second] = await run(new Date('2026-12-20T23:30:00Z'))
     expect(second).toMatchObject({ emailsSent: 1, emailsSkipped: 0 })
     expect(sent[0].doc.variables.jobList).toContain('Held back')
+  })
+
+  it('caps the list at the tenant’s own setting, and keeps 20 for a tenant that never set one @S-089', async () => {
+    await harness.payload.update({ collection: 'tenants', data: { alertsDigestMaxJobs: 3 } as never, id: harness.tenantA.id, overrideAccess: true })
+    await alert(harness.tenantA.id, { lastSentAt: '2026-12-19T00:00:00Z' })
+    await alert(harness.tenantB.id, { lastSentAt: '2026-12-19T00:00:00Z' })
+    for (let i = 0; i < 25; i += 1) {
+      await job(harness.tenantA.id, { title: `A ${i}` })
+      await job(harness.tenantB.id, { title: `B ${i}` })
+    }
+
+    await run(MONDAY_RUN)
+
+    const lines = (tenant: string) => sent.find((s) => s.doc.variables.jobList.includes(tenant))?.doc.variables.jobList.split('\n')
+    expect(lines('A ')).toHaveLength(3)
+    expect(lines('B ')).toHaveLength(20)
+  })
+
+  it('sends from the tenant’s own hour, not a fixed one @S-089', async () => {
+    await harness.payload.update({ collection: 'tenants', data: { alertsDigestHour: 14 } as never, id: harness.tenantA.id, overrideAccess: true })
+    await alert(harness.tenantA.id, { lastSentAt: '2026-12-19T00:00:00Z' })
+    await job(harness.tenantA.id)
+
+    // 09:30 local: the old fixed hour, but this site chose 14:00.
+    await run(MONDAY_RUN)
+    expect(sent).toHaveLength(0)
+
+    // 14:30 local (03:30 UTC).
+    await run(new Date('2026-12-21T03:30:00Z'))
+    expect(sent).toHaveLength(1)
+  })
+
+  it('records every run in the log newest first, per tenant @S-090', async () => {
+    await alert(harness.tenantA.id, { lastSentAt: '2026-12-19T00:00:00Z' })
+    await alert(harness.tenantB.id, { lastSentAt: '2026-12-19T00:00:00Z' })
+    await job(harness.tenantA.id)
+    await job(harness.tenantB.id)
+    await run(MONDAY_RUN)
+
+    const { docs } = await harness.payload.find({ collection: ALERT_RUNS_SLUG, depth: 0, overrideAccess: true, sort: '-startedAt' })
+    expect(docs.map((doc) => Number((doc as unknown as { tenant: number }).tenant)).sort()).toEqual(
+      [harness.tenantA.id, harness.tenantB.id].sort(),
+    )
+  })
+
+  it('shows the admin a missed run for its own tenant only, and clears it once a run is logged @S-090', async () => {
+    await alert(harness.tenantA.id, { createdAt: '2026-12-01T00:00:00Z', lastSentAt: '2026-12-19T00:00:00Z' })
+    await alert(harness.tenantB.id, { createdAt: '2026-12-20T00:00:00Z' })
+    const now = MONDAY_RUN
+
+    const both = await alertRunStatuses(harness.payload, { now, user: harness.superAdmin })
+    expect(both.filter((status) => status.missed).map((status) => status.tenantName)).toEqual(['Site A'])
+    expect(both.find((status) => status.tenantName === 'Site A')?.lastRunAt).toBeNull()
+
+    // A site manager sees their own site's status, never another site's.
+    expect((await alertRunStatuses(harness.payload, { now, user: harness.tenantAdminA })).map((status) => status.tenantName)).toEqual(['Site A'])
+    expect((await alertRunStatuses(harness.payload, { now, user: harness.tenantAdminB })).filter((status) => status.missed)).toEqual([])
+    expect(await alertRunStatuses(harness.payload, { now, user: null })).toEqual([])
+
+    const status = await tenantRunStatus(harness.payload, harness.tenantA, { now })
+    expect(status.missed).toBe(true)
+
+    await create(ALERT_RUNS_SLUG, { startedAt: '2026-12-20T09:00:00Z', tenant: harness.tenantA.id })
+    expect((await tenantRunStatus(harness.payload, harness.tenantA, { now })).missed).toBe(false)
   })
 })

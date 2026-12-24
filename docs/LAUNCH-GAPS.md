@@ -22,7 +22,7 @@ Ranked by launch impact. Each ticket is independent unless it says otherwise.
 
 ### Blockers
 
-**L-1. Serve the job listing in vwok** — **done** (PJ-129 fixed `/jobs/{location}/{category}`, which the legacy job-child redirect sent to `/jobs/{location}` before the route ran) by merged #168, #174 and #175. `/jobs`, the clean category/type/location pages, the empty-page `noindex`, salary and date filters, the 301 for junk parameters and description and location search are on `main` with tagged tests. Featured jobs came with #178. Left: the alert form on the listing (open #177). The "volunteer jobs listed separately" rule is also hard-coded (S-016).
+**L-1. Serve the job listing in vwok** — **done** (PJ-129 fixed `/jobs/{location}/{category}`, which the legacy job-child redirect sent to `/jobs/{location}` before the route ran) by merged #168, #174 and #175. `/jobs`, the clean category/type/location pages, the empty-page `noindex`, salary and date filters, the 301 for junk parameters and description and location search are on `main` with tagged tests. Featured jobs came with #178. Left: the alert form on the listing (open #177). The "volunteer jobs listed separately" rule is now a tenant setting (S-016, PJ-133).
 
 **L-2. Employer posts a job** — **mostly done** by merged #166 (two-step form, plan chooser, checkout). Left: the rich-text editor (S-027), chip picker (S-030) and tenant settings for required and editable category (S-028); the Voluntary default band (S-029) is not confirmed.
 
@@ -47,7 +47,7 @@ Ranked by launch impact. Each ticket is independent unless it says otherwise.
 
 **L-8. Moderation reject with reason** (S-116). Add a reject action and a stored reason; today only approve exists.
 
-**L-9. Alert settings and run log in admin** (S-089, S-090). Make the 20-job cap and the send hour tenant settings; show `alert-runs` and the missed-run flag in the admin.
+**L-9. Alert settings and run log in admin** (S-089, S-090) — **done** (PJ-133). Make the 20-job cap and the send hour tenant settings; show `alert-runs` and the missed-run flag in the admin.
 
 **L-10. Audit log breadth** (S-122) — **done** by PJ-125: approve, role change, job and organisation delete and mark-paid are recorded (`audit-actions.ts`). Job rejection is added by PJ-124.
 
@@ -58,6 +58,8 @@ Ranked by launch impact. Each ticket is independent unless it says otherwise.
 ### Agencies (MVP in the catalogue, usage unknown)
 
 **L-13. Agency posting** (S-045, S-070, S-071, S-046). Nothing exists beyond an `agency` organisation kind, and `docs/migration/USAGE.md` does not say whether the old site used it. Confirm with the client before building. Admin posting for an organisation (S-046) is done by PJ-132: the admin job screen has an Invoice organisation button that raises the order and its invoice. That is not the agency feature (S-045, S-070, S-071).
+
+**L-14. Upload access audit** — **done** by PJ-134 (S-138). CVs and cover letters (`application-files`) were already private: only staff, the job's organisation and the applicant read them, and the emailed links are signed and expire. Found and fixed: the multi-tenant plugin gave every member of a tenant, employers included, read, update and delete on the tenant's whole `documents` folder, so one employer could read (or replace) another organisation's draft job PDF. An employer now reads only the PDFs of jobs it can read and writes nothing there (the account endpoints upload as the system); staff are unchanged. Logos and covers (`media`) stay public. Left alone, no migration: any tenant member can still update or delete another organisation's `media` file, which has no organisation field to scope by.
 
 ### Not blocking
 (S-136 and S-139 now have tests, PJ-129.) The print stylesheet (S-058) and the salary and date filters landed in #174.
@@ -131,8 +133,8 @@ Verdicts: **Built** = the code and a test exist; **Partly** = something real exi
 | S-071 | Missing | A client organisation lists jobs that agencies posted for it, once linked | No agency-job link to a client organisation. |
 | S-072 | Built | Deleting a user removes personal data but keeps orders and invoices on an anonymised link | `anonymise-user.ts`, S-311 admin action; `anonymise-user.test.ts`, `personal-data-removal.test.ts`. |
 | S-083 | Built | A user asks support to delete their account; no self-service deletion exists | Removal is staff-only (S-311) and no "Delete me" control exists under `/account`. |
-| S-089 | Partly | A site manager caps how many jobs one alert email lists and when alerts send | Digest exists (PJ-48) but `DIGEST_MAX_JOBS = 20` and the run hour are constants, not tenant settings. |
-| S-090 | Partly | A site manager sees the alert run log and is warned when a run is missed | `alert-runs` collection and `isRunMissed` exist, and the digest uses them. No admin view or warning shows them. |
+| S-089 | Built | A site manager caps how many jobs one alert email lists and when alerts send | PJ-133: `alertsDigestMaxJobs` (default 20) and `alertsDigestHour` (default 9, site time) are tenant settings the digest reads. The digest task is hourly, so any hour needs no cron change. |
+| S-090 | Built | A site manager sees the alert run log and is warned when a run is missed | PJ-133: the `alert-runs` list (newest first) shows a missed-run warning above it, from the same `isRunMissed` rule the digest uses. |
 | S-094 | Built | Submitting a job creates an invoiced order instead of a card payment | Checkout settles by invoice (`checkout.ts` ~L671); Xero invoice sync (S-151). |
 | S-095 | Built | A site manager marks an order paid manually, releasing the job and sending the order-paid email | Order status edit fires `releaseJobsOnSettle` (`approval.ts:367`); S-146, S-210; `order-paid` email. |
 | S-096 | Partly | Xero payment sync marks an invoice paid and releases the job automatically | `payment-sync.ts`, the orders store (`payload-jobs-xero/src/payment-store.ts`) and the dashboard's Overdue invoices panel (PJ-132), tested against a fake Xero. Code is merged, but the story stays `planned`: the sync is off until a host sets `paymentSync`, and `apps/cms` does not yet. |
