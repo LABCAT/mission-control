@@ -11,7 +11,11 @@ type LexicalNode = { children?: unknown; fields?: unknown; type?: unknown }
 const SAFE_URL = /^(?:https?:\/\/[^\s]+|mailto:[^\s]+|\/(?!\/)[^\s]*|#[^\s]*)$/i
 
 /** True when a link target can be stored: no scripts, data URLs or other schemes, no stray whitespace. */
-export const isSafeLinkUrl = (url: unknown): boolean => typeof url === 'string' && SAFE_URL.test(url.trim()) && [...url].every((char) => char.charCodeAt(0) > 0x1f && char.charCodeAt(0) !== 0x7f)
+export const isSafeLinkUrl = (url: unknown): boolean =>
+  typeof url === 'string' &&
+  SAFE_URL.test(url.trim()) &&
+  // No control characters, and no backslash: browsers read `/\host` as `//host`.
+  [...url].every((char) => char.charCodeAt(0) > 0x1f && char.charCodeAt(0) !== 0x7f && char !== '\\')
 
 const isLink = (node: LexicalNode): boolean => node.type === 'link' || node.type === 'autolink'
 
@@ -23,11 +27,13 @@ const clean = (nodes: unknown[]): unknown[] =>
     const next = Array.isArray(entry.children) ? { ...entry, children } : entry
 
     if (!isLink(entry)) return [next]
-    const fields = (entry.fields ?? {}) as { linkType?: unknown; url?: unknown }
-    // An internal link points at a document, not a URL.
-    if (fields.linkType === 'internal') return [next]
+    const fields = (entry.fields ?? {}) as { doc?: unknown; linkType?: unknown; url?: unknown }
+    const hasUrl = typeof fields.url === 'string' && fields.url.trim() !== ''
+    // Any URL a link carries must be safe, whatever its `linkType` says. An internal link with no
+    // URL points at a document and is kept only when it has one.
+    const keep = hasUrl ? isSafeLinkUrl(fields.url) : fields.linkType === 'internal' && Boolean(fields.doc)
 
-    return isSafeLinkUrl(fields.url) ? [next] : Array.isArray(children) ? children : []
+    return keep ? [next] : Array.isArray(children) ? children : []
   })
 
 /** The Lexical state with every unsafe link replaced by its text. Anything that is not a state passes through. */
