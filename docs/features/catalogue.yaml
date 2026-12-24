@@ -94,7 +94,6 @@ stories:
     tests:
       - apps/vwok/src/page-route.test.ts
       - packages/payload-jobs/src/collections/pages.integration.test.ts
-      - scripts/features/report.test.ts
 
   - id: S-005
     area: Public site
