@@ -97,6 +97,9 @@ describe('site manager dashboard view @S-117', () => {
     expect(text).toContain('Pending A')
     expect(text).toContain('Pending jobs')
     expect(text).toContain('Recent orders')
+    // The how-to is one click from the dashboard (PJ-113).
+    expect(text).toContain('site manager how-to')
+    expect(text).toContain('/admin/help')
     // Never another tenant's job, even though this site manager could not read it either way.
     expect(text).not.toContain('Pending B')
   })

@@ -26,7 +26,13 @@ import {
   type FormsOptions,
 } from './forms'
 import { withViewAs } from './view-as'
-import { DASHBOARD_COMPONENT_PATH, type SiteManagerAdminOptions } from './admin'
+import {
+  DASHBOARD_COMPONENT_PATH,
+  HELP_NAV_LINK_COMPONENT_PATH,
+  HELP_VIEW_COMPONENT_PATH,
+  HELP_VIEW_PATH,
+  type SiteManagerAdminOptions,
+} from './admin'
 import { approveJobEndpoint, releaseJobsOnSettle } from './approval'
 import {
   AUDIT_ACTIONS,
@@ -1221,10 +1227,24 @@ const jobBoardPlugin =
         ...jobBoardConfig.admin,
         components: {
           ...jobBoardConfig.admin?.components,
+          // The site manager dashboard (PJ-30) and the how-to (PJ-113): the Help page is a
+          // custom view at /admin/help, linked from the dashboard and after the nav links.
+          // No collections, so no schema change; resolved slugs come from config.custom.
+          afterNavLinks: [
+            ...(jobBoardConfig.admin?.components?.afterNavLinks ?? []),
+            { path: HELP_NAV_LINK_COMPONENT_PATH },
+          ],
           beforeDashboard: [
             ...(jobBoardConfig.admin?.components?.beforeDashboard ?? []),
             { path: DASHBOARD_COMPONENT_PATH },
           ],
+          views: {
+            ...jobBoardConfig.admin?.components?.views,
+            // A host's own `help` view wins: only claim the path when it is free.
+            ...(jobBoardConfig.admin?.components?.views?.help
+              ? {}
+              : { help: { Component: HELP_VIEW_COMPONENT_PATH, path: HELP_VIEW_PATH } }),
+          },
         },
       },
     }
