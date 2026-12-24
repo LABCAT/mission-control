@@ -225,7 +225,7 @@ describe('legacyRedirect: pages and WordPress machinery @S-354', () => {
   })
 
   it('maps the legacy account pages onto the dashboard @S-354', () => {
-    expect(locationOf(legacyRedirect({ pathname: '/login/' }))).toBe('/account/login')
+    expect(locationOf(legacyRedirect({ pathname: '/login/' }))).toBe('/account/sign-in')
     expect(locationOf(legacyRedirect({ pathname: '/register/' }))).toBe('/account/register')
     expect(locationOf(legacyRedirect({ pathname: '/dashboard/' }))).toBe('/account')
     expect(locationOf(legacyRedirect({ pathname: '/my-profile/' }))).toBe('/account')

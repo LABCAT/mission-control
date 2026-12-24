@@ -19,6 +19,10 @@ type Props = {
 
 const { title, description, path, noindex, image, jsonLd } = Astro.props as Props
 const siteUrl = Astro.site ? Astro.site.origin : undefined
+
+// Forwarding a slot always makes it "present" to the layout below, so say whether this page really
+// gave menus. A page that gave none gets the site's menus from the layout (PJ-141).
+const ownMenus = Astro.slots.has('nav') || Astro.slots.has('footer-nav')
 ---
 
 <BaseLayout
@@ -26,6 +30,7 @@ const siteUrl = Astro.site ? Astro.site.origin : undefined
   image={image}
   jsonLd={jsonLd}
   noindex={noindex}
+  ownMenus={ownMenus}
   path={path}
   siteUrl={siteUrl}
   tenant={siteTenant}

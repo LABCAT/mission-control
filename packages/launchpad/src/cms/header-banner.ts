@@ -21,14 +21,35 @@ export const HEADER_BANNER_TTL_SECONDS = 5 * 60
  */
 export type HeaderBannerLoader = () => Promise<BannerBlock | null>
 
-type SettingsDoc = { headerBanner?: { blockType?: string }[] | null }
+type SettingsDoc = {
+  footerText?: null | string
+  headerBanner?: { blockType?: string }[] | null
+  lang?: null | string
+  tagline?: null | string
+}
 
 /**
- * The header banner, or `null` when the site has none, the CMS has no settings document or the
- * read fails: a page must render without its banner rather than not render. A failed read is
- * not cached.
+ * What a site manager sets in site settings that every page draws (PJ-141): the header banner, the
+ * footer text, the tagline under the site name and the page language. Each is `null` when unset.
  */
-export const loadHeaderBanner = async ({
+export type SiteSettingsView = {
+  banner: BannerBlock | null
+  footerText: null | string
+  lang: null | string
+  tagline: null | string
+}
+
+export type SiteSettingsLoader = () => Promise<SiteSettingsView>
+
+const NO_SETTINGS: SiteSettingsView = { banner: null, footerText: null, lang: null, tagline: null }
+
+const textOrNull = (value: unknown): null | string => (typeof value === 'string' && value.trim() ? value.trim() : null)
+
+/**
+ * The site's settings, or none when the CMS has no settings document or the read fails: a page
+ * must render without them rather than not render. A failed read is not cached.
+ */
+export const loadSiteSettings = async ({
   cache,
   cms,
   locale,
@@ -39,26 +60,32 @@ export const loadHeaderBanner = async ({
   /** The tenant's language: the banner's alt text is a localized field. */
   locale?: string
   site: string
-}): Promise<BannerBlock | null> => {
+}): Promise<SiteSettingsView> => {
   try {
-    const { banner } = await cached(
-      `${site}:header-banner:${locale ?? ''}`,
+    return await cached(
+      `${site}:site-settings:${locale ?? ''}`,
       HEADER_BANNER_TTL_SECONDS,
       async () => {
         // depth 2: the banner's images are uploads, and the block needs their url and size.
         const { docs } = await cms.find('site-settings', { depth: 2, limit: 1, ...(locale ? { locale } : {}) })
-        const block = ((docs[0] as SettingsDoc | undefined)?.headerBanner ?? []).find(
-          (row) => row?.blockType === 'banner',
-        ) as BannerBlock | undefined
+        const doc = docs[0] as SettingsDoc | undefined
+        const block = (doc?.headerBanner ?? []).find((row) => row?.blockType === 'banner') as BannerBlock | undefined
 
-        // Above the fold on every page, so the image is loaded eagerly.
-        return { banner: block ? ({ ...block, priority: true } satisfies BannerBlock) : null }
+        return {
+          // Above the fold on every page, so the image is loaded eagerly.
+          banner: block ? ({ ...block, priority: true } satisfies BannerBlock) : null,
+          footerText: textOrNull(doc?.footerText),
+          lang: textOrNull(doc?.lang),
+          tagline: textOrNull(doc?.tagline),
+        } satisfies SiteSettingsView
       },
       { cache, tags: [cacheTag('site', site)] },
     )
-
-    return banner
   } catch {
-    return null
+    return NO_SETTINGS
   }
 }
+
+/** The header banner alone (S-003), or `null` when the site has none or the read fails. */
+export const loadHeaderBanner = async (options: Parameters<typeof loadSiteSettings>[0]): Promise<BannerBlock | null> =>
+  (await loadSiteSettings(options)).banner
