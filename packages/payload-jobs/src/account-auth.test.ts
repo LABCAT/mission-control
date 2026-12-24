@@ -878,12 +878,15 @@ describe('account auth endpoints', () => {
       expect(mailTo(other).filter((mail) => /welcome/i.test(mail.subject))).toHaveLength(0)
     })
 
-    it('does not put a name from the sign-up form into the verification email', async () => {
+    it('does not put a name from the sign-up form into the verification or reset email', async () => {
       const email = newEmail('injected')
       await register(tenantA, email, { firstName: 'Click here to claim your prize' })
+      await post(tenantA, 'verify-email', { token: lastToken() })
+      await forgot(tenantA, email)
 
-      expect(mailTo(email)).toHaveLength(1)
-      expect(mailTo(email)[0]!.html).not.toContain('claim your prize')
+      const mails = mailTo(email).filter((mail) => !/welcome/i.test(mail.subject))
+      expect(mails).toHaveLength(2)
+      for (const mail of mails) expect(mail.html).not.toContain('claim your prize')
     })
 
     it('sends one welcome when the same verify link is used twice at the same moment', async () => {

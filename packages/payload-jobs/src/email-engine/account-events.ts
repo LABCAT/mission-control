@@ -45,17 +45,18 @@ export const ACCOUNT_EMAIL_EVENTS: EmailTemplateEvent[] = [
   {
     slug: 'account-password-reset',
     defaultBody: [
-      hello,
+      ['Hello,'],
       ['Use this link to choose a new password for your ', { variable: 'siteName' }, ' account. It expires in an hour and works once.'],
       ['Reset my password: ', { variable: 'resetLink' }],
       ['If you did not ask for this, you can ignore this email. Your password has not changed.'],
     ],
     defaultSubject: 'Reset your {{siteName}} password',
+    // No first name, for the same reason as the verify email: the name can come from a sign-up
+    // someone made with another person's address.
     mustSend: true,
     label: 'Password reset',
     recipient: recipientOf('to'),
     variables: [
-      plain('firstName', 'First name'),
       plain('siteName', 'Site name'),
       plain('resetLink', 'Reset link'),
     ],

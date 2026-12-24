@@ -878,7 +878,7 @@ const forgotPassword: Handler = async ({ options, req, tenant }) => {
     const url = `${base}${options.resetPasswordPath}?token=${encodeURIComponent(token)}`
 
     await sendAccountEmail({
-      doc: { firstName: user.firstName ?? '', resetLink: url },
+      doc: { resetLink: url },
       event: 'account-password-reset',
       fallback: {
         intro: `Use this link to choose a new password for your ${name} account. It expires in an hour.`,
