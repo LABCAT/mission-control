@@ -181,7 +181,7 @@ export const sendTemplateWith = async (
   }
 
   // The tenant's switch for this event. No template means the event's default, which is on.
-  if (template && template.enabled === false) {
+  if (template && template.enabled === false && !event.mustSend) {
     return { logID: await log('skipped', { reason: 'disabled' }), redirected: false, status: 'skipped' }
   }
   if (!recipient) {

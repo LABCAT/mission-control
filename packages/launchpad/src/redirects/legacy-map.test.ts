@@ -118,6 +118,16 @@ describe('legacyRedirect: job taxonomies → clean filter URLs @S-351', () => {
     expect(locationOf(legacyRedirect({ pathname: '/jobs/head-chef/logo/' }))).toBe('/jobs/head-chef')
   })
 
+  it('leaves /jobs/{a}/{b} to the app when the site serves it, except the feed @S-350', () => {
+    const route = { twoSegmentJobPaths: 'route' } as const
+    expect(legacyRedirect({ pathname: '/jobs/port-vila/hospitality' }, route)).toBeNull()
+    expect(legacyRedirect({ pathname: '/jobs/head-chef/apply' }, route)).toBeNull()
+    expect(locationOf(legacyRedirect({ pathname: '/jobs/enumerator/feed/' }, route))).toBe('/jobs/enumerator')
+    expect(locationOf(legacyRedirect({ pathname: '/jobs/a/b/c/' }, route))).toBe('/jobs/a')
+    // The default is unchanged: without that route every child belongs to the job.
+    expect(locationOf(legacyRedirect({ pathname: '/jobs/port-vila/hospitality' }))).toBe('/jobs/port-vila')
+  })
+
   it('keeps a taxonomy feed on its taxonomy page @S-351', () => {
     expect(locationOf(legacyRedirect({ pathname: '/job-category/education/feed/' }))).toBe('/jobs/education')
     expect(locationOf(legacyRedirect({ pathname: '/job-type/contract/feed/' }))).toBe('/jobs/contract')

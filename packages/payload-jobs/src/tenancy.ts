@@ -9,6 +9,7 @@ import {
 } from './forms'
 import { tenantLocationFields } from './location-settings'
 import { tenantSessionFields } from './account-sessions'
+import { tenantJobFormField } from './job-form-settings'
 import { tenantPublicationField } from './publication-settings'
 import { tenantEmailFields } from './email-engine/settings'
 import { tenantEmailTransportFields } from './email-engine/transport'
@@ -188,6 +189,8 @@ export const jobBoardTenantFields: Field[] = [
   // When a job goes live and whether it needs review (PJ-32). The rule itself is in
   // `publication.ts`; these are the per-tenant switches it reads.
   tenantPublicationField(showForSiteTenant),
+  // What the employer's job form requires and lets them change (S-028).
+  tenantJobFormField(showForSiteTenant),
   // The employer sign-up: duplicates, invites and disposable addresses (PJ-29).
   tenantEmployerSignupField(showForSiteTenant),
   // How long a site sign-in lasts, with and without "Keep me signed in" (PJ-109).

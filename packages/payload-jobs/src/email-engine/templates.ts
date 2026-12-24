@@ -125,9 +125,13 @@ const fieldsFor = (events: EmailEventRegistry, tenantScoped: boolean): Field[] =
     type: 'checkbox',
     defaultValue: true,
     admin: {
-      description: 'Untick to stop sending this email on this site. Skipped sends are logged.',
+      description: 'Untick to stop sending this email on this site. Skipped sends are logged. Verify and password reset cannot be switched off.',
       position: 'sidebar',
     },
+    validate: (value: unknown, { siblingData }: { siblingData?: Record<string, unknown> }) =>
+      value === false && events.get(String(siblingData?.event ?? ''))?.mustSend
+        ? 'This email cannot be switched off: people could not verify their address or reset their password.'
+        : true,
   },
   {
     name: 'subject',
