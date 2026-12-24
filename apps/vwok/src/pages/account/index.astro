@@ -6,7 +6,7 @@
 import Button from '@labcat2020/rocketship/components/Button'
 import Container from '@labcat2020/rocketship/components/Container'
 import Table from '@labcat2020/rocketship/components/Table'
-import { loadAccountHistory, loadAccountJobs, type JobAction } from '@mission-control/launchpad/account'
+import { historyEntryLinks, loadAccountHistory, loadAccountJobs, type JobAction } from '@mission-control/launchpad/account'
 import { ACCOUNT_PATH, clearSignInCookies, readSession, signInUrl } from '@mission-control/launchpad/sign-in'
 import { readCookie, SESSION_COOKIE } from '@mission-control/launchpad/view-as'
 
@@ -157,7 +157,12 @@ const day = (value: null | string): string => (value ? value.slice(0, 10) : '–
                   <td>{day(entry.at)}</td>
                   <td>
                     {entry.kind}: {entry.event}
-                    {entry.job?.title ? ` (${entry.job.title})` : ''}
+                    {historyEntryLinks(entry).map((link) => (
+                      <>
+                        {' '}
+                        (<a href={link.href}>{link.label}</a>)
+                      </>
+                    ))}
                   </td>
                   <td>{entry.delta === null ? '–' : entry.delta > 0 ? `+${entry.delta}` : entry.delta}</td>
                   <td>{entry.balance}</td>

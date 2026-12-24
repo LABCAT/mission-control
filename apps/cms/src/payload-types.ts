@@ -2131,6 +2131,10 @@ export interface Order {
    */
   paidAt?: string | null;
   /**
+   * Set by the Xero payment sync when the invoice is past its due date and still owing. Cleared when it is paid or cancelled.
+   */
+  overdueSince?: string | null;
+  /**
    * Records in other systems, e.g. the Xero invoice. Kept once recorded.
    */
   externalRefs?:
@@ -3985,6 +3989,7 @@ export interface OrdersSelect<T extends boolean = true> {
   paymentMethod?: T;
   paymentProvider?: T;
   paidAt?: T;
+  overdueSince?: T;
   externalRefs?:
     | T
     | {

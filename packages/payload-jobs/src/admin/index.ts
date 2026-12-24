@@ -19,6 +19,8 @@ export const DASHBOARD_COMPONENT_PATH = `${PACKAGE_NAME}/rsc#SiteManagerDashboar
 /** Import-map path for the site manager's Approve button on the job screen (PJ-32). */
 export const APPROVE_JOB_BUTTON_COMPONENT_PATH = `${PACKAGE_NAME}/client#ApproveJobButton`
 export const REJECT_JOB_BUTTON_COMPONENT_PATH = `${PACKAGE_NAME}/client#RejectJobButton`
+/** Import-map path for "Invoice organisation" on the job screen: a site manager's post is billed (S-046). */
+export const INVOICE_JOB_BUTTON_COMPONENT_PATH = `${PACKAGE_NAME}/client#InvoiceJobButton`
 
 /** Import-map path for the "View as this user" button on the user screen (PJ-119). */
 export const VIEW_AS_BUTTON_COMPONENT_PATH = `${PACKAGE_NAME}/client#ViewAsUserButton`
