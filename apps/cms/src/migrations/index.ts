@@ -52,6 +52,7 @@ import * as migration_20261222_231239_job_description_search_text from './202612
 import * as migration_20261223_001355_job_editing_setting from './20261223_001355_job_editing_setting';
 import * as migration_20261224_000110_job_rejection_reason from './20261224_000110_job_rejection_reason';
 import * as migration_20261224_022724_job_form_settings from './20261224_022724_job_form_settings';
+import * as migration_20261224_025542_account_emails from './20261224_025542_account_emails';
 
 export const migrations = [
   {
@@ -322,6 +323,11 @@ export const migrations = [
   {
     up: migration_20261224_022724_job_form_settings.up,
     down: migration_20261224_022724_job_form_settings.down,
-    name: '20261224_022724_job_form_settings'
+    name: '20261224_022724_job_form_settings',
+  },
+  {
+    up: migration_20261224_025542_account_emails.up,
+    down: migration_20261224_025542_account_emails.down,
+    name: '20261224_025542_account_emails'
   },
 ];
