@@ -4658,6 +4658,13 @@
           "notNull": false,
           "default": 12
         },
+        "form_retention_days": {
+          "name": "form_retention_days",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false,
+          "default": 90
+        },
         "email_transport_provider": {
           "name": "email_transport_provider",
           "type": "enum_tenants_email_transport_provider",
@@ -4678,7 +4685,7 @@
           "type": "numeric",
           "primaryKey": false,
           "notNull": false,
-          "default": 587
+          "default": 465
         },
         "email_transport_smtp_secure": {
           "name": "email_transport_smtp_secure",
@@ -4686,7 +4693,7 @@
           "typeSchema": "public",
           "primaryKey": false,
           "notNull": false,
-          "default": "'starttls'"
+          "default": "'tls'"
         },
         "email_transport_smtp_auth": {
           "name": "email_transport_smtp_auth",
@@ -4714,13 +4721,6 @@
           "type": "varchar",
           "primaryKey": false,
           "notNull": false
-        },
-        "form_retention_days": {
-          "name": "form_retention_days",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false,
-          "default": 90
         },
         "add_ons": {
           "name": "add_ons",
@@ -28204,6 +28204,6 @@
     "tables": {},
     "columns": {}
   },
-  "id": "7e3b474a-c140-4206-b1d7-8f92084de718",
+  "id": "d42c4f7b-b319-4f62-8ff2-1751875ba831",
   "prevId": "00000000-0000-0000-0000-000000000000"
 }

@@ -7,8 +7,8 @@ export async function up({ db, payload, req }: MigrateUpArgs): Promise<void> {
   CREATE TYPE "public"."enum_tenants_email_transport_smtp_auth" AS ENUM('password', 'xoauth2');
   ALTER TABLE "tenants" ADD COLUMN "email_transport_provider" "enum_tenants_email_transport_provider" DEFAULT 'cloudflare';
   ALTER TABLE "tenants" ADD COLUMN "email_transport_smtp_host" varchar DEFAULT 'smtp.gmail.com';
-  ALTER TABLE "tenants" ADD COLUMN "email_transport_smtp_port" numeric DEFAULT 587;
-  ALTER TABLE "tenants" ADD COLUMN "email_transport_smtp_secure" "enum_tenants_email_transport_smtp_secure" DEFAULT 'starttls';
+  ALTER TABLE "tenants" ADD COLUMN "email_transport_smtp_port" numeric DEFAULT 465;
+  ALTER TABLE "tenants" ADD COLUMN "email_transport_smtp_secure" "enum_tenants_email_transport_smtp_secure" DEFAULT 'tls';
   ALTER TABLE "tenants" ADD COLUMN "email_transport_smtp_auth" "enum_tenants_email_transport_smtp_auth" DEFAULT 'password';
   ALTER TABLE "tenants" ADD COLUMN "email_transport_smtp_username" varchar;
   ALTER TABLE "tenants" ADD COLUMN "email_transport_smtp_credentials_saved" boolean DEFAULT false;
