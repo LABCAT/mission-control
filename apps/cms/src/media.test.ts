@@ -434,6 +434,60 @@ describe.skipIf(!databaseUrl)('media and documents (R2, tenant scoped)', () => {
       await expect(remove(employerOne, mine.id)).resolves.toBeTruthy()
     })
 
+    it('binds ownership to the tenant where the user is an employer @S-398', async () => {
+      const png1 = await png(300, 300)
+      const run = Date.now().toString(36)
+      // Employer of orgOne in tenant A, but only a seeker in tenant B (a stale organisation link).
+      const stale = await payload.create({
+        collection: 'users',
+        data: {
+          email: `stale-${run}@example.invalid`,
+          organisation: orgOne.id,
+          password: 'test-password',
+          role: 'user',
+          tenants: [
+            { role: 'seeker', tenant: tenantA.id },
+            { role: 'editor', tenant: tenantB.id },
+          ],
+        } as never,
+        overrideAccess: true,
+      })
+      const staleUser = {
+        collection: 'users' as const,
+        id: stale.id as number,
+        organisation: orgOne.id,
+        role: 'user' as const,
+        tenants: [
+          { role: 'seeker', tenant: tenantA.id },
+          { role: 'editor', tenant: tenantB.id },
+        ],
+      }
+      const theirs = (await uploadMedia(employerOne, tenantA.id, 'theirs.png', png1)) as Record<string, any>
+
+      // Not an employer in tenant A: cannot touch orgOne's file there.
+      await expect(
+        payload.update({ collection: 'media', data: { alt: 'x' }, id: theirs.id, overrideAccess: false, user: staleUser as never }),
+      ).rejects.toThrow()
+      await expect(
+        payload.delete({ collection: 'media', id: theirs.id, overrideAccess: false, user: staleUser as never }),
+      ).rejects.toThrow()
+
+      // An upload where the user is staff but has no employer role is never stamped with a
+      // foreign organisation; an employer uploading into another tenant is refused or ownerless.
+      const stamped = (await uploadMedia(employerOne, tenantA.id, 'stamped.png', png1)) as Record<string, any>
+      expect(typeof stamped.organisation === 'object' ? stamped.organisation.id : stamped.organisation).toBe(orgOne.id)
+      const inB = (await payload
+        .create({
+          collection: 'media',
+          data: { alt: 'b', tenant: tenantB.id },
+          file: file(png1, 'inb.png', 'image/png'),
+          overrideAccess: false,
+          user: staleUser as never,
+        })
+        .catch(() => null)) as Record<string, any> | null
+      if (inB) expect(inB.organisation ?? null).toBeNull()
+    })
+
     it('leaves media with no owner editable by staff only @S-398', async () => {
       const legacy = await payload.create({
         collection: 'media',

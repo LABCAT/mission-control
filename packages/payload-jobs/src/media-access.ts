@@ -4,6 +4,7 @@ import {
   getUserOrganisationID,
   getUserTenantIDs,
   getUserTenantIDsByRole,
+  hasTenantRole,
   isSuperAdmin,
   type MissionControlUser,
 } from './access'
@@ -50,7 +51,12 @@ export const createMediaOwnerOverride =
     const organisation = getUserOrganisationID(user)
     const scopes: Where[] = []
     if (staffTenants.length > 0) scopes.push({ tenant: { in: staffTenants } })
-    if (organisation !== null) scopes.push({ organisation: { equals: organisation } })
+    // The owner clause counts only in the tenants where the user is an employer: the plugin's
+    // result covers every membership, so a stale organisation link must not reach other tenants.
+    const employerTenants = getUserTenantIDsByRole(user, ['employer'])
+    if (organisation !== null && employerTenants.length > 0) {
+      scopes.push({ and: [{ organisation: { equals: organisation } }, { tenant: { in: employerTenants } }] })
+    }
     if (scopes.length === 0) return false
 
     const scope: Where = { or: scopes }
@@ -62,11 +68,35 @@ export const createMediaOwnerOverride =
 export const mediaOwnerFieldAccess: FieldAccess = ({ req }) =>
   isStaff(req.user as MissionControlUser)
 
-/** An employer's upload is owned by their own organisation, whatever the request said. */
-export const setMediaOwner: CollectionBeforeChangeHook = ({ data, operation, req }) => {
+const idOf = (value: unknown): null | number | string => {
+  if (value === null || value === undefined) return null
+  const id = typeof value === 'object' ? (value as { id?: unknown }).id : value
+
+  return typeof id === 'number' || typeof id === 'string' ? id : null
+}
+
+/**
+ * An employer's upload is owned by their own organisation, whatever the request said, and only
+ * when they are an employer in the file's tenant and the organisation belongs to that tenant.
+ * Otherwise the file has no owner (staff-only). Super admins and staff of the file's tenant
+ * choose the owner themselves.
+ */
+export const setMediaOwner: CollectionBeforeChangeHook = async ({ data, operation, req }) => {
   if (operation !== 'create') return data
   const user = req.user as MissionControlUser | null | undefined
-  if (!user || isStaff(user)) return data
+  if (!user || isSuperAdmin(user)) return data
 
-  return { ...data, organisation: getUserOrganisationID(user) }
+  const tenant = idOf(data?.tenant)
+  if (tenant !== null && hasTenantRole(user, tenant, ['tenant-admin', 'editor'])) return data
+
+  const organisation = getUserOrganisationID(user)
+  let owner: null | number | string = null
+  if (organisation !== null && tenant !== null && hasTenantRole(user, tenant, ['employer'])) {
+    const found = await req.payload
+      .findByID({ collection: 'organisations' as never, depth: 0, id: organisation, overrideAccess: true, req })
+      .catch(() => null)
+    if (found && String(idOf((found as { tenant?: unknown }).tenant)) === String(tenant)) owner = organisation
+  }
+
+  return { ...data, organisation: owner }
 }
