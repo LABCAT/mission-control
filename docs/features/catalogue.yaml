@@ -45,7 +45,8 @@ stories:
     tests:
       - packages/payload-jobs/src/index.test.ts
       - apps/vwok/src/components/JobSearchBlock.test.ts
-
+      - packages/launchpad/src/components/PageView.test.ts
+      - packages/launchpad/src/pages/latest-jobs.test.ts
   - id: S-002
     area: Public site
     role: seeker
@@ -1851,7 +1852,7 @@ stories:
     settings:
       - billing.creditsExpire
     mvp: true
-    status: built
+    status: planned
     tests:
       - packages/payload-jobs/src/credits.integration.test.ts
 

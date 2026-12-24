@@ -109,7 +109,7 @@ describe.skipIf(!databaseUrl)('email engine @S-182', () => {
     await payload.delete({ collection: 'email-templates' as never, overrideAccess: true, where: { id: { exists: true } } })
   })
 
-  it('renders the tenant’s own template, sends from the tenant and logs without any text @S-183 @S-186 @S-113', async () => {
+  it('renders the tenant’s own template, sends from the tenant and logs without any text @S-183 @S-186 @S-113 @S-107', async () => {
     const { tenantA } = harness
     const created = (await template(tenantA.id, { body: chipBody('firstName'), subject: 'Hi {{firstName}}' })) as { id: number }
 
