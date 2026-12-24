@@ -2072,7 +2072,7 @@ stories:
     settings:
       - email.templates
     mvp: true
-    status: built
+    status: planned
     tests:
       - packages/payload-jobs/src/email-engine/email-engine.integration.test.ts
 
