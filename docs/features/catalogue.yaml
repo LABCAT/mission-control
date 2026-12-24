@@ -4695,12 +4695,12 @@ stories:
   - id: S-398
     area: Admin
     role: site manager
-    story: "A site manager reads a short how-to inside the admin, written from the finished screens, covering jobs, organisation pages, orders and Xero invoices, credits, coupons, pages/blocks/menus, alerts, reports, the analytics panel, and privacy/deletion requests, with a screenshot placeholder naming each finished-screen capture."
+    story: "A site manager reads a short how-to inside the admin, written from the finished screens, covering jobs, organisation pages, orders and Xero invoices, credits, coupons, pages/blocks/menus, alerts, reports, the analytics panel, and privacy/deletion requests, with a screenshot of each finished screen."
     steps:
       - "Sign in as a site manager, open the dashboard and follow the how-to link, or the Help link after the nav collections."
       - "Read each guide in turn and follow its links into the collections."
       - "Try signing in as an employer, a seeker, and signed out, and open /admin/help directly."
-    expected: "The dashboard and nav link to /admin/help; the page shows every guide with ordered steps, tenant-neutral wording (no site name, currency or sender hard-coded), links built from the host's resolved collection slugs and admin route, and a labelled screenshot placeholder per guide until finished-screen captures land in packages/payload-jobs/src/admin/screenshots/. Only site managers and super admins can read it; single-tenant mode and siteManagerAdmin: false leave the admin unchanged, and a host's own help view is kept."
+    expected: "The dashboard and nav link to /admin/help; the page shows every guide with ordered steps, tenant-neutral wording (no site name, currency or sender hard-coded), links built from the host's resolved collection slugs and admin route, and a capture of the finished screen per guide (from a throwaway demo tenant, in packages/payload-jobs/src/admin/screenshots/). Only site managers and super admins can read it; single-tenant mode and siteManagerAdmin: false leave the admin unchanged, and a host's own help view is kept."
     settings:
       - admin.siteManagerScope
     mvp: true

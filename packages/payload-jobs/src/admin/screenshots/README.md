@@ -1,37 +1,40 @@
 # Help screenshots (PJ-113)
 
 Finished-screen captures for the site manager how-to (`/admin/help`). Each guide in
-`../help-content.ts` names the shot it needs in its `screenshot.alt`; until a file lands here the
-help view shows a labelled placeholder naming exactly that shot, so nothing is ever mistaken for a
-real tenant screen.
+`../help-content.ts` names its file in `screenshot.src`; `index.ts` imports the files as assets
+(only `HelpView.tsx` imports it, so the `payload` CLI never loads a PNG) and the view renders
+them with the guide's `screenshot.alt` as alt text. A guide with an empty `src` shows a labelled
+placeholder, and `helpCoverage()` lists it as owed.
 
-Capture list (one per guide, from a **throwaway tenant with demo data — never a live site**):
-
-| File | Screen |
-| --- | --- |
-| `jobs.png` | A pending job open in the admin: organisation, status and “Approve and publish”. |
-| `organisations.png` | The “Public page” section: listing requested, approved, page enabled. |
-| `orders.png` | An order open in the admin: lines, total and “Open invoice in Xero”. |
-| `credits.png` | Credit ledger filtered to one organisation (added, used, notes). |
-| `coupons.png` | A coupon: code, discount type, amount, active switch, maximum uses. |
-| `pages.png` | A page layout with blocks in order; or the menus list (one menu per location). |
-| `alerts.png` | Alert subscriptions with confirmation state, and the latest alert runs. |
-| `reports.png` | Reports page: report chosen, date range, field checkboxes, “Download CSV”. |
-| `analytics.png` | Site settings for one tenant, and the dashboard traffic panel (7/30-day toggle). |
-| `privacy.png` | A user screen with “Remove personal data” and its confirmation. |
-| `emails.png` | An email template with variable chips, and the email log filtered by status. |
+| File | Screen | Captured as |
+| --- | --- | --- |
+| `jobs.png` | A pending job: organisation, status, Approve and publish, Reject, Invoice organisation. | site manager |
+| `organisations.png` | The “Public page” section: listing requested, approved, page enabled. | site manager |
+| `orders.png` | An order: organisation, plan, status and “Open invoice”. | site manager |
+| `credits.png` | The credit ledger (adjustments with notes). | platform staff: not in a site manager's menu by default |
+| `coupons.png` | A coupon: code, discount type, amount, maximum uses. | site manager |
+| `pages.png` | The Pages list. | site manager |
+| `alerts.png` | The Alert subscriptions list with confirmation state. | site manager |
+| `reports.png` | The Reports page: report, date range, field checkboxes, “Download CSV”. | site manager |
+| `analytics.png` | Site settings for one tenant. | platform staff (as a site manager the menu link redirected to the dashboard) |
+| `privacy.png` | A user screen with “Remove personal data”. | site manager |
+| `emails.png` | A new email template with the variable picker. | platform staff: not in a site manager's menu by default |
 
 Rules:
 
-- Demo data only. No real organisation, person, order or email address; crop out anything personal.
-- Keep the admin chrome (tenant selector, status, buttons) in frame — managers match what they see.
-- When a capture lands, set its guide’s `screenshot.src` in `help-content.ts` and render an
-  `<img src={...} alt={...}>` in `HelpView.tsx` in place of the placeholder box. The alt text is
-  already written; keep it.
+- Demo data only. No real organisation, person, order or email address.
+- Keep the admin chrome (tenant selector, status, buttons) in frame: managers match what they see.
+- Re-capture when a screen changes enough that the guide's steps no longer match.
 
-Suggested capture session (local stack, throwaway database):
+How these were captured (1280x900, Chromium via Playwright), against a throwaway database:
 
 ```bash
-pnpm dev    # admin on the printed localhost URL + /admin
-# sign in as a site manager of the demo tenant, run through each guide, capture its screen.
+# database whose name ends in _e2e, e.g. help_e2e on localhost
+pnpm --filter cms payload migrate
+SEED_TENANTS_CONFIRM=1 pnpm --filter cms seed:tenants
+E2E_SEED_CONFIRM=1 pnpm --filter cms seed:e2e out.json   # plans, a super admin
+# demo organisation, pending job, invoiced order, ledger rows, coupon, alert subscriber,
+# a site manager (tenant-admin) and an employer user, then:
+pnpm --filter cms build && pnpm --filter cms exec vite preview --port 8902
+# sign in as the site manager (or as the super admin for the platform-only screens) and screenshot each screen.
 ```

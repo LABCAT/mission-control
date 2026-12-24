@@ -7,8 +7,8 @@ import { DEFAULT_PAYLOAD_JOBS_SLUGS, type PayloadJobsCollectionSlugs } from '../
  * read the same sections, so a renamed collection (PJ-80) changes every link at once and the
  * wording lives in one place. Tenant-neutral: no site name, currency, sender or domain is
  * hard-coded; collection names come from the host's resolved slugs and the admin route from the
- * host config. Screenshots are named placeholders (`screenshot`): drop the finished file beside
- * this module and set the path — never a stock or tenant image. See `screenshots/README.md`.
+ * host config. Screenshots are captures of a throwaway demo tenant, kept in `screenshots/` and named by
+ * `screenshot.src`; never a stock or live-tenant image. See `screenshots/README.md`.
  */
 
 /** Admin path of the help page, relative to the admin route (matched by Payload's custom views). */
@@ -17,7 +17,7 @@ export const HELP_VIEW_PATH = '/help'
 export type HelpScreenshot = {
   /** What the screenshot shows; becomes the alt text. */
   alt: string
-  /** Path under the package's screenshot folder. Empty until the finished-screen capture lands. */
+  /** File name in the package's `screenshots/` folder (see `screenshots/index.ts`). Empty while a capture is owed. */
   src: string
 }
 
@@ -83,8 +83,8 @@ export const helpSections = (slugs: Partial<HelpSlugs>): HelpSection[] => {
         { label: 'Documents', slug: documents },
       ],
       screenshot: {
-        alt: 'A pending job open in the admin, with the organisation, status and Approve and publish button.',
-        src: '',
+        alt: 'A pending job open in the admin, with the organisation, status and the Approve and publish, Reject and Invoice organisation buttons.',
+        src: 'jobs.png',
       },
       tip: 'The dashboard counts pending, live and ended jobs for the tenant shown in the tenant selector. If a count looks wrong, check which tenant is selected first.',
     }),
@@ -102,7 +102,7 @@ export const helpSections = (slugs: Partial<HelpSlugs>): HelpSection[] => {
       links: [{ label: 'Organisations', slug: s.organisations }],
       screenshot: {
         alt: 'The Public page section of an organisation, showing listing requested, approved and page enabled.',
-        src: '',
+        src: 'organisations.png',
       },
     }),
     section({
@@ -112,15 +112,15 @@ export const helpSections = (slugs: Partial<HelpSlugs>): HelpSection[] => {
         'Open Orders to see every order for the selected tenant, newest first. The dashboard lists the most recent ones with organisation, status and total, and an Overdue invoices list for Xero invoices that are past their due date and unpaid (when your site syncs invoices).',
         'Overdue invoices show the date they became overdue. Chase the organisation for payment. The list shows the oldest ten; the entry leaves it once the order is no longer an unpaid invoice.',
         'Open an order to check the lines, coupon, credit used and total. Amounts are stored in minor units with the site’s currency, so they always add up exactly.',
-        'When your site sends invoices through Xero, open the order and use “Open invoice in Xero” (or “Open invoice”) to see the invoice. The link asks Xero for the invoice when it is first opened.',
+        'When your site sends invoices through Xero, open the order and use “Open invoice” at the top of the order to see the invoice. The link asks Xero for the invoice when it is first opened.',
         'If an invoice failed to sync, do not create a replacement by hand. The order records the failure and retries on its own, exactly once. Re-open the order later to see the result.',
         'An order refused by Xero, or a total that does not match, waits for a person: read the message on the order, fix the cause, then let the retry run again.',
         '“Waiting for purchase” on a job means the order is waiting for the organisation owner to approve buying — it is not a moderation queue.',
       ],
       links: [{ label: 'Orders', slug: s.orders }],
       screenshot: {
-        alt: 'An order open in the admin, showing its lines, total and the Open invoice in Xero link.',
-        src: '',
+        alt: 'An order open in the admin, with its organisation, plan, status and the Open invoice link.',
+        src: 'orders.png',
       },
       tip: 'Money mistakes are fixed with a new order or a credit adjustment, never by editing an order’s total by hand.',
     }),
@@ -128,7 +128,7 @@ export const helpSections = (slugs: Partial<HelpSlugs>): HelpSection[] => {
       title: 'Credits',
       intro: 'Job packs become credits. The ledger is the balance: every movement is a row that never changes.',
       steps: [
-        'Open the organisation and check its history, or open Credit ledger and filter by organisation. The balance is the sum of its rows — there is no separate balance to edit.',
+        'Open the organisation and check its history, or open Credit ledger and filter by organisation. The ledger sits in the platform admin menu; it shows in a site manager’s menu only when your site adds it. The balance is the sum of its rows — there is no separate balance to edit.',
         'A pack order grants its credits once, when the order is paid (or at checkout, if your site grants early). Cancelling a pending job that spent a credit returns it, once.',
         'To correct a mistake, create an adjustment: a positive number adds credits, a negative number takes them away. Always write a note saying why — adjustments need one.',
         'Never edit or delete a ledger row. If a row looks wrong, add an adjustment; the history stays honest and auditable.',
@@ -139,8 +139,8 @@ export const helpSections = (slugs: Partial<HelpSlugs>): HelpSection[] => {
         { label: 'Organisations', slug: s.organisations },
       ],
       screenshot: {
-        alt: 'The credit ledger filtered to one organisation, showing credits added and used with notes.',
-        src: '',
+        alt: 'The credit ledger for one site: each credit movement with its organisation, reason, amount and note.',
+        src: 'credits.png',
       },
     }),
     section({
@@ -156,7 +156,7 @@ export const helpSections = (slugs: Partial<HelpSlugs>): HelpSection[] => {
       links: [{ label: 'Coupons', slug: s.coupons }],
       screenshot: {
         alt: 'A coupon with its code, discount type, amount, active switch and maximum uses.',
-        src: '',
+        src: 'coupons.png',
       },
     }),
     section({
@@ -176,8 +176,8 @@ export const helpSections = (slugs: Partial<HelpSlugs>): HelpSection[] => {
         { label: 'Menus', slug: s.menus },
       ],
       screenshot: {
-        alt: 'A page layout with blocks in order, and the menus list showing one menu per location.',
-        src: '',
+        alt: 'The Pages list for a site, showing each page’s title, slug and role.',
+        src: 'pages.png',
       },
       tip: 'Public pages ship no client JavaScript. If a block looks broken on the live site but fine here, hard-refresh before changing anything.',
     }),
@@ -185,7 +185,7 @@ export const helpSections = (slugs: Partial<HelpSlugs>): HelpSection[] => {
       title: 'Job alerts',
       intro: 'Subscribers confirm by email; the digest sends itself. Your job is the exceptions.',
       steps: [
-        'Alerts are not in the site manager menu by default. If your site shows them, open Alert subscriptions to see who receives digests and whether each one is confirmed.',
+        'When the alerts add-on is on for your site, open Alert subscriptions in the menu to see who receives digests and whether each one is confirmed.',
         'An unconfirmed subscription has not clicked the email link yet. Do not confirm it for them — only the subscriber’s own click counts.',
         'Check the digest run log (Alert runs) when employers report missing alerts: it shows when the last digest ran for this site.',
         'If a subscriber asks to stop, they can use the unsubscribe link in every alert email. Removing a person entirely (next guide) also deletes their subscriptions.',
@@ -197,8 +197,8 @@ export const helpSections = (slugs: Partial<HelpSlugs>): HelpSection[] => {
         { label: 'Email log', slug: emailLog },
       ],
       screenshot: {
-        alt: 'Job alert subscriptions with confirmation state, and the latest digest runs.',
-        src: '',
+        alt: 'The Alert subscriptions list, showing each subscriber and whether they have confirmed.',
+        src: 'alerts.png',
       },
     }),
     section({
@@ -215,7 +215,7 @@ export const helpSections = (slugs: Partial<HelpSlugs>): HelpSection[] => {
       links: [{ label: 'Reports', slug: 'reports' }],
       screenshot: {
         alt: 'The Reports page with a report chosen, a date range and field checkboxes, above Download CSV.',
-        src: '',
+        src: 'reports.png',
       },
     }),
     section({
@@ -235,8 +235,8 @@ export const helpSections = (slugs: Partial<HelpSlugs>): HelpSection[] => {
         { label: 'Media', slug: media },
       ],
       screenshot: {
-        alt: 'Site settings for one tenant, and the dashboard traffic panel with its 7 and 30 day toggle.',
-        src: '',
+        alt: 'Site settings for one tenant: site name, logo, tagline, footer text and header banner.',
+        src: 'analytics.png',
       },
     }),
     section({
@@ -252,8 +252,8 @@ export const helpSections = (slugs: Partial<HelpSlugs>): HelpSection[] => {
       ],
       links: [{ label: 'Users', slug: users }],
       screenshot: {
-        alt: 'A user screen with the Remove personal data button and its confirmation.',
-        src: '',
+        alt: 'A user screen with the Remove personal data button.',
+        src: 'privacy.png',
       },
       tip: 'Email templates and the email log are also site-manager areas: templates are per site, and the log records status without message bodies. Suppress only through the log’s own controls.',
     }),
@@ -261,7 +261,7 @@ export const helpSections = (slugs: Partial<HelpSlugs>): HelpSection[] => {
       title: 'Emails (quick reference)',
       intro: 'Templates are per site. Switch off a copy here; the employer’s own email still goes.',
       steps: [
-        'Open Email templates to edit the wording for this site, using the variable chips the screen offers. Keep the subject fields’ placeholders intact.',
+        'Open Email templates to edit the wording for this site, using the variable chips the screen offers. Keep the subject fields’ placeholders intact. Email templates and the log sit in the platform admin menu; they show in a site manager’s menu only when your site adds them.',
         'Each job, order and organisation email can be switched off per site. A failed checkout never sends an email.',
         'Open Email log to filter by status — sent, delivered, bounced, failed or complained — and see the last 30 days’ numbers. Recipients are masked over time; no message body is stored.',
         'Look here first when someone says “I never got the email”: check the status, then the suppression list if the address bounced.',
@@ -271,8 +271,8 @@ export const helpSections = (slugs: Partial<HelpSlugs>): HelpSection[] => {
         { label: 'Email log', slug: emailLog },
       ],
       screenshot: {
-        alt: 'An email template with variable chips, and the email log filtered by status.',
-        src: '',
+        alt: 'A new email template: choose the event, then write the subject and body with the variable chips.',
+        src: 'emails.png',
       },
     }),
   ]

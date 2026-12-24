@@ -1,3 +1,7 @@
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -13,6 +17,7 @@ import {
   helpSectionsFor,
 } from './help'
 import { adminViewPath, reportsPath } from './links'
+import { HELP_SCREENSHOTS } from './screenshots'
 
 const configFor = (slugs: Record<string, string> = {}, admin = 'admin', reports = true) => ({
   admin: { components: { views: reports ? { reports: { Component: 'reports', path: '/reports' } } : {} } },
@@ -21,7 +26,20 @@ const configFor = (slugs: Record<string, string> = {}, admin = 'admin', reports 
 })
 
 describe('site manager help @S-398', () => {
-  it('covers every PJ-113 topic with steps and a screenshot placeholder', () => {
+  it('ships a real capture for every guide, in the screenshots folder and the view’s map', () => {
+    const dir = resolve(dirname(fileURLToPath(import.meta.url)), 'screenshots')
+    const names = helpSections(DEFAULT_PAYLOAD_JOBS_SLUGS).map((entry) => entry.screenshot?.src ?? '')
+
+    expect(new Set(names).size).toBe(names.length)
+    for (const name of names) {
+      expect(name, 'screenshot file name').toMatch(/^[a-z-]+\.png$/)
+      // PNG signature: a real image, not an empty placeholder file.
+      expect(readFileSync(resolve(dir, name)).subarray(0, 8).toString('hex'), name).toBe('89504e470d0a1a0a')
+    }
+    expect(new Set(Object.keys(HELP_SCREENSHOTS))).toEqual(new Set(names))
+  })
+
+  it('covers every PJ-113 topic with steps and a screenshot', () => {
     const sections = helpSections(DEFAULT_PAYLOAD_JOBS_SLUGS)
     const titles = sections.map((entry) => entry.title)
 
@@ -44,10 +62,8 @@ describe('site manager help @S-398', () => {
       expect(entry.links.length, entry.title).toBeGreaterThan(0)
       expect(entry.screenshot?.alt, entry.title).toBeTruthy()
     }
-    // No placeholder is presented as a finished capture yet; the coverage list says what is owed.
-    expect(helpCoverage(DEFAULT_PAYLOAD_JOBS_SLUGS).filter((line) => line.endsWith(': screenshot'))).toHaveLength(
-      sections.length,
-    )
+    // Every guide has its capture; none is owed.
+    expect(helpCoverage(DEFAULT_PAYLOAD_JOBS_SLUGS).filter((line) => line.endsWith(': screenshot'))).toEqual([])
   })
 
   it('stays tenant-neutral: no hard-coded site, currency or sender', () => {

@@ -1,6 +1,9 @@
 import type { AdminViewServerProps } from 'payload'
 
+import type { MissionControlUser } from '../access'
 import { canViewHelp, helpSectionsFor, type HelpAccessUser } from './help'
+import { siteManagerVisibleCollections } from './nav'
+import { HELP_SCREENSHOTS } from './screenshots'
 
 /**
  * Site manager how-to (PJ-113, S-398): a custom admin view at `/admin/help`, written from the
@@ -11,9 +14,8 @@ import { canViewHelp, helpSectionsFor, type HelpAccessUser } from './help'
  * Content and access come from `help.ts`, so the wording and the links stay testable without a
  * browser and every collection link uses the host's resolved slug (PJ-80).
  *
- * Screenshots are `<figure>` placeholders until the finished-screen captures land: each names
- * exactly what to capture (`help-content.ts`, `screenshots/README.md`) and shows nothing that
- * could be mistaken for a real tenant screen.
+ * Each guide shows a capture of the finished screen from a throwaway demo tenant
+ * (`screenshots/`). A guide whose capture is still owed shows a labelled placeholder instead.
  */
 export const HelpView = ({ payload, user }: AdminViewServerProps) => {
   if (!canViewHelp(user as HelpAccessUser | null | undefined)) {
@@ -27,9 +29,11 @@ export const HelpView = ({ payload, user }: AdminViewServerProps) => {
     )
   }
 
+  // Only link to what this user's menu shows: the credit ledger and email log, for one, are
+  // hidden from a site manager unless the host adds them, and a link to one would be a 404.
   const sections = helpSectionsFor(
     payload.config,
-    (payload.config.collections ?? []).map((collection) => collection.slug),
+    siteManagerVisibleCollections(payload.config, user as MissionControlUser),
   )
 
   return (
@@ -93,20 +97,31 @@ export const HelpView = ({ payload, user }: AdminViewServerProps) => {
 
           {entry.screenshot ? (
             <figure style={{ margin: '1rem 0 0' }}>
-              <div
-                aria-hidden="true"
-                style={{
-                  border: '1px dashed var(--theme-elevation-200)',
-                  borderRadius: '4px',
-                  color: 'var(--theme-elevation-500)',
-                  fontSize: '0.85rem',
-                  padding: '1rem',
-                }}
-              >
-                Screenshot to add: {entry.screenshot.alt}
-              </div>
+              {HELP_SCREENSHOTS[entry.screenshot.src] ? (
+                <img
+                  alt={entry.screenshot.alt}
+                  height={900}
+                  loading="lazy"
+                  src={HELP_SCREENSHOTS[entry.screenshot.src]}
+                  style={{ border: '1px solid var(--theme-elevation-100)', borderRadius: '4px', height: 'auto', maxWidth: '100%' }}
+                  width={1280}
+                />
+              ) : (
+                <div
+                  aria-hidden="true"
+                  style={{
+                    border: '1px dashed var(--theme-elevation-200)',
+                    borderRadius: '4px',
+                    color: 'var(--theme-elevation-500)',
+                    fontSize: '0.85rem',
+                    padding: '1rem',
+                  }}
+                >
+                  Screenshot to add: {entry.screenshot.alt}
+                </div>
+              )}
               <figcaption style={{ fontSize: '0.85rem', marginTop: '0.4rem', opacity: 0.7 }}>
-                {entry.screenshot.alt} Capture it from a throwaway tenant, never a live site.
+                {entry.screenshot.alt}
               </figcaption>
             </figure>
           ) : null}

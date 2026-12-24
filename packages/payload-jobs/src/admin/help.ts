@@ -18,8 +18,8 @@ export type HelpSectionView = {
   id: string
   intro: string
   links: HelpLink[]
-  /** Screenshot caption, or null once a finished capture is wired in. */
-  screenshot: { alt: string } | null
+  /** Screenshot alt text and file name (empty while a capture is owed), or null for none. */
+  screenshot: { alt: string; src: string } | null
   steps: string[]
   tip?: string
   title: string
@@ -71,7 +71,7 @@ export const helpSectionsFor = (
 
       return [{ href: adminCollectionPath(adminRoute, link.slug), label: link.label }]
     }),
-    screenshot: entry.screenshot?.alt ? { alt: entry.screenshot.alt } : null,
+    screenshot: entry.screenshot?.alt ? { alt: entry.screenshot.alt, src: entry.screenshot.src } : null,
     steps: entry.steps,
     tip: entry.tip,
     title: entry.title,

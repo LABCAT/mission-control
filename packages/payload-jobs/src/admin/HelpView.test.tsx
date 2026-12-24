@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { describe, expect, it } from 'vitest'
 
 import { DEFAULT_PAYLOAD_JOBS_SLUGS } from '../slugs'
+import { helpSections } from './help'
 import { HelpView } from './HelpView'
 
 const render = async (props: Record<string, unknown>): Promise<ReactNode> =>
@@ -49,7 +50,7 @@ const textOf = (node: ReactNode): string => {
 }
 
 describe('site manager help view @S-398', () => {
-  it('renders every guide, its contents links and screenshot placeholders for a site manager', async () => {
+  it('renders every guide, its contents links and a screenshot for each, for a site manager', async () => {
     const text = textOf(await render({ payload: payloadFor(), user: tenantAdmin }))
 
     expect(text).toContain('Help for site managers')
@@ -58,11 +59,32 @@ describe('site manager help view @S-398', () => {
     }
     expect(text).toContain('Approve and publish')
     expect(text).toContain('Remove personal data')
-    expect(text).toContain('Screenshot to add')
+    // Every guide shows its capture, with the alt text, and none is left as a placeholder.
+    expect(text).not.toContain('Screenshot to add')
+    for (const entry of helpSections(DEFAULT_PAYLOAD_JOBS_SLUGS)) {
+      expect(text, entry.title).toContain(entry.screenshot?.alt ?? 'missing')
+      expect(text, entry.title).toContain(entry.screenshot?.src ?? 'missing')
+    }
     expect(text).toContain('/admin/collections/jobs')
     expect(text).toContain('/admin/reports')
     // Anchors the contents list points at exist on the sections themselves.
     expect(text).toContain('help-jobs')
+  })
+
+  it('does not link a site manager to a collection their menu hides', async () => {
+    const payload = payloadFor()
+    const config = payload.config as { collections: { admin?: unknown; slug: string }[] }
+    config.collections = config.collections.map((collection) =>
+      collection.slug === 'credit-ledger' ? { ...collection, admin: { hidden: ({ user }: { user?: { role?: string } }) => user?.role !== 'super-admin' } } : collection,
+    )
+
+    const manager = textOf(await render({ payload, user: tenantAdmin }))
+    const staff = textOf(await render({ payload, user: superAdmin }))
+
+    expect(manager).toContain('/admin/collections/jobs')
+    expect(manager).not.toContain('/admin/collections/credit-ledger')
+    // Hidden only for site managers: the same collection is still in a super admin's guide.
+    expect(staff).toContain('/admin/collections/credit-ledger')
   })
 
   it('renders for a super admin too, with renamed collections in the links', async () => {
