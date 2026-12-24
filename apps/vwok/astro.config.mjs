@@ -11,7 +11,12 @@ export default defineConfig({
   // Critical CSS (PJ-44): the whole stylesheet is a few KB, so it is inlined in every page and no
   // CSS file blocks the first paint. Pages are cached at the edge, so the bytes are paid once.
   build: { inlineStylesheets: 'always' },
-  adapter: cloudflare({ imageService: 'passthrough' }),
+  // The e2e stack points the CMS and the site at one local KV directory, as production binds one
+  // namespace (`CONTENT_CACHE`, PJ-41), so a CMS write reaches the site.
+  adapter: cloudflare({
+    imageService: 'passthrough',
+    ...(process.env.E2E_KV_PERSIST ? { persistState: { path: process.env.E2E_KV_PERSIST } } : {}),
+  }),
   // The site has no server-side session: accounts live in an httpOnly cookie the astro
   // endpoints set (docs/ACCOUNT-AUTH.md), not in Astro's session store.
   session: false,

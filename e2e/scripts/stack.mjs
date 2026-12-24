@@ -29,6 +29,12 @@ const adminUrl = new URL(databaseUrl)
 adminUrl.pathname = '/postgres'
 
 mkdirSync(join(runDir, 'logs'), { recursive: true })
+// One local KV directory for the CMS and the site, as production binds one `CONTENT_CACHE`
+// namespace (PJ-41): without it a CMS write bumps a version the site never reads, and a page the
+// journey has already seen stays cached. It is throwaway state under the git-ignored run folder.
+const kvDir = join(runDir, 'kv')
+rmSync(kvDir, { force: true, recursive: true })
+mkdirSync(kvDir, { recursive: true })
 const payloadSecret = 'e2e-throwaway-secret-not-for-anything-real'
 const baseEnv = {
   ...process.env,
@@ -37,6 +43,7 @@ const baseEnv = {
   // workerd reads the database from the Hyperdrive binding; point it at the throwaway one.
   CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE: databaseUrl,
   E2E_SEED_CONFIRM: '1',
+  E2E_KV_PERSIST: kvDir,
 }
 
 const step = (name, command, args, env = {}) => {
