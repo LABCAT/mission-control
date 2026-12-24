@@ -10,7 +10,7 @@ import { Folders } from './collections/Folders'
 import { Tags } from './collections/Tags'
 
 // mission-control: job board plugins. Keep this block small so orbit merges stay clean.
-import { payloadJobs, type RateLimiter } from '@mission-control/payload-jobs'
+import { payloadJobs, withGlobalViewRedirectFix, type RateLimiter } from '@mission-control/payload-jobs'
 import {
   alertMailRateLimiter,
   ALERT_EMAIL_TEMPLATE_EVENTS,
@@ -223,6 +223,9 @@ export default buildConfig({
     // so `forms` and `form-submissions` are there for it to scope.
     formBuilderPlugin(formBuilderOptions()),
     multiTenantPlugin(multiTenantOptionsFor(payloadJobsCollectionSlugs)),
+    // mission-control: after the multi-tenant plugin. Its redirect to the one site settings
+    // document compared the URL's string id with a numeric one and never settled (PJ-136).
+    withGlobalViewRedirectFix,
   ],
   localization: {
     locales: [{ code: 'en', label: 'English' }],
