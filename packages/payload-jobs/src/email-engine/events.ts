@@ -7,6 +7,7 @@
  */
 
 import { NOTIFICATION_EVENTS } from './notification-events'
+import { ACCOUNT_EMAIL_EVENTS } from './account-events'
 import { SIGNUP_EMAIL_EVENTS } from './signup-events'
 
 export type EmailValue = boolean | null | number | string | undefined
@@ -122,7 +123,7 @@ export const createEmailEventRegistry = (
   hostEvents: readonly EmailTemplateEvent[] = [],
 ): EmailEventRegistry => {
   const registry = new Map<string, EmailTemplateEvent>()
-  for (const event of [...BUILT_IN_EMAIL_EVENTS, ...APPLICATION_EMAIL_EVENTS, ...SIGNUP_EMAIL_EVENTS, ...hostEvents]) registry.set(event.slug, event)
+  for (const event of [...BUILT_IN_EMAIL_EVENTS, ...APPLICATION_EMAIL_EVENTS, ...SIGNUP_EMAIL_EVENTS, ...ACCOUNT_EMAIL_EVENTS, ...hostEvents]) registry.set(event.slug, event)
 
   return registry
 }

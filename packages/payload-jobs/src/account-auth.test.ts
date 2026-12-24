@@ -22,6 +22,7 @@ import {
   tenantRoleOptions,
   END_USER_IP_HEADER,
   createMemoryRateLimiter,
+  defaultBodyState,
   type RateLimiter,
 } from './index'
 
@@ -810,6 +811,80 @@ describe('account auth endpoints', () => {
       expect((await reset(tenantA, token, 'short')).status).toBe(400)
       // A weak password does not use up the token.
       expect((await reset(tenantA, token, 'a brand new password')).status).toBe(200)
+    })
+  })
+
+  describe('account emails use the tenant templates @S-108', () => {
+    const writeTemplate = (tenant: Tenant, event: string, data: Record<string, unknown>) =>
+      payload.create({
+        collection: 'email-templates' as never,
+        data: { event, tenant: tenant.id, ...data } as never,
+        overrideAccess: true,
+      })
+
+    const mailTo = (to: string) => sent.filter((message) => message.to === to)
+
+    it('sends a welcome email once, when the address is confirmed, and none before', async () => {
+      const email = newEmail('welcome')
+      await register(tenantA, email)
+
+      // Only the verification email so far.
+      expect(mailTo(email)).toHaveLength(1)
+      expect(mailTo(email)[0]!.subject).toBe('Verify your email for alpha')
+
+      const token = lastToken()
+      expect((await post(tenantA, 'verify-email', { token })).status).toBe(200)
+      expect((await post(tenantA, 'verify-email', { token })).status).toBe(400)
+
+      const welcome = mailTo(email).filter((message) => /welcome/i.test(message.subject))
+      expect(welcome).toHaveLength(1)
+      expect(welcome[0]).toMatchObject({ from: { address: 'jobs@alpha.example.test' }, subject: 'Welcome to alpha' })
+      expect(welcome[0]!.html).toContain('Hello Ada')
+      expect(welcome[0]!.html).toContain('https://alpha.example.test/account/sign-in')
+    })
+
+    it('never puts the password in any account email', async () => {
+      const email = newEmail('nopass')
+      await register(tenantA, email)
+      await post(tenantA, 'verify-email', { token: lastToken() })
+      await forgot(tenantA, email)
+
+      expect(mailTo(email).length).toBeGreaterThanOrEqual(3)
+      for (const message of mailTo(email)) {
+        expect(message.html).not.toContain(PASSWORD)
+      }
+    })
+
+    it('uses the tenant’s own text for verify and reset, and its switch turns one off', async () => {
+      await writeTemplate(tenantB, 'account-verify-email', {
+        body: defaultBodyState([['Hi ', { variable: 'firstName' }, ', welcome aboard. ', { variable: 'verifyLink' }]]),
+        subject: 'Confirm your {{siteName}} address',
+      })
+      await writeTemplate(tenantB, 'account-password-reset', {
+        body: defaultBodyState([['Reset here: ', { variable: 'resetLink' }]]),
+        enabled: false,
+        subject: 'Custom reset',
+      })
+
+      const email = await createUser({ tenant: tenantB })
+      await forgot(tenantB, email)
+      expect(mailTo(email)).toHaveLength(0)
+
+      const other = newEmail('custom')
+      await register(tenantB, other)
+      const [message] = mailTo(other)
+      expect(message).toMatchObject({ from: { address: 'jobs@bravo.example.test' }, subject: 'Confirm your bravo address' })
+      expect(message!.html).toContain('welcome aboard')
+      expect(message!.html).toContain('https://bravo.example.test/account/verify-email?token=')
+    })
+
+    it('makes a reset link that works once', async () => {
+      const email = await createUser({ tenant: tenantA })
+      await forgot(tenantA, email)
+      const token = lastToken()
+
+      expect((await reset(tenantA, token, 'a-new-password-1')).status).toBe(200)
+      expect((await reset(tenantA, token, 'another-password-2')).status).toBe(400)
     })
   })
 

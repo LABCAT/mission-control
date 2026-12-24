@@ -12,6 +12,7 @@ import {
   publicUser,
   readBody,
   resolveOptions,
+  sendWelcomeEmail,
   tenantSiteURL,
   type AccountAuthOptions,
   type AccountTenant,
@@ -477,6 +478,7 @@ const verifyCode: Handler = async ({ options, req, tenant }) => {
       data: { _verificationToken: null, _verified: true, updatedAt: null },
       returning: false,
     })
+    await sendWelcomeEmail(req.payload, options, tenant, user)
   }
 
   const session = await issueSession({

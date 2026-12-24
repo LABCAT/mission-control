@@ -11,6 +11,7 @@ import {
 
 import { getTenantRole, type MissionControlUser, type TenantRole } from './access'
 import { createTenantEmailSender, type TenantEmailSender } from './email'
+import { sendTemplate } from './email-engine/send'
 import { isDisposableEmail } from './employer-signup-rules'
 import { readEmployerSignupSettings } from './employer-signup-settings'
 import type { FormTurnstileOptions } from './forms'
@@ -402,6 +403,77 @@ const escapeHTML = (value: string): string =>
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;')
 
+/**
+ * Sends one of the account emails (PJ-126): `account-verify-email`, `account-password-reset` or
+ * `account-welcome`, through the tenant's template, so the text, sender and branding are the
+ * tenant's, the on/off switch and the non-production redirect apply, and the email log has a row.
+ * A host that turned the email engine off gets the inline text instead.
+ *
+ * It never throws: the caller answers the same way whether or not the email went out, so an
+ * address cannot be probed. A failure is logged without the address.
+ */
+const sendAccountEmail = async ({
+  doc,
+  event,
+  fallback,
+  payload,
+  tenant,
+  to,
+}: {
+  doc: Record<string, unknown>
+  event: 'account-password-reset' | 'account-verify-email' | 'account-welcome'
+  fallback: Parameters<typeof sendLinkEmail>[0] | null
+  payload: Payload
+  tenant: AccountTenant
+  to: string
+}): Promise<void> => {
+  try {
+    const engine = (payload.config.custom as { payloadJobs?: { email?: unknown } } | undefined)?.payloadJobs?.email
+
+    if (!engine) {
+      if (fallback) await sendLinkEmail(fallback)
+
+      return
+    }
+
+    const result = await sendTemplate(
+      payload,
+      event,
+      { ...doc, siteName: tenant.name ?? tenant.slug, to },
+      { tenant: tenant.id, to },
+    )
+
+    if (result.status === 'failed') {
+      payload.logger.error(`account-auth: could not send ${event}: ${result.error ?? 'unknown error'}`)
+    }
+  } catch (error) {
+    payload.logger.error({ err: error, msg: `account-auth: could not send ${event}` })
+  }
+}
+
+/**
+ * The welcome email, sent once when an address is first confirmed. Callers pass only a user
+ * whose `_verified` flag they just turned on. No password is ever in it.
+ */
+export const sendWelcomeEmail = (
+  payload: Payload,
+  options: AccountAuthOptions,
+  tenant: AccountTenant,
+  user: Pick<RawUser, 'email' | 'firstName'>,
+): Promise<void> => {
+  const resolved = resolveOptions(options)
+  const base = tenantSiteURL(tenant)
+
+  return sendAccountEmail({
+    doc: { firstName: user.firstName ?? '', signInLink: base ? `${base}${resolved.signInPath}` : '' },
+    event: 'account-welcome',
+    fallback: null,
+    payload,
+    tenant,
+    to: user.email,
+  })
+}
+
 // TODO(PJ-50): replace these inline emails with the tenant email templates (PJ-27) once the
 // template renderer lands, so tenants can edit the text and the layout carries their branding.
 const linkEmail = ({
@@ -459,20 +531,28 @@ const sendVerificationEmail = (
   payload: Payload,
   options: ResolvedOptions,
   tenant: AccountTenant,
-  user: Pick<RawUser, 'email'>,
+  user: Pick<RawUser, 'email' | 'firstName'>,
   token: string,
 ): Promise<void> => {
   const base = tenantSiteURL(tenant)!
   const name = tenant.name ?? tenant.slug
+  const url = `${base}${options.verifyEmailPath}?token=${encodeURIComponent(token)}`
 
-  return sendLinkEmail({
-    intro: `Confirm your email address to finish creating your ${name} account.`,
-    label: 'Verify my email',
+  return sendAccountEmail({
+    doc: { firstName: user.firstName ?? '', verifyLink: url },
+    event: 'account-verify-email',
+    fallback: {
+      intro: `Confirm your email address to finish creating your ${name} account.`,
+      label: 'Verify my email',
+      payload,
+      subject: `Verify your email for ${name}`,
+      tenant,
+      to: user.email,
+      url,
+    },
     payload,
-    subject: `Verify your email for ${name}`,
     tenant,
     to: user.email,
-    url: `${base}${options.verifyEmailPath}?token=${encodeURIComponent(token)}`,
   })
 }
 
@@ -790,15 +870,23 @@ const forgotPassword: Handler = async ({ options, req, tenant }) => {
 
   if (token) {
     const name = tenant.name ?? tenant.slug
+    const url = `${base}${options.resetPasswordPath}?token=${encodeURIComponent(token)}`
 
-    await sendLinkEmail({
-      intro: `Use this link to choose a new password for your ${name} account. It expires in an hour.`,
-      label: 'Reset my password',
+    await sendAccountEmail({
+      doc: { firstName: user.firstName ?? '', resetLink: url },
+      event: 'account-password-reset',
+      fallback: {
+        intro: `Use this link to choose a new password for your ${name} account. It expires in an hour.`,
+        label: 'Reset my password',
+        payload: req.payload,
+        subject: `Reset your ${name} password`,
+        tenant,
+        to: email,
+        url,
+      },
       payload: req.payload,
-      subject: `Reset your ${name} password`,
       tenant,
       to: email,
-      url: `${base}${options.resetPasswordPath}?token=${encodeURIComponent(token)}`,
     })
   }
 
@@ -889,6 +977,9 @@ const verifyEmail: Handler = async ({ options, req, tenant }) => {
     if (statusOf(error) < 500) throw new AccountAuthError(ERRORS.invalidToken)
     throw error
   }
+
+  // Only the request that spends the token gets here, so the welcome goes out once.
+  await sendWelcomeEmail(req.payload, options, tenant, owner)
 
   return accountResponse(SUBMITTED_OK)
 }

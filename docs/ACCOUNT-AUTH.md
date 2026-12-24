@@ -98,7 +98,7 @@ Verification and reset emails go through the PJ-09 email adapter from the tenant
 - `https://{domain}/account/verify-email?token=…` (the page posts the token to `verify-email`)
 - `https://{domain}/account/reset-password?token=…` (the page posts the token and the new password to `reset-password`)
 
-The text is plain inline HTML for now. TODO(PJ-50): switch to the tenant email templates when the email core lands.
+These are tenant email templates (PJ-126): the events `account-verify-email`, `account-password-reset` and `account-welcome`. A site manager edits the text per tenant, switches each off, and the layout carries the tenant's branding. The welcome email goes out once, when the address is first confirmed (verify link, sign-in code or invite). None of them contains a password. They go through `sendTemplate`, so the non-production redirect and the email log apply. A host that turns the email engine off (`email: false`) gets a plain inline verify and reset email and no welcome. Variables: `firstName`, `siteName`, and `verifyLink`, `resetLink` or `signInLink`.
 
 The sign-in email is raised as the event `account.sign_in_code` through the `accountAuth.sendEmail(event, doc)` option, the same shape as `sendTemplate(event, doc)` (PJ-50). Without the option it sends a plain inline email. Variables: `code`, `link`, `expiresInMinutes`, `siteUrl`, `to`, `tenant.name`, `tenant.slug`, `tenant.id`.
 
