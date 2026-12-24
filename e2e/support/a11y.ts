@@ -31,3 +31,71 @@ export const expectAccessible = async (page: Page, label: string): Promise<void>
 
   expect(report, `${label} has accessibility violations`).toEqual([])
 }
+
+type FocusStop = { box: boolean; indicator: boolean; name: string; order: null | number; tag: string }
+
+/**
+ * Tab through the page the way a keyboard user does (S-009): every stop must be visible, show a
+ * focus indicator and have an accessible name, and focus must move forward through the document,
+ * never back to an earlier control. Stops after the focus leaves the page or after 80 tabs.
+ */
+export const expectKeyboardOrder = async (page: Page, label: string): Promise<void> => {
+  await page.evaluate(() => {
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    window.scrollTo(0, 0)
+  })
+
+  const stops: FocusStop[] = []
+  let previous: null | number = null
+  const problems: string[] = []
+
+  for (let press = 0; press < 80; press += 1) {
+    await page.keyboard.press('Tab')
+
+    const stop = await page.evaluate(() => {
+      const element = document.activeElement as HTMLElement | null
+      if (!element || element === document.body || element === document.documentElement) return null
+
+      const rect = element.getBoundingClientRect()
+      const style = getComputedStyle(element)
+      const name =
+        element.getAttribute('aria-label')?.trim() ||
+        (element.getAttribute('aria-labelledby')
+          ?.split(/\s+/)
+          .map((id) => document.getElementById(id)?.textContent ?? '')
+          .join(' ')
+          .trim() ?? '') ||
+        (element as HTMLInputElement).labels?.[0]?.textContent?.trim() ||
+        element.getAttribute('title')?.trim() ||
+        (element as HTMLInputElement).value?.toString().trim() ||
+        element.textContent?.trim() ||
+        element.querySelector('img[alt]')?.getAttribute('alt')?.trim() ||
+        ''
+      const all = [...document.querySelectorAll('*')]
+
+      return {
+        box: rect.width > 0 && rect.height > 0,
+        indicator:
+          (style.outlineStyle !== 'none' && Number.parseFloat(style.outlineWidth) > 0) || style.boxShadow !== 'none',
+        name,
+        order: all.indexOf(element),
+        tag: `${element.tagName.toLowerCase()}${element.id ? `#${element.id}` : ''}`,
+      }
+    })
+
+    if (!stop) break
+    // Astro's dev toolbar is injected by `astro dev` only; it is not on the production page.
+    if (stop.tag.startsWith('astro-dev-toolbar')) continue
+    if (previous !== null && stop.order !== null && stop.order < previous) {
+      problems.push(`${stop.tag} came after a later control: focus went backwards`)
+    }
+    if (!stop.box) problems.push(`${stop.tag} took focus but has no size`)
+    if (!stop.indicator) problems.push(`${stop.tag} shows no focus indicator`)
+    if (!stop.name) problems.push(`${stop.tag} has no accessible name`)
+    previous = stop.order
+    stops.push(stop)
+  }
+
+  expect(stops.length, `${label} has controls to tab to`).toBeGreaterThan(0)
+  expect(problems, `${label} keyboard focus`).toEqual([])
+}

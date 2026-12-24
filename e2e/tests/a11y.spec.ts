@@ -1,6 +1,6 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 
-import { expectAccessible } from '../support/a11y'
+import { expectAccessible, expectKeyboardOrder } from '../support/a11y'
 import { CMS_URL, readSeed } from '../support/stack'
 
 /**
@@ -94,6 +94,7 @@ test.describe('accessibility of account, employer and alert pages @S-009', () =>
     test(`${label} is accessible @S-009 @S-373`, async ({ page }) => {
       await visit(page, path)
       await expectAccessible(page, path)
+      await expectKeyboardOrder(page, path)
     })
   }
 
@@ -105,6 +106,7 @@ test.describe('accessibility of account, employer and alert pages @S-009', () =>
         // A signed-out visitor is sent to sign in; the cookie must have been taken.
         expect(new URL(page.url()).pathname, `${path} kept the session`).not.toBe('/account/sign-in')
         await expectAccessible(page, path)
+        await expectKeyboardOrder(page, path)
       } finally {
         await page.close()
       }
