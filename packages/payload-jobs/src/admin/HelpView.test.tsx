@@ -8,7 +8,9 @@ import { HelpView } from './HelpView'
 const render = async (props: Record<string, unknown>): Promise<ReactNode> =>
   (await HelpView(props as never)) as ReactNode
 
-const payloadFor = (slugs: Record<string, string> = {}) =>
+type PayloadStub = { config: { collections: { admin?: unknown; slug: string }[] } }
+
+const payloadFor = (slugs: Record<string, string> = {}): PayloadStub =>
   ({
     config: {
       collections: [
@@ -30,7 +32,7 @@ const payloadFor = (slugs: Record<string, string> = {}) =>
       admin: { components: { views: { reports: { Component: 'reports', path: '/reports' } } } },
       routes: { admin: 'admin' },
     },
-  }) as never
+  }) as unknown as PayloadStub
 
 const tenantAdmin = { role: 'user', tenants: [{ role: 'tenant-admin', tenant: 1 }] }
 const superAdmin = { role: 'super-admin', tenants: [] }
@@ -73,8 +75,7 @@ describe('site manager help view @S-398', () => {
 
   it('does not link a site manager to a collection their menu hides', async () => {
     const payload = payloadFor()
-    const config = payload.config as { collections: { admin?: unknown; slug: string }[] }
-    config.collections = config.collections.map((collection) =>
+    payload.config.collections = payload.config.collections.map((collection) =>
       collection.slug === 'credit-ledger' ? { ...collection, admin: { hidden: ({ user }: { user?: { role?: string } }) => user?.role !== 'super-admin' } } : collection,
     )
 

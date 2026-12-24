@@ -1,4 +1,4 @@
-import type { AdminViewServerProps } from 'payload'
+import type { AdminViewServerProps, Config } from 'payload'
 
 import type { MissionControlUser } from '../access'
 import { canViewHelp, helpSectionsFor, type HelpAccessUser } from './help'
@@ -33,7 +33,7 @@ export const HelpView = ({ payload, user }: AdminViewServerProps) => {
   // hidden from a site manager unless the host adds them, and a link to one would be a 404.
   const sections = helpSectionsFor(
     payload.config,
-    siteManagerVisibleCollections(payload.config, user as MissionControlUser),
+    siteManagerVisibleCollections(payload.config as unknown as Config, user as MissionControlUser),
   )
 
   return (
@@ -57,7 +57,7 @@ export const HelpView = ({ payload, user }: AdminViewServerProps) => {
 
       {sections.map((entry) => (
         <section
-          aria-labelledby={entry.id}
+          aria-labelledby={`${entry.id}-title`}
           id={entry.id}
           key={entry.id}
           style={{
