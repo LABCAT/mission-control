@@ -384,6 +384,17 @@ export const rejectJob = async ({
     system: false,
   })
 
+  // Audit (S-122): who rejected which job. The reason stays on the job; the entry keeps ids and its length.
+  await recordAdminAction({
+    action: AUDIT_ACTIONS.jobReject,
+    actor,
+    detail: { reasonLength: text.length },
+    payload,
+    req,
+    targetID: job.id,
+    tenantID: jobTenant,
+  })
+
   return { changed: true, reason: text, status: 'draft' }
 }
 
