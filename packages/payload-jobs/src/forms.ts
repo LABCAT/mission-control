@@ -219,11 +219,11 @@ export const verifyTurnstileWithCloudflare: TurnstileVerifier = async ({
 
 /** A formatted form email, as the form builder hands it to `beforeEmail`. */
 export type FormEmail = {
-  bcc?: string
-  cc?: string
+  bcc?: null | string
+  cc?: null | string
   from: string
   html: string
-  replyTo: string
+  replyTo?: null | string
   subject: string
   to: string
 }
@@ -251,11 +251,21 @@ export const withTenantSender = (emails: FormEmail[], tenant: FormEmailTenant): 
   const from = addressOf(tenant)
   const adminEmail = tenant.adminEmail?.trim() ?? ''
 
-  return emails.map((email) => ({
-    ...email,
-    ...(from ? { from } : {}),
-    ...(email.to?.trim() || !adminEmail ? {} : { to: adminEmail }),
-  }))
+  return emails.map((email) => {
+    // A stored form row with no Reply-To, Cc or Bcc reaches the hook as null or '', and the mail
+    // adapter reads an address out of any value that is not undefined: it threw, so the visitor's
+    // message was stored but never emailed (PJ-139). An empty header is left out instead.
+    const { bcc, cc, replyTo, ...rest } = email
+
+    return {
+      ...rest,
+      ...(bcc?.trim() ? { bcc } : {}),
+      ...(cc?.trim() ? { cc } : {}),
+      ...(replyTo?.trim() ? { replyTo } : {}),
+      ...(from ? { from } : {}),
+      ...(email.to?.trim() || !adminEmail ? {} : { to: adminEmail }),
+    }
+  })
 }
 
 /** One row of a form's `emails` array, as the form builder reads it. */
@@ -263,6 +273,8 @@ export type FormNotification = {
   emailFrom?: null | string
   emailTo?: null | string
   message?: unknown
+  /** The form builder's Reply-To: an address or a `{{field}}` placeholder. */
+  replyTo?: null | string
   subject?: null | string
 }
 
@@ -300,9 +312,13 @@ export const defaultFormNotification = (form: {
     .filter((field) => field && ANSWERED_KINDS.has(field.blockType ?? '') && field.name)
     .map((field) => `${field.label?.trim() || field.name}: {{${field.name}}}`)
 
+  // Replying to the notification should reach the visitor: the form's first email field.
+  const replyField = (form.fields ?? []).find((field) => field?.blockType === 'email' && field.name)
+
   return {
     emailTo: '',
     message: lexicalDocument(['A new form submission arrived.', ...answers]),
+    ...(replyField ? { replyTo: `{{${replyField.name}}}` } : {}),
     subject: form.title?.trim() || 'New form submission',
   }
 }
