@@ -306,7 +306,7 @@ describe('alert digest run @S-088', () => {
     expect(sent).toHaveLength(1)
   })
 
-  it('does not count a skipped email as sent or move the window, and sends once it can', async () => {
+  it('does not count a skipped email as sent or move the window, and sends once it can @S-114', async () => {
     const a = await alert(harness.tenantA.id, { lastSentAt: '2026-12-19T00:00:00Z' })
     await job(harness.tenantA.id, { title: 'Held back' })
     skipAll = true
