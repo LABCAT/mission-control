@@ -12,6 +12,7 @@ import {
 
 import {
   ACCOUNT_SIGNUP_CONTEXT,
+  sendWelcomeEmail,
   AccountAuthError,
   accountResponse,
   enforceRateLimit,
@@ -918,6 +919,8 @@ const acceptInvite = async ({ options, req, tenant }: HandlerArgs): Promise<Resp
   // Spent before anything is written, and only one request gets it.
   if (!(await spendRecord(req.payload, record))) throw new AccountAuthError(ERRORS.invalidToken)
 
+  // Welcome only someone whose address this invite confirms, never an already verified user.
+  const confirmsAddress = !existing || (existing as { _verified?: boolean })._verified === false
   const started = await initTransaction(req)
   let user: RawUser
 
@@ -985,6 +988,8 @@ const acceptInvite = async ({ options, req, tenant }: HandlerArgs): Promise<Resp
   }
 
   const fresh = (await findUserByEmail(req.payload, options, email)) as RawUser
+  if (confirmsAddress) await sendWelcomeEmail(req.payload, options, tenant, fresh)
+
   const session = await issueSession({
     keepSignedIn: false,
     payload: req.payload,

@@ -40,6 +40,7 @@ type Mail = { doc: Record<string, any>; event: string; to: string }
 
 const codes: SignInEmailDoc[] = []
 const mails: Mail[] = []
+const transport: { subject?: string; to?: string }[] = []
 let failNotifications = false
 let limiter: RateLimiter = createMemoryRateLimiter({ limit: 1000, windowMs: 60_000 })
 
@@ -223,7 +224,9 @@ describe('employer sign-up (PJ-29)', () => {
         name: 'test',
         defaultFromAddress: 'default@example.invalid',
         defaultFromName: 'Default',
-        sendEmail: async () => {},
+        sendEmail: async (message: any) => {
+          transport.push(message)
+        },
       }),
       plugins: [
         payloadJobs({
@@ -265,6 +268,7 @@ describe('employer sign-up (PJ-29)', () => {
   beforeEach(async () => {
     codes.length = 0
     mails.length = 0
+    transport.length = 0
     failNotifications = false
     limiter = createMemoryRateLimiter({ limit: 1000, windowMs: 60_000 })
     for (const tenant of [tenantA, tenantB]) {
@@ -687,7 +691,7 @@ describe('employer sign-up (PJ-29)', () => {
     const invite = (tenant: Tenant, token: string, body: Record<string, unknown>) =>
       post(tenant, 'organisation/invites', body, { token })
 
-    it('lets an owner invite a colleague, who joins as a member of that organisation only @S-392', async () => {
+    it('lets an owner invite a colleague, who joins as a member of that organisation only @S-392 @S-108', async () => {
       const owner = await ownerOf(tenantA)
       const email = newEmail('colleague')
 
@@ -710,6 +714,10 @@ describe('employer sign-up (PJ-29)', () => {
       expect(accepted.status).toBe(200)
       expect(accepted.body.organisation).toBe(owner.organisation.id)
       expect(accepted.body.token).toBeTruthy()
+
+      // The invite confirms the address, so the new user gets one welcome email (S-108).
+      const welcomes = transport.filter((message) => message.to === email && /^Welcome to /.test(message.subject ?? ''))
+      expect(welcomes).toHaveLength(1)
 
       const member = (await userByEmail(email))!
       expect(member).toMatchObject({

@@ -104,6 +104,8 @@ export type AccountAuthOptions = {
   sendEmail?: SignInEmailSender
   /** Path on the tenant site that receives the sign-in link. */
   signInPath?: string
+  /** The site's sign-in page, linked from the welcome email. It needs no token. */
+  signInPagePath?: string
   /** Turnstile on the request-code endpoint. Fails closed without a secret. */
   turnstile?: FormTurnstileOptions
   tenantsSlug?: string
@@ -215,6 +217,7 @@ const DEFAULTS: ResolvedOptions = {
   rateLimiter: undefined,
   sendEmail: undefined,
   signInPath: '/account/sign-in/verify',
+  signInPagePath: '/account/sign-in',
   turnstile: undefined,
   resetPasswordPath: '/account/reset-password',
   tenantsSlug: 'tenants',
@@ -466,7 +469,7 @@ export const sendWelcomeEmail = (
   const base = tenantSiteURL(tenant)
 
   return sendAccountEmail({
-    doc: { firstName: user.firstName ?? '', signInLink: base ? `${base}${resolved.signInPath}` : '' },
+    doc: { firstName: user.firstName ?? '', signInLink: base ? `${base}${resolved.signInPagePath}` : '' },
     event: 'account-welcome',
     fallback: null,
     payload,
