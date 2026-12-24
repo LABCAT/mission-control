@@ -53,14 +53,23 @@ export const safeReturnPath = (value: unknown): string => {
   }
 }
 
-const redirect = (path: string, result: 'sent' | FormFailure): Response =>
+/**
+ * `detail` says what the CMS answered (`500-server_error`, `network`) so a monitor or a test
+ * failure can tell causes apart. The page ignores it: visitors only ever read the fixed wording.
+ */
+const redirect = (path: string, result: 'sent' | FormFailure, detail?: string): Response =>
   new Response(null, {
     headers: {
       'cache-control': 'no-store',
-      location: `${path}?form=${result === 'sent' ? 'sent' : `error&reason=${result}`}`,
+      location: `${path}?form=${
+        result === 'sent' ? 'sent' : `error&reason=${result}${detail ? `&detail=${detail}` : ''}`
+      }`,
     },
     status: 303,
   })
+
+const detailOf = (status: number, code: string): string =>
+  `${status}-${code.replaceAll(/[^a-z_]/g, '').slice(0, 40) || 'none'}`
 
 const failureFor = (status: number, code: string): FormFailure => {
   if (status === 429) return 'rate-limited'
@@ -96,7 +105,7 @@ export const submitForm = async ({
   const baseUrl = env.CMS_URL?.trim()
   const siteKey = env.SITE_KEY?.trim()
   const slug = siteTenant.slug
-  if (!baseUrl || !siteKey || !slug) return redirect(back, 'unavailable')
+  if (!baseUrl || !siteKey || !slug) return redirect(back, 'unavailable', 'unconfigured')
 
   const values: Record<string, string> = {}
   for (const [key, value] of data) {
@@ -131,9 +140,10 @@ export const submitForm = async ({
 
     if (response.ok && parsed?.ok === true) return redirect(back, 'sent')
 
-    return redirect(back, failureFor(response.status, parsed?.error?.code ?? ''))
+    const code = parsed?.error?.code ?? ''
+    return redirect(back, failureFor(response.status, code), detailOf(response.status, code))
   } catch {
-    return redirect(back, 'unavailable')
+    return redirect(back, 'unavailable', 'network')
   }
 }
 

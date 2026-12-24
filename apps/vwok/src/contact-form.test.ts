@@ -57,12 +57,12 @@ describe('the contact form posts through the site @S-005 @S-112', () => {
       request: post(contact),
     })
 
-    expect(response.headers.get('location')).toBe('/contact?form=error&reason=invalid')
+    expect(response.headers.get('location')).toBe('/contact?form=error&reason=invalid&detail=400-invalid_values')
   })
 
   it('says the site is unavailable when the CMS is not configured or does not answer', async () => {
     const unconfigured = await submitForm({ env: {}, request: post(contact) })
-    expect(unconfigured.headers.get('location')).toBe('/contact?form=error&reason=unavailable')
+    expect(unconfigured.headers.get('location')).toBe('/contact?form=error&reason=unavailable&detail=unconfigured')
 
     const down = await submitForm({
       doFetch: vi.fn(async () => {
@@ -71,7 +71,7 @@ describe('the contact form posts through the site @S-005 @S-112', () => {
       env,
       request: post(contact),
     })
-    expect(down.headers.get('location')).toBe('/contact?form=error&reason=unavailable')
+    expect(down.headers.get('location')).toBe('/contact?form=error&reason=unavailable&detail=network')
   })
 
   it('returns to the page the form was on, and never to another site', async () => {
@@ -120,7 +120,7 @@ describe('the contact form is protected @S-135 @S-112', () => {
     const response = await submitForm({ doFetch, env, request: post({ ...contact, 'cf-turnstile-response': 'bad' }) })
 
     expect(JSON.parse(String((doFetch.mock.calls[0] as unknown as [string, RequestInit])[1].body)).turnstileToken).toBe('bad')
-    expect(response.headers.get('location')).toBe('/contact?form=error&reason=verification')
+    expect(response.headers.get('location')).toBe('/contact?form=error&reason=verification&detail=400-turnstile_failed')
   })
 
   it('tells a visitor over the rate limit to wait', async () => {
@@ -130,7 +130,7 @@ describe('the contact form is protected @S-135 @S-112', () => {
       request: post(contact),
     })
 
-    expect(response.headers.get('location')).toBe('/contact?form=error&reason=rate-limited')
+    expect(response.headers.get('location')).toBe('/contact?form=error&reason=rate-limited&detail=429-too_many_requests')
   })
 
   it('shows only fixed wording, whatever the query says', () => {
