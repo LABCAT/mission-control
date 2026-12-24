@@ -25,9 +25,6 @@ import {
  * `denySeekerOnly`) and `mediaOwnerFields`/`setMediaOwner` on the collection itself.
  */
 
-const isStaff = (user: MissionControlUser) =>
-  isSuperAdmin(user) || getUserTenantIDsByRole(user, ['tenant-admin', 'editor']).length > 0
-
 export const createMediaOwnerOverride =
   () =>
   ({
@@ -64,9 +61,19 @@ export const createMediaOwnerOverride =
     return accessResult === true ? scope : { and: [accessResult, scope] }
   }
 
-/** Only staff may set or change who owns a file. */
-export const mediaOwnerFieldAccess: FieldAccess = ({ req }) =>
-  isStaff(req.user as MissionControlUser)
+/**
+ * Only super admins and staff of the file's own tenant may set or change who owns it. Checked
+ * against the file's tenant (`doc` on update, `data` on create), so an employer who is staff on
+ * another site decides nothing here.
+ */
+export const mediaOwnerFieldAccess: FieldAccess = ({ data, doc, req }) => {
+  const user = req.user as MissionControlUser | null | undefined
+  if (!user) return false
+  if (isSuperAdmin(user)) return true
+  const tenant = idOf(doc?.tenant) ?? idOf(data?.tenant)
+
+  return tenant !== null && hasTenantRole(user, tenant, ['tenant-admin', 'editor'])
+}
 
 const idOf = (value: unknown): null | number | string => {
   if (value === null || value === undefined) return null

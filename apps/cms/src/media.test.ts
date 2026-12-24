@@ -488,6 +488,49 @@ describe.skipIf(!databaseUrl)('media and documents (R2, tenant scoped)', () => {
       if (inB) expect(inB.organisation ?? null).toBeNull()
     })
 
+    it('lets only staff of the file’s own tenant change its owner @S-398', async () => {
+      const mixed = await payload.create({
+        collection: 'users',
+        data: {
+          email: `mixed-${Date.now().toString(36)}@example.invalid`,
+          organisation: orgOne.id,
+          password: 'test-password',
+          role: 'user',
+          tenants: [
+            { role: 'employer', tenant: tenantA.id },
+            { role: 'editor', tenant: tenantB.id },
+          ],
+        } as never,
+        overrideAccess: true,
+      })
+      const mixedUser = {
+        collection: 'users' as const,
+        id: mixed.id as number,
+        organisation: orgOne.id,
+        role: 'user' as const,
+        tenants: [
+          { role: 'employer', tenant: tenantA.id },
+          { role: 'editor', tenant: tenantB.id },
+        ],
+      }
+      const owned = (await uploadMedia(employerOne, tenantA.id, 'reassign.png', await png(300, 300))) as Record<string, any>
+      const ownerOf = (doc: Record<string, any>) =>
+        typeof doc.organisation === 'object' ? doc.organisation?.id : doc.organisation
+      const reassign = (user: Actor) =>
+        payload.update({
+          collection: 'media',
+          data: { organisation: orgTwo.id },
+          id: owned.id,
+          overrideAccess: false,
+          user: user as never,
+        }) as Promise<Record<string, any>>
+
+      // Staff on another site does not make the employer staff here: the owner stays orgOne.
+      expect(ownerOf(await reassign(mixedUser))).toBe(orgOne.id)
+      // Staff of the file's own tenant can reassign.
+      expect(ownerOf(await reassign(editorA))).toBe(orgTwo.id)
+    })
+
     it('leaves media with no owner editable by staff only @S-398', async () => {
       const legacy = await payload.create({
         collection: 'media',
