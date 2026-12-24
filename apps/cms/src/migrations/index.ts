@@ -50,6 +50,7 @@ import * as migration_20261222_043322_employer_signup from './20261222_043322_em
 import * as migration_20261222_205911_latest_jobs_and_search_blocks from './20261222_205911_latest_jobs_and_search_blocks';
 import * as migration_20261222_231239_job_description_search_text from './20261222_231239_job_description_search_text';
 import * as migration_20261223_001355_job_editing_setting from './20261223_001355_job_editing_setting';
+import * as migration_20261224_003028_account_emails from './20261224_003028_account_emails';
 
 export const migrations = [
   {
@@ -310,6 +311,11 @@ export const migrations = [
   {
     up: migration_20261223_001355_job_editing_setting.up,
     down: migration_20261223_001355_job_editing_setting.down,
-    name: '20261223_001355_job_editing_setting'
+    name: '20261223_001355_job_editing_setting',
+  },
+  {
+    up: migration_20261224_003028_account_emails.up,
+    down: migration_20261224_003028_account_emails.down,
+    name: '20261224_003028_account_emails'
   },
 ];
