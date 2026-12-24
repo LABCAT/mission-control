@@ -17,6 +17,7 @@ export const TENANT_COOKIE = 'payload-tenant'
 
 export const PENDING_JOBS_LIMIT = 5
 export const RECENT_ORDERS_LIMIT = 5
+export const OVERDUE_ORDERS_LIMIT = 10
 
 export type DashboardJob = {
   id: number | string
@@ -41,12 +42,15 @@ export type DashboardTenant = {
   name: string
 }
 
+/** An invoiced order whose Xero invoice is past its due date and unpaid (S-096). */
+export type DashboardOverdueOrder = DashboardOrder & { overdueSince: null | string }
+
 export type SiteManagerDashboard = {
   jobCounts: { ended: number; live: number; pending: number }
   /** The resolved jobs collection slug, for links back into the admin. */
   jobsSlug: string
   /** Null only when a host leaves the orders collection out of its config. */
-  orders: null | { count: number; recent: DashboardOrder[]; slug: string }
+  orders: null | { count: number; overdue: { count: number; orders: DashboardOverdueOrder[] }; recent: DashboardOrder[]; slug: string }
   pendingJobs: DashboardJob[]
   tenant: DashboardTenant
 }
@@ -192,8 +196,21 @@ type OrdersArgs = {
 
 const loadOrders = async ({ as, ordersSlug, payload, tenantID }: OrdersArgs) => {
   const where = inTenant(tenantID)
-  const [count, recent] = await Promise.all([
+  // Unpaid and past due in Xero, as the payment sync last saw it; oldest first (S-096).
+  const overdueWhere: Where = {
+    and: [where, { status: { equals: 'invoiced' } }, { overdueSince: { exists: true } }],
+  }
+  const [count, overdueCount, overdue, recent] = await Promise.all([
     payload.count({ collection: ordersSlug, where, ...as }),
+    payload.count({ collection: ordersSlug, where: overdueWhere, ...as }),
+    payload.find({
+      collection: ordersSlug,
+      depth: 1,
+      limit: OVERDUE_ORDERS_LIMIT,
+      sort: 'overdueSince',
+      where: overdueWhere,
+      ...as,
+    }),
     payload.find({
       collection: ordersSlug,
       depth: 1,
@@ -204,25 +221,36 @@ const loadOrders = async ({ as, ordersSlug, payload, tenantID }: OrdersArgs) => 
     }),
   ])
 
+  type OrderDoc = {
+    currency?: unknown
+    id: number | string
+    organisation?: unknown
+    overdueSince?: unknown
+    status?: unknown
+    total?: unknown
+  }
+  const summary = (doc: unknown): DashboardOrder => {
+    const order = doc as OrderDoc
+
+    return {
+      currency: typeof order.currency === 'string' ? order.currency : null,
+      id: order.id,
+      organisation: relatedName(order.organisation),
+      status: String(order.status ?? ''),
+      totalMinor: typeof order.total === 'number' ? order.total : 0,
+    }
+  }
+
   return {
     count: count.totalDocs,
-    recent: recent.docs.map((doc) => {
-      const order = doc as {
-        currency?: unknown
-        id: number | string
-        organisation?: unknown
-        status?: unknown
-        total?: unknown
-      }
-
-      return {
-        currency: typeof order.currency === 'string' ? order.currency : null,
-        id: order.id,
-        organisation: relatedName(order.organisation),
-        status: String(order.status ?? ''),
-        totalMinor: typeof order.total === 'number' ? order.total : 0,
-      }
-    }),
+    overdue: {
+      count: overdueCount.totalDocs,
+      orders: overdue.docs.map((doc) => ({
+        ...summary(doc),
+        overdueSince: typeof (doc as OrderDoc).overdueSince === 'string' ? ((doc as OrderDoc).overdueSince as string) : null,
+      })),
+    },
+    recent: recent.docs.map(summary),
     slug: ordersSlug,
   }
 }

@@ -19,7 +19,7 @@
 meta:
   title: Mission Control features catalogue
   version: 1
-  updated: 2026-12-23
+  updated: 2026-12-24
   sources:
     - docs/migration/STATUS.md
     - docs/migration/PROPOSAL-ROLES.md
@@ -848,12 +848,14 @@ stories:
     story: "A site manager posts or edits a job for any organisation, and the organisation is invoiced."
     steps:
       - "Create a job in the admin and pick an organisation."
-    expected: "The job belongs to that organisation, appears in its dashboard, and the invoice goes to its billing details."
-    settings:
-      - organisations.allowAdminPosting
+      - "Press Invoice organisation on the job and pick a plan."
+    expected: "The job belongs to that organisation and appears in its dashboard. Pressing Invoice organisation raises the order from the plan's price on the server, for that organisation, and the invoice goes to its billing details, as for a job the organisation posted itself. Only the tenant's site managers can; an editor, an employer or another tenant's manager gets nothing. Asking twice returns the same order."
+    settings: []
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/checkout.integration.test.ts
+      - packages/payload-jobs/src/admin/InvoiceJobButton.test.ts
 
   # ---------------------------------------------------------------------------
   # Job page and applications
@@ -1210,14 +1212,15 @@ stories:
     steps:
       - "Buy a job pack, post a job and end it."
       - "Open History."
-    expected: "Every event is listed newest first with a running credit balance and links to the affected job or order."
+    expected: "Every event is listed newest first with a running credit balance and links to the affected job (its preview) or order (/account/orders/{id}, which only the organisation's own members can open)."
     settings:
       - billing.history
     mvp: true
-    status: planned
+    status: built
     tests:
       - packages/payload-jobs/src/account-jobs.integration.test.ts
       - packages/launchpad/src/account/index.test.ts
+      - apps/vwok/src/account-orders.test.ts
 
   - id: S-070
     area: Organisations
@@ -1840,13 +1843,16 @@ stories:
     story: "Xero payment sync marks an invoice paid and releases the job automatically."
     steps:
       - "Record the payment in Xero, then wait for the hourly sync."
-    expected: "The matching order becomes paid, the job releases, the email sends once, and overdue invoices are visible in the admin."
+    expected: "The matching order becomes paid with Xero's paid date, the job releases, the email sends once, and overdue invoices (past their due date with something owing) are listed on the site manager's dashboard, oldest first, for their own tenant only. A voided invoice cancels its order. Code merged (PJ-132), but the sync is off until a host sets `paymentSync` on the Xero add-on: enabling it in apps/cms is outstanding, so the story stays planned."
     settings:
       - xero.paymentSync
     mvp: true
     status: planned
     tests:
       - packages/payload-xero/src/payment-sync.test.ts
+      - packages/payload-jobs-xero/src/xero-invoicing.integration.test.ts
+      - packages/payload-jobs/src/admin/dashboard.test.ts
+      - packages/payload-jobs/src/admin/SiteManagerDashboard.test.tsx
 
   - id: S-097
     area: Commerce

@@ -15,14 +15,17 @@ import {
   resolveXeroInvoicing,
   queueXeroInvoiceSync,
   syncOrQueueXeroInvoice,
+  xeroPaymentSyncTask,
   type PayloadXeroOptions,
 } from '@mission-control/payload-xero'
 
 import { orderInvoiceEndpoints, type OrderInvoiceEndpointOptions } from './invoice-link'
 import { orderInvoiceAdapter, XERO_ADD_ON_KEY, type OrderInvoiceAdapterOptions } from './order-invoice'
+import { orderPaymentStore } from './payment-store'
 
 export * from './invoice-link'
 export * from './order-invoice'
+export * from './payment-store'
 export * from './seed'
 
 /** The admin component, resolved by the import map (PJ-58). */
@@ -46,6 +49,13 @@ export type PayloadJobsXeroOptions = Omit<OrderInvoiceAdapterOptions, 'registry'
   invoiceIssuer?: OrderInvoiceEndpointOptions['issuer']
   /** The link on the order's edit view in the admin. Defaults to on. */
   orderInvoiceLink?: boolean
+  /**
+   * Register the hourly Xero payment sync (S-096): paid invoices mark their orders paid and release
+   * the job, voided ones cancel the order, and overdue ones are flagged for the site manager's
+   * dashboard. Off unless a host turns it on, because it moves orders without a person; it needs
+   * `xero.oauth`, and a tenant that never connected Xero is skipped.
+   */
+  paymentSync?: boolean
   /**
    * payload-xero options (slugs, OAuth credentials, access). `scope` follows payload-jobs'
    * tenancy, and `invoicing` is this add-on's adapter.
@@ -145,8 +155,26 @@ export const payloadJobsXero =
     })
 
     const applied = await payloadXero(xeroOptions)(incoming)
+    const withSync: Config =
+      options.paymentSync && xeroOptions.oauth !== false && xeroOptions.oauth !== undefined
+        ? {
+            ...applied,
+            jobs: {
+              ...applied.jobs,
+              tasks: [
+                ...(applied.jobs?.tasks ?? []),
+                xeroPaymentSyncTask({
+                  collection: config.settingsSlug,
+                  oauth: xeroOptions.oauth,
+                  orders: ({ payload, settings }) =>
+                    orderPaymentStore({ ordersSlug: registry.context.slugs.orders, payload, settings }),
+                }),
+              ],
+            },
+          }
+        : applied
 
-    return invoiceLink ? withOrderInvoiceLink(applied, invoiceLink) : applied
+    return invoiceLink ? withOrderInvoiceLink(withSync, invoiceLink) : withSync
   }
 
 /**

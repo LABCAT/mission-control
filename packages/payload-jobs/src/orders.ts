@@ -355,6 +355,24 @@ export const orderStaffFieldAccess =
   }
 
 /**
+ * Read access for a field only staff see. With the order in hand it is checked against the
+ * order's own tenant. Payload also asks before it has one, to allow a query on the field (the
+ * overdue list), and then any site manager qualifies: the collection's own access still limits
+ * which orders come back.
+ */
+export const orderStaffReadFieldAccess =
+  (tenantScoped: boolean): FieldAccess =>
+  ({ doc, req }) => {
+    if (req.context?.[ORDER_SYSTEM_CONTEXT] === true) return true
+    const user = userOf(req)
+    if (!user) return true
+    const tenant = tenantIDOf(doc?.tenant)
+    if (tenant === null && doc === undefined) return isSuperAdmin(user) || hasAnyTenantRole(user, ORDER_STAFF_ROLES)
+
+    return isStaffFor(user, tenant, tenantScoped)
+  }
+
+/**
  * Fields only system code writes: the payment date comes from the payment itself (Xero's paid
  * date, or the moment the order is marked paid), never from a form.
  */
@@ -938,6 +956,11 @@ export const orderRules = ({
       delete next.coupon
     }
 
+    // mission-control: a paid, cancelled or failed order is no longer overdue (S-096).
+    if (to === 'paid' || to === 'cancelled' || to === 'failed') {
+      if (next.overdueSince || originalDoc?.overdueSince) next.overdueSince = null
+    }
+
     return { ...next, log, status: to }
   }
 
@@ -1220,6 +1243,18 @@ export const orderCollection = ({
               index: true,
               admin: {
                 description: 'Set when the order is paid (Xero’s paid date, or when it is marked paid).',
+                readOnly: true,
+              },
+            },
+            {
+              // mission-control: overdue Xero invoices (S-096). Written by the payment sync only; the
+              // organisation never sees it (the field is staff-read), and a paid or closed order has none.
+              name: 'overdueSince',
+              type: 'date',
+              access: { create: orderSystemFieldAccess, read: orderStaffReadFieldAccess(tenantScoped), update: orderSystemFieldAccess },
+              index: true,
+              admin: {
+                description: 'Set by the Xero payment sync when the invoice is past its due date and still owing. Cleared when it is paid or cancelled.',
                 readOnly: true,
               },
             },

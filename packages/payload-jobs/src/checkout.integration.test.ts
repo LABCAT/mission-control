@@ -12,6 +12,7 @@ import {
   previewCheckout,
   type CheckoutInput,
 } from './checkout'
+import { raiseJobOrderEndpoint } from './admin-posting'
 import { ApprovalError, approveJob, approveJobEndpoint, rejectJob, rejectJobEndpoint, releaseJobsOnSettle } from './approval'
 import { createEmailEventRegistry } from './email-engine/events'
 import { emailLogCollection } from './email-engine/log'
@@ -897,6 +898,65 @@ describe('checkout integration', () => {
       await expect(checkout(harness.tenantAdminA as never, { jobId: shopJob.id, planId: plans.b.id }, harness.tenantB.id)).rejects.toSatisfy(
         refused('not_found'),
       )
+    })
+
+    it('raises the order and invoice for a job a site manager posted for an organisation @S-046', async () => {
+      const manager = await makeUser('poster', [{ role: 'tenant-admin', tenant: harness.tenantA.id }])
+      const otherManager = await makeUser('poster-b', [{ role: 'tenant-admin', tenant: harness.tenantB.id }])
+      const editor = await makeUser('poster-editor', [{ role: 'editor', tenant: harness.tenantA.id }])
+
+      // The site manager posts it in the admin, under the organisation, as themselves.
+      const posted = (await payload.create({
+        collection: 'jobs',
+        data: { categories: [category.id], organisation: orgs.bank.id, status: 'draft', tenant: harness.tenantA.id, title: 'Posted by staff' },
+        overrideAccess: false,
+        user: manager as never,
+      })) as Doc
+      expect((posted.organisation as Doc).id ?? posted.organisation).toBe(orgs.bank.id)
+      expect(posted.order ?? null).toBeNull()
+
+      const endpoint = raiseJobOrderEndpoint({ ...options, slugs: DEFAULT_PAYLOAD_JOBS_SLUGS })
+      expect(endpoint).toMatchObject({ method: 'post', path: '/:id/invoice' })
+      const call = async (user: null | User, id: number, body: unknown) => {
+        const req = await createPayloadRequest({
+          payload,
+          req: { headers: new Headers(), json: async () => body, routeParams: { id: String(id) } } as never,
+          user: user as never,
+        })
+        const response = (await endpoint.handler(req)) as Response
+        return { body: (await response.json()) as Record<string, any>, status: response.status }
+      }
+      const input = { closeDate: null, planId: plans.regular.id }
+
+      // Only the tenant's site managers: not an editor, the organisation's owner, another tenant's manager or a visitor.
+      expect((await call(null, posted.id, input)).status).toBe(401)
+      expect((await call(editor, posted.id, input)).status).toBe(404)
+      expect((await call(users.stranger, posted.id, input)).status).toBe(404)
+      expect((await call(otherManager, posted.id, input)).status).toBe(404)
+      expect(await ordersOf(posted.id)).toHaveLength(0)
+
+      const eventsBefore = orderEvents.length
+      // An amount in the body is ignored: the plan is priced on the server.
+      const first = await call(manager, posted.id, { ...input, total: 1, useCredit: true })
+      expect(first.status).toBe(201)
+      expect(first.body).toMatchObject({ created: true, order: { paymentMethod: 'invoice', status: 'invoiced', total: 3900 } })
+
+      const [order] = await ordersOf(posted.id)
+      expect(order).toMatchObject({ organisation: orgs.bank.id, status: 'invoiced', tenant: harness.tenantA.id, total: 3900 })
+      expect((await read('jobs', posted.id)).order).toBe(order!.id)
+      expect((await read('jobs', posted.id)).plan).toBe(plans.regular.id)
+      // The invoice-sync adapters heard about it, as for any checkout, so Xero invoices the organisation.
+      expect(orderEvents.length).toBeGreaterThan(eventsBefore)
+      expect(orderEvents.some((event) => String(event.orderID) === String(order!.id) && event.kind === 'created')).toBe(true)
+      // The organisation sees it in its own history.
+      const history = await organisationHistory({ organisation: orgs.bank.id, payload })
+      expect(history.entries.some((entry) => entry.kind === 'order' && String(entry.order?.id) === String(order!.id))).toBe(true)
+
+      // Repeating it is the same order; a different plan is refused.
+      expect((await call(manager, posted.id, input)).status).toBe(200)
+      expect(await ordersOf(posted.id)).toHaveLength(1)
+      expect((await call(manager, posted.id, { ...input, planId: plans.free.id })).body.error.code).toBe('already_checked_out')
+      expect((await call(manager, posted.id, { planId: 'x y' })).body.error.code).toBe('invalid_request')
     })
 
     it('refuses jobs that are no longer drafts or pending @S-152', async () => {

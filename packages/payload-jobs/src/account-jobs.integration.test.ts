@@ -117,7 +117,7 @@ describe('account jobs and history endpoints', () => {
 
   /** The job form: a request as `user` with a JSON body, on the tenant named by `slug`. */
   const form = async (
-    path: 'jobs' | 'jobs/:id',
+    path: 'jobs' | 'jobs/:id' | 'orders/:id',
     method: 'get' | 'post',
     { bare = false, body: given, id, key = keyA, slug = harness.tenantA.slug, user = users.owner as null | User }: { bare?: boolean; body?: Record<string, unknown>; id?: number | string; key?: string; slug?: string; user?: null | User } = {},
   ) => {
@@ -780,6 +780,43 @@ describe('account jobs and history endpoints', () => {
     expect((await form('jobs', 'post', { body: { title: 'x' }, user: users.seeker })).status).toBe(403)
     expect((await form('jobs', 'post', { body: { title: 'x' }, user: users.noOrg })).status).toBe(404)
     expect((await form('jobs', 'post', { body: { title: 'x' }, key: '' })).status).toBe(401)
+  })
+
+  it('shows an order the history links to, to its own organisation only @S-069', async () => {
+    const order = (await harness.payload.create({
+      collection: 'orders',
+      data: {
+        currency: 'VUV', discount: 0, jobs: [jobs.brewLive.id], organisation: orgs.brew.id, paymentMethod: 'invoice',
+        paymentProvider: 'invoice', status: 'invoiced', subtotal: 3900, tax: 0, tenant: harness.tenantA.id, total: 3900,
+      },
+      overrideAccess: true,
+    })) as Doc
+    const liveTitle = ((await harness.payload.findByID({ collection: 'jobs', depth: 0, id: jobs.brewLive.id, overrideAccess: true })) as Doc).title
+    const read = (user: null | User, id: number | string, tenantKey = keyA) => form('orders/:id', 'get', { id, key: tenantKey, user })
+
+    const own = await read(users.owner, order.id)
+    expect(own.status).toBe(200)
+    expect(own.body.order).toMatchObject({
+      currency: 'VUV', id: order.id, jobs: [{ id: jobs.brewLive.id, status: 'published', title: liveTitle }], status: 'invoiced', total: 3900,
+    })
+    // The member's view: no staff log, no invoice-sync references.
+    expect(Object.keys(own.body.order).sort()).toEqual(['couponCode', 'createdAt', 'currency', 'discount', 'id', 'jobs', 'paymentMethod', 'status', 'subtotal', 'tax', 'total'])
+    expect((await read(users.member, order.id)).status).toBe(200)
+
+    // Another organisation, another tenant, a seeker, a signed-out visitor and a made-up id learn nothing.
+    expect((await read(users.stranger, order.id)).status).toBe(404)
+    expect([401, 403]).toContain((await read(users.owner, order.id, keyB)).status)
+    expect((await read(users.seeker, order.id)).status).toBe(403)
+    expect((await read(null, order.id)).status).toBe(401)
+    expect((await read(users.owner, 999_999)).status).toBe(404)
+    expect((await read(users.owner, 'nope')).status).toBe(404)
+
+    // The history entry names the order and the job, so the page can link to both.
+    const history = await call('history')
+    const entry = (history.body.entries as Doc[]).find((item) => item.kind === 'order' && item.order?.id === order.id)
+    expect(entry).toBeTruthy()
+    const jobEntry = (history.body.entries as Doc[]).find((item) => item.kind === 'job' && item.job?.id === jobs.brewLive.id)
+    expect(jobEntry?.job).toMatchObject({ id: jobs.brewLive.id, title: liveTitle })
   })
 
   it('returns the organisation’s history to its members only @S-069', async () => {

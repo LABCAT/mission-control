@@ -4665,63 +4665,6 @@
           "notNull": false,
           "default": 90
         },
-        "email_transport_provider": {
-          "name": "email_transport_provider",
-          "type": "enum_tenants_email_transport_provider",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": false,
-          "default": "'cloudflare'"
-        },
-        "email_transport_smtp_host": {
-          "name": "email_transport_smtp_host",
-          "type": "varchar",
-          "primaryKey": false,
-          "notNull": false,
-          "default": "'smtp.gmail.com'"
-        },
-        "email_transport_smtp_port": {
-          "name": "email_transport_smtp_port",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false,
-          "default": 465
-        },
-        "email_transport_smtp_secure": {
-          "name": "email_transport_smtp_secure",
-          "type": "enum_tenants_email_transport_smtp_secure",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": false,
-          "default": "'tls'"
-        },
-        "email_transport_smtp_auth": {
-          "name": "email_transport_smtp_auth",
-          "type": "enum_tenants_email_transport_smtp_auth",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": false,
-          "default": "'password'"
-        },
-        "email_transport_smtp_username": {
-          "name": "email_transport_smtp_username",
-          "type": "varchar",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "email_transport_smtp_credentials_saved": {
-          "name": "email_transport_smtp_credentials_saved",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": false,
-          "default": false
-        },
-        "email_transport_smtp_encrypted": {
-          "name": "email_transport_smtp_encrypted",
-          "type": "varchar",
-          "primaryKey": false,
-          "notNull": false
-        },
         "add_ons": {
           "name": "add_ons",
           "type": "jsonb",
@@ -18648,6 +18591,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "overdue_since": {
+          "name": "overdue_since",
+          "type": "timestamp(3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "legacy_id": {
           "name": "legacy_id",
           "type": "numeric",
@@ -18765,6 +18714,21 @@
           "columns": [
             {
               "expression": "paid_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "orders_overdue_since_idx": {
+          "name": "orders_overdue_since_idx",
+          "columns": [
+            {
+              "expression": "overdue_since",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -27688,30 +27652,6 @@
         "gone"
       ]
     },
-    "public.enum_tenants_email_transport_provider": {
-      "name": "enum_tenants_email_transport_provider",
-      "schema": "public",
-      "values": [
-        "cloudflare",
-        "smtp"
-      ]
-    },
-    "public.enum_tenants_email_transport_smtp_secure": {
-      "name": "enum_tenants_email_transport_smtp_secure",
-      "schema": "public",
-      "values": [
-        "starttls",
-        "tls"
-      ]
-    },
-    "public.enum_tenants_email_transport_smtp_auth": {
-      "name": "enum_tenants_email_transport_smtp_auth",
-      "schema": "public",
-      "values": [
-        "password",
-        "xoauth2"
-      ]
-    },
     "public.enum_organisations_type": {
       "name": "enum_organisations_type",
       "schema": "public",
@@ -28204,6 +28144,6 @@
     "tables": {},
     "columns": {}
   },
-  "id": "d42c4f7b-b319-4f62-8ff2-1751875ba831",
+  "id": "cbbc2273-1882-472b-8d4d-c32b59831c7f",
   "prevId": "00000000-0000-0000-0000-000000000000"
 }
