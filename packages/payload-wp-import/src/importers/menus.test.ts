@@ -163,7 +163,7 @@ describe('menu item mapping @S-262', () => {
   })
 })
 
-describe('menus import run @S-262', () => {
+describe('menus import run @S-262 @S-133', () => {
   it('creates the three menus, one per location, and links the imported pages', async () => {
     const { store, summary } = await run()
 

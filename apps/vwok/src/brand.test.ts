@@ -84,7 +84,7 @@ describe('robots.txt @S-124', () => {
     expect(aiGroup(blocked).split('\n')).toContain('Disallow: /')
   })
 
-  it('follows the tenant’s AI-crawler setting, not the deployment switch @S-124', () => {
+  it('follows the tenant’s AI-crawler setting, not the deployment switch @S-124 @S-128', () => {
     const env = { AI_CRAWLERS_ALLOWED: 'true' }
     // A tenant that turned crawlers off is the answer, even on a deployment that allows them.
     expect(allowAiCrawlersFor({ env, settings: { allowAiCrawlers: false, name: 'Vanuatu Wok', slug: 'vwok' } })).toBe(false)

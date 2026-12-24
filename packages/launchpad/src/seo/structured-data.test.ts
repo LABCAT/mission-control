@@ -333,7 +333,7 @@ describe('organisationStructuredData @S-346', () => {
   })
 })
 
-describe('jobStructuredData @S-347', () => {
+describe('jobStructuredData @S-347 @S-048', () => {
   it('keeps the posting and adds the trail', () => {
     expect(jobStructuredData({ siteUrl: SITE, view: jobView() })).toMatchSnapshot()
   })

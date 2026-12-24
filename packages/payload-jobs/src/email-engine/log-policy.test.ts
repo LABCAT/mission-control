@@ -9,7 +9,7 @@ import {
   monthRange,
 } from './log-policy'
 
-describe('maskEmail @S-184', () => {
+describe('maskEmail @S-184 @S-113', () => {
   it('keeps the first letter and the domain', () => {
     expect(maskEmail('jane@example.com')).toBe('j***@example.com')
     expect(maskEmail('J.Smith+tag@Mail.Example.org')).toBe('J***@Mail.Example.org')
@@ -30,7 +30,7 @@ describe('maskEmail @S-184', () => {
   })
 })
 
-describe('logRetention @S-184', () => {
+describe('logRetention @S-184 @S-113 @S-143', () => {
   it('defaults to the founder decision: 90 days visible, 12 months kept', () => {
     expect(logRetention(null)).toEqual({ deleteMonths: 12, visibleDays: 90 })
     expect(DEFAULT_LOG_VISIBLE_DAYS).toBe(90)
@@ -59,7 +59,7 @@ describe('logRetention @S-184', () => {
   })
 })
 
-describe('logCutoffs @S-184', () => {
+describe('logCutoffs @S-184 @S-113', () => {
   const now = new Date('2026-11-24T03:30:00Z')
 
   it('masks rows older than the visible period, to the second', () => {

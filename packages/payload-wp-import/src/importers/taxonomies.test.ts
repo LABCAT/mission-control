@@ -102,7 +102,7 @@ describe('volunteerTermIDs', () => {
 })
 
 describe('importableTerms', () => {
-  it('sanitises names and keeps the legacy term_id as legacyId', async () => {
+  it('sanitises names and keeps the legacy term_id as legacyId @S-129', async () => {
     const terms = await readTaxonomyTerms(readerFor(), LEGACY_TAXONOMY_KEYS['job-categories'])
     const rows = importableTerms(terms)
 

@@ -32,7 +32,7 @@ import {
 const NOW = new Date('2026-11-23T03:30:00.000Z')
 
 describe('retention periods', () => {
-  it('defaults to the 12 months the old site kept applications for @S-300', () => {
+  it('defaults to the 12 months the old site kept applications for @S-300 @S-143', () => {
     expect(DEFAULT_APPLICATION_RETENTION_MONTHS).toBe(12)
     expect(applicationRetentionMonths(null)).toBe(12)
     expect(applicationRetentionMonths({})).toBe(12)

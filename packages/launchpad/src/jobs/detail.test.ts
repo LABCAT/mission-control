@@ -63,7 +63,7 @@ describe('job page paths @S-280', () => {
   })
 })
 
-describe('job page state @S-282 @S-283', () => {
+describe('job page state @S-282 @S-283 @S-054 @S-055', () => {
   it('keeps a published job with no expiry live', () => {
     expect(jobPageState({ now: NOW, settings: settings(), status: 'published' })).toBe('live')
   })
@@ -254,7 +254,7 @@ describe('organisationPagePath @S-281', () => {
   })
 })
 
-describe('JobPosting structured data @S-284', () => {
+describe('JobPosting structured data @S-284 @S-048', () => {
   const detail = toJobDetail(published, { descriptionHtml: '<p>Run <strong>the</strong> kitchen</p>' })!
 
   it('maps a live job, with the organisation and address a search engine needs', () => {

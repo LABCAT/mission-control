@@ -102,7 +102,7 @@ describe('PageView', () => {
     expect(await draw(withBlock({ rssLink: false }))).not.toContain('href="/jobs/feed"')
   })
 
-  it('renders the site menus in the header and footer @S-295', async () => {
+  it('renders the site menus in the header and footer @S-295 @S-002', async () => {
     const html = await container.renderToString(PageView, {
       props: { components, menus, tenant, view },
     })

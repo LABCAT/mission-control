@@ -450,7 +450,7 @@ describe('apply body size and abuse controls @S-368', () => {
 })
 
 describe('apply emails', () => {
-  it('sends the application to the employer, a copy to the applicant and a copy to the admin @S-367', async () => {
+  it('sends the application to the employer, a copy to the applicant and a copy to the admin @S-367 @S-051 @S-111', async () => {
     const { call, sent } = await harness()
     await call(goodForm({ coverLetter: file('letter.pdf') }))
 

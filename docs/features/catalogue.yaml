@@ -19,7 +19,7 @@
 meta:
   title: Mission Control features catalogue
   version: 1
-  updated: 2026-12-22
+  updated: 2026-12-23
   sources:
     - docs/migration/STATUS.md
     - docs/migration/PROPOSAL-ROLES.md
@@ -41,7 +41,7 @@ stories:
       - home.blocks
       - jobs.listingOrder
     mvp: true
-    status: planned
+    status: built
     tests:
       - packages/payload-jobs/src/index.test.ts
       - apps/vwok/src/components/JobSearchBlock.test.ts
@@ -57,8 +57,10 @@ stories:
     settings:
       - site.menus
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/launchpad/src/components/PageView.test.ts
+      - packages/launchpad/src/pages/menus.test.ts
 
   - id: S-003
     area: Public site
@@ -588,7 +590,7 @@ stories:
     settings:
       - jobs.closeDateMaxDays
     mvp: true
-    status: planned
+    status: built
     tests:
       - packages/payload-jobs/src/checkout.test.ts
       - packages/payload-jobs/src/checkout.integration.test.ts
@@ -684,7 +686,7 @@ stories:
     settings:
       - plans.coupons
     mvp: true
-    status: planned
+    status: built
     tests:
       - packages/payload-jobs/src/coupons.test.ts
       - packages/payload-jobs/src/checkout.integration.test.ts
@@ -794,12 +796,15 @@ stories:
     settings:
       - jobs.allowEndEarly
     mvp: true
-    status: planned
+    status: built
     tests:
       - packages/payload-jobs/src/checkout.integration.test.ts
       - packages/launchpad/src/account/index.test.ts
       - apps/vwok/src/account-handlers.test.ts
       - packages/payload-jobs/src/account-jobs.integration.test.ts
+      - packages/payload-jobs/src/credits.test.ts
+      - packages/payload-jobs/src/job-actions.test.ts
+      - packages/payload-jobs/src/job-status.test.ts
 
   - id: S-045
     area: Job posting
@@ -854,8 +859,11 @@ stories:
     settings:
       - seo.structuredData
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - apps/vwok/src/job-route.test.ts
+      - packages/launchpad/src/jobs/detail.test.ts
+      - packages/launchpad/src/seo/structured-data.test.ts
 
   - id: S-049
     area: Applications
@@ -905,8 +913,9 @@ stories:
     settings:
       - applications.adminCopy
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/apply.test.ts
 
   - id: S-052
     area: Applications
@@ -936,13 +945,14 @@ stories:
     settings:
       - jobs.savedJobs
     mvp: true
-    status: planned
+    status: built
     tests:
       - packages/payload-jobs/src/saved-jobs-endpoints.test.ts
       - packages/payload-jobs/src/saved-jobs.integration.test.ts
       - packages/launchpad/src/saved-jobs/saved-jobs.test.ts
       - packages/launchpad/src/saved-jobs/state.test.ts
       - apps/vwok/src/saved-jobs-handlers.test.ts
+      - packages/launchpad/src/components/components.test.ts
 
   - id: S-054
     area: Job page
@@ -954,8 +964,10 @@ stories:
     settings:
       - jobs.expiredMode
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/launchpad/demo/build.test.ts
+      - packages/launchpad/src/jobs/detail.test.ts
 
   - id: S-055
     area: Job page
@@ -967,8 +979,10 @@ stories:
     settings:
       - jobs.goneAfterMonths
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - apps/vwok/src/job-route.test.ts
+      - packages/launchpad/src/jobs/detail.test.ts
 
   - id: S-056
     area: Job page
@@ -1022,7 +1036,7 @@ stories:
     settings:
       - organisations.profile
     mvp: true
-    status: planned
+    status: built
     tests:
       - packages/payload-jobs/src/account-organisation.integration.test.ts
       - packages/payload-jobs/src/organisation-profile.test.ts
@@ -1115,7 +1129,7 @@ stories:
     settings:
       - organisations.pagesPublicByDefault
     mvp: true
-    status: planned
+    status: built
     tests:
       - packages/payload-jobs/src/account-organisation.integration.test.ts
       - packages/payload-jobs/src/organisation-profile.test.ts
@@ -1132,7 +1146,7 @@ stories:
     settings:
       - organisations.pageApproval
     mvp: true
-    status: planned
+    status: built
     tests:
       - packages/payload-jobs/src/account-organisation.integration.test.ts
 
@@ -1178,7 +1192,7 @@ stories:
     settings:
       - billing.history
     mvp: true
-    status: planned
+    status: built
     tests:
       - packages/payload-jobs/src/account-jobs.integration.test.ts
       - packages/launchpad/src/account/index.test.ts
@@ -1221,8 +1235,9 @@ stories:
     settings:
       - organisations.accountDeletion
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/anonymise-user.test.ts
 
   - id: S-073
     area: Organisations
@@ -1821,8 +1836,10 @@ stories:
     settings:
       - billing.refundCreditBeforePublish
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/checkout.integration.test.ts
+      - packages/payload-jobs/src/credits.integration.test.ts
 
   - id: S-098
     area: Commerce
@@ -1834,8 +1851,9 @@ stories:
     settings:
       - billing.creditsExpire
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/credits.integration.test.ts
 
   - id: S-099
     area: Commerce
@@ -1861,8 +1879,9 @@ stories:
     settings:
       - billing.memberCanBuy
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/checkout.integration.test.ts
 
   - id: S-146
     area: Commerce
@@ -2052,8 +2071,9 @@ stories:
     settings:
       - email.templates
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/email-engine/email-engine.integration.test.ts
 
   - id: S-108
     area: Emails
@@ -2106,8 +2126,9 @@ stories:
     settings:
       - applications.adminCopy
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/apply.test.ts
 
   - id: S-112
     area: Emails
@@ -2133,8 +2154,10 @@ stories:
     settings:
       - email.logRetentionMonths
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/email-engine/email-engine.integration.test.ts
+      - packages/payload-jobs/src/email-engine/log-policy.test.ts
 
   - id: S-114
     area: Emails
@@ -2607,8 +2630,10 @@ stories:
     settings:
       - seo.overrides
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/launchpad/src/components/components.test.ts
+      - packages/launchpad/src/organisations/organisations.test.ts
 
   - id: S-128
     area: SEO and URLs
@@ -2620,8 +2645,11 @@ stories:
     settings:
       - seo.aiCrawlers
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - apps/vwok/src/brand.test.ts
+      - apps/vwok/src/llms.test.ts
+      - packages/launchpad/src/seo/llms-serve.test.ts
 
   # ---------------------------------------------------------------------------
   # Import and cutover
@@ -2637,8 +2665,11 @@ stories:
     settings:
       - import.taxonomies
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-wp-import/src/importers/jobs.test.ts
+      - packages/payload-wp-import/src/importers/locations.test.ts
+      - packages/payload-wp-import/src/importers/taxonomies.test.ts
 
   - id: S-130
     area: Import and cutover
@@ -2692,8 +2723,12 @@ stories:
     settings:
       - import.content
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-wp-import/src/importers/alerts.test.ts
+      - packages/payload-wp-import/src/importers/menus.test.ts
+      - packages/payload-wp-import/src/importers/pages.test.ts
+      - packages/payload-wp-import/src/importers/site-settings.test.ts
 
   - id: S-134
     area: Import and cutover
@@ -2705,8 +2740,9 @@ stories:
     settings:
       - import.verification
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-wp-import/src/verify/verify.test.ts
 
   - id: S-148
     area: Import and cutover
@@ -3004,8 +3040,11 @@ stories:
       - retention.formsDays
       - email.logRetentionMonths
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/email-engine/log-policy.test.ts
+      - packages/payload-jobs/src/forms.test.ts
+      - packages/payload-jobs/src/retention.test.ts
 
   - id: S-144
     area: Admin

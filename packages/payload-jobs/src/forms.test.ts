@@ -25,7 +25,7 @@ const contactForm: FormDefinition = {
 }
 
 describe('formRetentionDays', () => {
-  it('defaults to 90 days when the tenant has not chosen @S-322', () => {
+  it('defaults to 90 days when the tenant has not chosen @S-322 @S-143', () => {
     expect(DEFAULT_FORM_RETENTION_DAYS).toBe(90)
     expect(formRetentionDays(null)).toBe(90)
     expect(formRetentionDays({})).toBe(90)
