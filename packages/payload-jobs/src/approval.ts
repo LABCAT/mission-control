@@ -24,7 +24,7 @@ import { DEFAULT_PAYLOAD_JOBS_SLUGS, type PayloadJobsCollectionSlugs } from './s
  */
 
 export class ApprovalError extends Error {
-  readonly code: 'not_found' | 'forbidden' | 'not_awaiting_approval' | 'not_checked_out'
+  readonly code: 'not_found' | 'forbidden' | 'not_awaiting_approval' | 'not_checked_out' | 'reason_required'
   readonly status: number
 
   constructor(code: ApprovalError['code'], message: string, status: number) {
@@ -153,13 +153,15 @@ const setStatus = async ({
   slugs,
   status,
   system,
+  extra = {},
 }: {
+  extra?: Record<string, unknown>
   jobID: number | string
   note: string
   payload: Payload
   req: PayloadRequest
   slugs: PayloadJobsCollectionSlugs
-  status: 'published'
+  status: 'draft' | 'published'
   /** The rule decided, not a person: logged as the system. A site manager's approval is not. */
   system: boolean
 }): Promise<Doc> =>
@@ -170,7 +172,7 @@ const setStatus = async ({
     async () =>
       (await payload.update({
         collection: slugs.jobs as CollectionSlug,
-        data: { status } as never,
+        data: { ...extra, status } as never,
         depth: 0,
         id: jobID,
         overrideAccess: true,
@@ -317,6 +319,85 @@ export const approveJob = async ({
   return { changed: true, organisationTrusted, status: String(updated.status ?? 'published') }
 }
 
+/** The longest reason a site manager may give; the employer reads it on their dashboard. */
+export const REJECTION_REASON_MAX = 1000
+
+export type RejectJobArgs = ApproveJobArgs & { reason: unknown }
+
+export type RejectJobResult = { changed: boolean; reason: string; status: string }
+
+/**
+ * A site manager rejects a pending job (S-116): it goes back to a draft, so it stays off the site
+ * and the employer can fix it and submit again. The reason is required, stored on the job
+ * (`rejectionReason`, `rejectedAt`) and shown to the employer. Same access as `approveJob`.
+ */
+export const rejectJob = async ({
+  jobId,
+  payload,
+  reason,
+  req,
+  slugs = DEFAULT_PAYLOAD_JOBS_SLUGS,
+  tenantID,
+  user,
+}: RejectJobArgs): Promise<RejectJobResult> => {
+  const actor = user === undefined ? ((req.user as MissionControlUser | null) ?? null) : user
+  const job = (await payload.findByID({
+    collection: slugs.jobs as CollectionSlug,
+    depth: 0,
+    disableErrors: true,
+    id: jobId,
+    overrideAccess: true,
+    req,
+  })) as Doc | null
+
+  const jobTenant = tenantIDOf(job?.tenant)
+  if (!job || (tenantID !== undefined && tenantID !== null && String(jobTenant) !== String(tenantID))) {
+    throw new ApprovalError('not_found', 'Job not found', 404)
+  }
+  if (!actor || isSeekerOnly(actor)) throw new ApprovalError('not_found', 'Job not found', 404)
+
+  const allowed =
+    isSuperAdmin(actor) ||
+    (jobTenant !== null
+      ? hasTenantRole(actor, jobTenant, JOB_STAFF_ROLES)
+      : hasAnyTenantRole(actor, JOB_STAFF_ROLES))
+  if (!allowed) throw new ApprovalError('not_found', 'Job not found', 404)
+
+  const text = typeof reason === 'string' ? reason.trim() : ''
+  if (!text) throw new ApprovalError('reason_required', 'Give the employer a reason for rejecting this job', 400)
+  if (text.length > REJECTION_REASON_MAX) {
+    throw new ApprovalError('reason_required', `Keep the reason under ${REJECTION_REASON_MAX} characters`, 400)
+  }
+
+  if (job.status !== 'pending') {
+    throw new ApprovalError('not_awaiting_approval', `A ${String(job.status)} job is not waiting for approval`, 409)
+  }
+
+  await setStatus({
+    extra: { rejectedAt: new Date().toISOString(), rejectionReason: text },
+    jobID: job.id,
+    note: 'Rejected by a site manager',
+    payload,
+    req,
+    slugs,
+    status: 'draft',
+    system: false,
+  })
+
+  // Audit (S-122): who rejected which job. The reason stays on the job; the entry keeps ids and its length.
+  await recordAdminAction({
+    action: AUDIT_ACTIONS.jobReject,
+    actor,
+    detail: { reasonLength: text.length },
+    payload,
+    req,
+    targetID: job.id,
+    tenantID: jobTenant,
+  })
+
+  return { changed: true, reason: text, status: 'draft' }
+}
+
 /**
  * Release the jobs an order pays for once the rule lets them go live (a paid invoice, an
  * approval, an immediate publish). System code calls this from checkout and from the order
@@ -424,4 +505,47 @@ export const approveJobEndpoint = ({
   },
   method: 'post',
   path: '/:id/approve',
+})
+
+/** `POST /api/<jobs>/:id/reject` with `{ "reason": "..." }` for the admin button and any later client. */
+export const rejectJobEndpoint = ({
+  slugs = DEFAULT_PAYLOAD_JOBS_SLUGS,
+  tenantScoped = true,
+}: {
+  slugs?: PayloadJobsCollectionSlugs
+  tenantScoped?: boolean
+} = {}): Endpoint => ({
+  handler: async (req) => {
+    const id = req.routeParams?.id
+    if (typeof id !== 'string' && typeof id !== 'number') {
+      return Response.json({ error: { code: 'invalid_request', message: 'Job id is required' } }, { status: 400 })
+    }
+
+    let reason: unknown
+    try {
+      reason = ((await req.json?.()) as { reason?: unknown } | null)?.reason
+    } catch {
+      reason = undefined
+    }
+
+    try {
+      const result = await rejectJob({
+        jobId: id,
+        payload: req.payload,
+        reason,
+        req,
+        slugs,
+        ...(tenantScoped ? {} : { tenantID: null }),
+      })
+      return Response.json(result, { headers: { 'Cache-Control': 'private, no-store' } })
+    } catch (error) {
+      if (error instanceof ApprovalError) {
+        return Response.json({ error: { code: error.code, message: error.message } }, { status: error.status })
+      }
+      req.payload.logger.error({ err: error, msg: 'reject job failed' })
+      return Response.json({ error: { code: 'server_error', message: 'Something went wrong.' } }, { status: 500 })
+    }
+  },
+  method: 'post',
+  path: '/:id/reject',
 })

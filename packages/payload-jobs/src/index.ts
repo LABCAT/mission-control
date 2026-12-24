@@ -27,7 +27,7 @@ import {
 } from './forms'
 import { withViewAs } from './view-as'
 import { DASHBOARD_COMPONENT_PATH, type SiteManagerAdminOptions } from './admin'
-import { approveJobEndpoint, releaseJobsOnSettle } from './approval'
+import { approveJobEndpoint, rejectJobEndpoint, releaseJobsOnSettle } from './approval'
 import {
   AUDIT_ACTIONS,
   auditMarkPaid,
@@ -926,6 +926,7 @@ const jobBoardPlugin =
       endpoints: [
         ...(Array.isArray(baseJobs.endpoints) ? baseJobs.endpoints : []),
         approveJobEndpoint({ slugs, tenantScoped: tenancy === 'multi' }),
+        rejectJobEndpoint({ slugs, tenantScoped: tenancy === 'multi' }),
         ...jobActionEndpoints({ slugs, tenantScoped: tenancy === 'multi', tenantsSlug }),
       ],
     }

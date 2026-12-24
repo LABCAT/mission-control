@@ -1,6 +1,7 @@
 export { RemovePersonalDataButton } from '../admin/RemovePersonalDataButton'
 export { ViewAsUserButton } from '../admin/ViewAsUserButton'
 export { ApproveJobButton } from '../admin/ApproveJobButton'
+export { RejectJobButton } from '../admin/RejectJobButton'
 export { DeleteApplicantData } from '../admin/DeleteApplicantData'
 export { EmailSubjectField } from '../admin/EmailSubjectField'
 export { MergeOrganisationsButton } from '../admin/MergeOrganisationsButton'
