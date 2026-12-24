@@ -11,9 +11,11 @@ export type JobForm = {
   applicationsRecipient: string
   applyOnline: boolean
   categories: (number | string)[]
+  /** The site froze categories after posting (S-028): a live job shows them read-only. */
+  categoriesLocked: boolean
   companyName: string
   companyUrl: string
-  /** Plain text. `descriptionPlain` is false when the saved description has formatting a text box would flatten. */
+  /** The description as the form's text markup (S-027). `descriptionPlain` is false when it has formatting that markup cannot keep. */
   description: string
   descriptionPlain: boolean
   displayedSalary: string
@@ -24,6 +26,8 @@ export type JobForm = {
   locationDetails: string
   /** The attached PDF's file name (S-034); null when there is none. */
   pdfName: null | string
+  /** The salary band's id; empty lets a volunteer job type default to Voluntary (S-029). */
+  salaryBand: null | number | string
   /** `published` when the employer is editing a live job (S-042); anything else is a draft being made. */
   status: string
   title: string
@@ -33,6 +37,7 @@ export const EMPTY_JOB_FORM: JobForm = {
   applicationsRecipient: '',
   applyOnline: true,
   categories: [],
+  categoriesLocked: false,
   companyName: '',
   companyUrl: '',
   description: '',
@@ -44,6 +49,7 @@ export const EMPTY_JOB_FORM: JobForm = {
   location: [],
   locationDetails: '',
   pdfName: null,
+  salaryBand: null,
   status: 'draft',
   title: '',
 }
@@ -111,6 +117,7 @@ const formOf = (job: Record<string, any>): JobForm => ({
   applicationsRecipient: text(job.applicationsRecipient),
   applyOnline: job.applyOnline !== false,
   categories: idList(job.categories),
+  categoriesLocked: job.categoriesLocked === true,
   companyName: text(job.companyName),
   companyUrl: text(job.companyUrl),
   description: text(job.description),
@@ -122,6 +129,7 @@ const formOf = (job: Record<string, any>): JobForm => ({
   location: idList(job.location),
   locationDetails: text(job.locationDetails),
   pdfName: typeof job.pdf?.filename === 'string' && job.pdf.filename ? job.pdf.filename : job.pdf ? 'PDF attached' : null,
+  salaryBand: typeof job.salaryBand === 'number' || typeof job.salaryBand === 'string' ? job.salaryBand : null,
   status: text(job.status) || 'draft',
   title: text(job.title),
 })
@@ -148,7 +156,7 @@ export type SaveJobFormResult =
 export const saveJobForm = async (
   client: JobFormClient,
   token: string,
-  input: Omit<JobForm, 'descriptionPlain' | 'id' | 'pdfName' | 'status'> & { id?: null | string },
+  input: Omit<JobForm, 'categoriesLocked' | 'descriptionPlain' | 'id' | 'pdfName' | 'status'> & { id?: null | string },
 ): Promise<SaveJobFormResult> => {
   if (input.id && !SAFE_ID.test(input.id)) return { code: 'not_found', ok: false, problems: [] }
 

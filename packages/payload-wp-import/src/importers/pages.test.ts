@@ -185,7 +185,7 @@ describe('home page blocks @S-261', () => {
   })
 })
 
-describe('pages import run @S-260', () => {
+describe('pages import run @S-260 @S-133', () => {
   it('adopts the seeded system pages instead of creating duplicates', async () => {
     const { store, summary } = await run()
 

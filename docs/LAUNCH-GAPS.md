@@ -65,6 +65,8 @@ Ranked by launch impact. Each ticket is independent unless it says otherwise.
 
 Merged PRs flipped S-013..S-018, S-020, S-024, S-026, S-047, S-052, S-068 and S-137 to `built`. These planned stories also have tagged tests that prove them: **S-031, S-037, S-044, S-053, S-069, S-127**. S-096 and S-136 have tagged tests but are only partly built, so they stay `planned`. S-122 is now `built` (PJ-125). The `Built` rows below that are still `planned` and need a `@S-` tag on their existing tests, because CI fails an MVP `built` story with none. Re-point each to the finer story that already proves it.
 
+PJ-127 flipped S-001, S-031, S-037, S-044, S-051, S-053, S-054, S-055, S-065, S-066, S-072, S-097, S-100, S-113, S-127, S-128, S-129, S-133, S-134 and S-143 to `built`, tagging the existing tests that prove them. The other `Built` rows stay `planned` until a test proves their expected text (S-069 stays planned because the history has no links to the job or order, S-048 because the JobPosting data carries no salary, S-059 because no test shows the organisation images served from R2, S-111 because no test shows the admin copy is on for vwok, S-098 because no test shows credits remain when expiry is off, S-107 because no test asserts the tenant logo and footer in the email, and S-002 because no test covers keyboard access to the menus; for example S-008 locale switcher, S-010 tenant isolation, S-021 alerts and sitemap, S-036, S-040/S-067, S-041 waiting message, S-056 reserved space, S-057 R2 cache, S-094 due date, S-099, S-103 invoice label, S-112 reply-to, S-125 OG tags, S-135 every form).
+
 ## Per-story findings
 
 Verdicts: **Built** = the code and a test exist; **Partly** = something real exists, the note says what is missing; **Missing** = nothing found.

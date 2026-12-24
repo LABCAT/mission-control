@@ -372,7 +372,7 @@ describe('checkout integration', () => {
       await payload.update({ collection: 'organisations', data: { trusted: false } as never, id: orgs.brew.id, ...system })
     })
 
-    it('cancels a pending job and refunds its reserved credit exactly once @S-044', async () => {
+    it('cancels a pending job and refunds its reserved credit exactly once @S-044 @S-097', async () => {
       await giveCredits(orgs.brew, 1)
       await payload.update({ collection: 'tenants', data: { jobPublication: { ...DEFAULT_PUBLICATION_SETTINGS, moderation: 'always' } } as never, id: harness.tenantA.id, ...system })
       const listing = await job(orgs.brew)
@@ -812,7 +812,7 @@ describe('checkout integration', () => {
       expect(result).toMatchObject({ order: { status: 'invoiced' }, waitingForPurchase: false })
     })
 
-    it('holds a member’s purchase for the owner, who approves it once @S-153', async () => {
+    it('holds a member’s purchase for the owner, who approves it once @S-153 @S-100', async () => {
       const listing = await job(orgs.brew)
       const result = await checkout(users.member, { couponCode: 'LINKPS', jobId: listing.id })
       expect(result).toMatchObject({ order: { status: 'waiting_for_purchase', total: 2000 }, waitingForPurchase: true })
@@ -842,7 +842,7 @@ describe('checkout integration', () => {
       ])
     })
 
-    it('lets the owner decline a purchase, after which the job can be checked out again @S-153', async () => {
+    it('lets the owner decline a purchase, after which the job can be checked out again @S-153 @S-100', async () => {
       const listing = await job(orgs.brew)
       const held = await checkout(users.member, { jobId: listing.id })
       const declined = await declinePurchase({ options, orderId: held.order.id, payload, req: await reqFor(users.owner), tenantID: harness.tenantA.id, user: users.owner })

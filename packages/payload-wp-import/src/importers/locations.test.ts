@@ -69,7 +69,7 @@ describe('parseLegacyAddress', () => {
   })
 })
 
-describe('resolveLegacyLocation', () => {
+describe('resolveLegacyLocation @S-129', () => {
   it('matches a `Town, Island` pair to the town', () => {
     expect(resolveLegacyLocation('Port Vila, Efate', index)).toMatchObject({
       doc: { id: 2, slug: 'port-vila' },

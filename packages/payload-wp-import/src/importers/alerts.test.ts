@@ -146,7 +146,7 @@ describe('legacy list parsing', () => {
 })
 
 describe('alerts importer', () => {
-  it('imports every active subscriber as one confirmed, daily, email-only alert with its filters @S-091', async () => {
+  it('imports every active subscriber as one confirmed, daily, email-only alert with its filters @S-091 @S-133', async () => {
     const { fake, summary } = await run(['alerts'])
     expect(summary.errors.map((error) => error.message)).toEqual([
       expect.stringContaining('Alert of legacy user 12: none of the categories filter values'),

@@ -29,7 +29,7 @@ describe('job route', () => {
     expect((await jobRoute({ cms: cmsWith(null), now, slug: 'nope' })).kind).toBe('not-found')
   })
 
-  it('renders a live job with JobPosting data @S-280 @S-284', async () => {
+  it('renders a live job with JobPosting data @S-280 @S-284 @S-048', async () => {
     const route = await jobRoute({
       cms: cmsWith(job({ expiresAt: new Date(now.getTime() + day).toISOString() })),
       now,
@@ -55,7 +55,7 @@ describe('job route', () => {
     expect(route.view.jsonLd).toBeUndefined()
   })
 
-  it('answers 410 once the tenant window has passed, using the window the CMS reports @S-283 @S-288', async () => {
+  it('answers 410 once the tenant window has passed, using the window the CMS reports @S-283 @S-288 @S-055', async () => {
     const expiresAt = new Date(now.getTime() - 100 * day).toISOString()
     const doc = job({ expiresAt, status: 'expired' })
 
