@@ -15,6 +15,7 @@ import Textarea from '@labcat2020/rocketship/components/Textarea'
 import { JOB_FORM_NOTICES, type JobForm, type JobFormProblem } from '@mission-control/launchpad/account'
 
 import { jobPdfPath, previewJobPath, type JobFormOptions } from '../job-form-handlers'
+import LocationChips from './LocationChips.astro'
 
 type Props = { action: string; step?: 'details' | 'full'; error: null | string; form: JobForm; options: JobFormOptions; problems: JobFormProblem[] }
 
@@ -25,6 +26,8 @@ const saved = form.id !== null
 const notice = error ? (JOB_FORM_NOTICES[error] ?? JOB_FORM_NOTICES.unavailable) : null
 const problem = (field: string) => problems.find((entry) => entry.field === field)?.message
 const has = (list: (number | string)[], id: number | string) => list.some((entry) => String(entry) === String(id))
+const locked = form.categoriesLocked
+const categoryNames = options.categories.filter((category) => has(form.categories, category.id)).map((category) => category.name)
 ---
 
 {!full && <p>Step 1 of 2: the basics. Your draft is saved when you continue, and you can come back to it any time.</p>}
@@ -41,31 +44,45 @@ const has = (list: (number | string)[], id: number | string) => list.some((entry
 
 <form action={action} method="post">
   <Field>
-    <Label for="job-title">Job title</Label>
+    <Label for="job-title" required>Job title</Label>
     <Input aria-invalid={problem('title') ? 'true' : undefined} id="job-title" maxlength={200} name="title" required type="text" value={form.title} />
   </Field>
 
   <Field>
-    <Label for="job-type">Job type</Label>
-    <Select id="job-type" name="jobType">
+    <Label for="job-type" required>Job type</Label>
+    <Select aria-invalid={problem('jobType') ? 'true' : undefined} data-job-type id="job-type" name="jobType" required>
       <option value="">Choose a type</option>
-      {options.types.map((type) => <option value={String(type.id)} selected={String(form.jobType) === String(type.id)}>{type.name}</option>)}
+      {options.types.map((type) => <option data-volunteer={type.isVolunteer ? '' : undefined} value={String(type.id)} selected={String(form.jobType) === String(type.id)}>{type.name}</option>)}
     </Select>
   </Field>
 
   <Field>
-    <Label for="job-categories">Categories (hold Ctrl or Cmd to choose more than one)</Label>
-    <Select id="job-categories" multiple name="categories" size={6}>
-      {options.categories.map((category) => <option value={String(category.id)} selected={has(form.categories, category.id)}>{category.name}</option>)}
+    <Label for="job-salary-band">Salary band (optional)</Label>
+    <Select data-salary-band id="job-salary-band" name="salaryBand">
+      <option value="">No band</option>
+      {options.salaryBands.map((band) => <option data-voluntary={band.voluntary ? '' : undefined} value={String(band.id)} selected={String(form.salaryBand) === String(band.id)}>{band.name}</option>)}
     </Select>
+    <p>A volunteer job type is given the Voluntary band when you leave this empty.</p>
   </Field>
 
-  <Field>
-    <Label for="job-location">Location (hold Ctrl or Cmd to choose more than one)</Label>
-    <Select id="job-location" multiple name="location" size={6}>
-      {options.locations.map((place) => <option value={String(place.id)} selected={has(form.location, place.id)}>{place.name}</option>)}
-    </Select>
-  </Field>
+  {
+    locked ? (
+      <Field>
+        <Label>Categories</Label>
+        <p>{categoryNames.length > 0 ? categoryNames.join(', ') : 'None'}</p>
+        <p>The categories of a live job cannot be changed.</p>
+      </Field>
+    ) : (
+      <Field>
+        <Label for="job-categories" required={options.settings.requireCategory}>Categories (hold Ctrl or Cmd to choose more than one)</Label>
+        <Select aria-invalid={problem('categories') ? 'true' : undefined} id="job-categories" multiple name="categories" required={options.settings.requireCategory} size={6}>
+          {options.categories.map((category) => <option value={String(category.id)} selected={has(form.categories, category.id)}>{category.name}</option>)}
+        </Select>
+      </Field>
+    )
+  }
+
+  <LocationChips locations={options.locations} selected={form.location} />
 
   <Field>
     <Label for="job-location-details">Where exactly (optional)</Label>
@@ -76,8 +93,20 @@ const has = (list: (number | string)[], id: number | string) => list.some((entry
     <>
   <Field>
     <Label for="job-description">Description</Label>
-    {!form.descriptionPlain && <p>This job has formatting that a plain text box would lose. Saving here replaces it with plain text.</p>}
-    <Textarea id="job-description" name="description" rows={12}>{form.description}</Textarea>
+    {!form.descriptionPlain && <p>This job has formatting this box cannot show (for example a table or an image). Saving here replaces it with what you see.</p>}
+    <div data-md-toolbar hidden role="toolbar" aria-label="Format the description" aria-controls="job-description">
+      <Button data-md="bold" size="small" variant="secondary">Bold</Button>
+      <Button data-md="italic" size="small" variant="secondary">Italic</Button>
+      <Button data-md="heading" size="small" variant="secondary">Heading</Button>
+      <Button data-md="bullets" size="small" variant="secondary">Bullet list</Button>
+      <Button data-md="numbers" size="small" variant="secondary">Numbered list</Button>
+      <Button data-md="link" size="small" variant="secondary">Link</Button>
+    </div>
+    <Textarea aria-describedby="job-description-help" id="job-description" name="description" rows={12}>{form.description}</Textarea>
+    <p id="job-description-help">
+      Leave a blank line between paragraphs. Format with <code>**bold**</code>, <code>*italic*</code>, <code>## Heading</code>,
+      <code>- bullet</code>, <code>1. numbered</code> and <code>[text](https://example.com)</code>.
+    </p>
   </Field>
 
   <Field>
@@ -141,3 +170,56 @@ const has = (list: (number | string)[], id: number | string) => list.some((entry
 }
 
 {full && saved && live && <p>The preview shows the last saved version. <a href={previewJobPath(form.id!)}>Preview this job</a></p>}
+
+<script is:inline>
+  // The description toolbar and the Voluntary default. Both are conveniences: the form works without them.
+  const area = document.getElementById('job-description')
+  const bar = document.querySelector('[data-md-toolbar]')
+  if (area && bar) {
+    bar.hidden = false
+    const wrap = (before, after, fallback) => {
+      const { selectionStart: start, selectionEnd: end, value } = area
+      const chosen = value.slice(start, end) || fallback
+      area.value = value.slice(0, start) + before + chosen + after + value.slice(end)
+      area.focus()
+      area.setSelectionRange(start + before.length, start + before.length + chosen.length)
+    }
+    // A list or heading marker goes at the start of each selected line.
+    const prefix = (marker) => {
+      const { selectionStart: start, selectionEnd: end, value } = area
+      const from = value.lastIndexOf('\n', start - 1) + 1
+      const lines = value.slice(from, end).split('\n')
+      const next = lines.map((line, index) => (marker === '1. ' ? `${index + 1}. ` : marker) + line).join('\n')
+      area.value = value.slice(0, from) + next + value.slice(end)
+      area.focus()
+      area.setSelectionRange(from, from + next.length)
+    }
+    bar.addEventListener('click', (event) => {
+      const action = event.target.closest('[data-md]')?.dataset.md
+      if (action === 'bold') wrap('**', '**', 'bold text')
+      else if (action === 'italic') wrap('*', '*', 'italic text')
+      else if (action === 'link') wrap('[', '](https://)', 'link text')
+      else if (action === 'heading') prefix('## ')
+      else if (action === 'bullets') prefix('- ')
+      else if (action === 'numbers') prefix('1. ')
+    })
+  }
+
+  const type = document.querySelector('[data-job-type]')
+  const band = document.querySelector('[data-salary-band]')
+  const voluntary = band && band.querySelector('[data-voluntary]')
+  if (type && band && voluntary) {
+    let automatic = false
+    type.addEventListener('change', () => {
+      const volunteer = type.selectedOptions[0]?.hasAttribute('data-volunteer')
+      if (volunteer && band.value === '') {
+        band.value = voluntary.value
+        automatic = true
+      } else if (!volunteer && automatic && band.value === voluntary.value) {
+        band.value = ''
+        automatic = false
+      }
+    })
+    band.addEventListener('change', () => (automatic = false))
+  }
+</script>

@@ -528,13 +528,17 @@ stories:
     story: "An employer writes a job title and a rich description."
     steps:
       - "Enter a title."
-      - "Write and format the description in the Lexical editor."
-    expected: "The title is required, the description saves as Lexical JSON and renders safely on the job page."
+      - "Write the description and format it with the toolbar or the markup (headings, lists, bold, italic, links)."
+    expected: "The title is required, the description saves as Lexical JSON and renders safely on the job page. A description formatted in the admin editor survives an edit of the title."
     settings:
       - jobs.descriptionEditor
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/job-form.test.ts
+      - packages/payload-jobs/src/account-jobs-rich.integration.test.ts
+      - apps/vwok/src/components/JobFormView.test.ts
+      - e2e/tests/journey.spec.ts
 
   - id: S-028
     area: Job posting
@@ -543,13 +547,18 @@ stories:
     steps:
       - "Submit without a category."
       - "Submit with a category, then edit it."
-    expected: "The form rejects a missing category; category editing follows the per-tenant required and editable settings."
+    expected: "The form rejects a missing category; category editing follows the per-tenant required and editable settings (the `jobForm` group on the tenant, both on by default). A live job on a site that froze categories shows them read-only and keeps them."
     settings:
       - jobs.requireCategory
       - jobs.categoryEditable
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/job-form.test.ts
+      - packages/payload-jobs/src/job-form-settings.test.ts
+      - packages/payload-jobs/src/account-jobs.integration.test.ts
+      - apps/vwok/src/job-form-handlers.test.ts
+      - apps/vwok/src/components/JobFormView.test.ts
 
   - id: S-029
     area: Job posting
@@ -558,13 +567,17 @@ stories:
     steps:
       - "Choose a volunteer type and a paid type."
       - "Leave or change the salary band."
-    expected: "Job type is required, volunteer types preselect the Voluntary band, and the displayed salary text is kept."
+    expected: "Job type is required, volunteer types preselect the Voluntary band (the tenant's salary band with the slug `voluntary`; the CMS applies it when none was chosen), and the displayed salary text is kept."
     settings:
       - jobs.defaultSalaryBandByType
       - jobs.displayedSalary
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/job-form.test.ts
+      - packages/payload-jobs/src/account-jobs.integration.test.ts
+      - apps/vwok/src/job-form-handlers.test.ts
+      - apps/vwok/src/components/JobFormView.test.ts
 
   - id: S-030
     area: Job posting
@@ -577,8 +590,11 @@ stories:
     settings:
       - jobs.locations.mode
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - apps/vwok/src/components/JobFormView.test.ts
+      - apps/vwok/src/job-form-handlers.test.ts
+      - e2e/tests/journey.spec.ts
 
   - id: S-031
     area: Job posting
