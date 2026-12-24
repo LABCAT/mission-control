@@ -42,7 +42,7 @@ const money = (minor: null | number) => (minor === null || !order?.currency ? 'â
           <dt>Placed</dt><dd>{order.createdAt ? order.createdAt.slice(0, 10) : 'â€“'}</dd>
           <dt>Payment</dt><dd>{order.paymentMethod ?? 'â€“'}</dd>
         </dl>
-        <Table>
+        <div class="table-scroll"><Table>
           <caption slot="caption">What this order cost</caption>
           <tbody>
             <tr><th scope="row">Subtotal</th><td>{money(order.subtotal)}</td></tr>
@@ -50,7 +50,7 @@ const money = (minor: null | number) => (minor === null || !order?.currency ? 'â
             <tr><th scope="row">Tax</th><td>{money(order.tax)}</td></tr>
             <tr><th scope="row">Total</th><td>{money(order.total)}</td></tr>
           </tbody>
-        </Table>
+        </Table></div>
         <h2>Jobs on this order</h2>
         {order.jobs.length === 0 ? (
           <p>No jobs are on this order.</p>
@@ -67,3 +67,10 @@ const money = (minor: null | number) => (minor === null || !order?.currency ? 'â
     )}
   </Container>
 </SiteLayout>
+
+<style>
+  /* Rocketship's table does not scroll, so a wide table pushed the page sideways on a phone (PJ-141). */
+  .table-scroll {
+    overflow-x: auto;
+  }
+</style>
