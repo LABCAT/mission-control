@@ -30,7 +30,7 @@ const memoryCache = (): CacheLike => {
   }
 }
 
-describe('siteLlms (PJ-104) @S-348', () => {
+describe('siteLlms (PJ-104) @S-348 @S-128', () => {
   it('serves the tenant’s summary and key URLs over the canonical origin', async () => {
     const response = await siteLlms({
       cache: memoryCache(),
