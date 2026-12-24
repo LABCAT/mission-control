@@ -899,7 +899,7 @@ describe('account auth endpoints', () => {
 
     it('lets only one of several simultaneous confirmations send the welcome', async () => {
       const email = await createUser({ tenant: tenantA })
-      const user = (await payload.find({ collection: 'users', limit: 1, where: { email: { equals: email } } })).docs[0] as any
+      const user = (await payload.find({ collection: 'users', limit: 1, overrideAccess: true, where: { email: { equals: email } } })).docs[0] as any
       await payload.db.updateOne({ id: user.id, collection: 'users', data: { _verified: false, updatedAt: null }, returning: false })
 
       const won = await Promise.all([1, 2, 3, 4].map(() => confirmUserAddress(payload, 'users', user.id)))
