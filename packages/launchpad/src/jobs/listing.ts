@@ -1003,11 +1003,25 @@ export const loadJobListing = async (options: LoadJobListingOptions): Promise<Jo
   }
 }
 
+/** The Workers rate-limiting binding, as far as the listing needs it. */
+export type SearchRateLimit = {
+  /** Who is asking: the visitor's address, or any stable key. */
+  key: string
+  limiter: { limit: (options: { key: string }) => Promise<{ success: boolean }> }
+}
+
 export type ServeJobListingOptions = LoadJobListingOptions & {
   /** Defaults to `caches.default`; with no cache the page is rendered on every request. */
   cache?: CacheLike
   /** Renders the page for a view. The site app passes Astro's `render`. */
   render: (view: JobListingView) => Promise<Response>
+  /**
+   * Limits keyword searches (`?q=`) that miss the cache. A search is cached per normalised query, so
+   * a repeat is free, but each new query costs a CMS read: without a limit a stranger could make
+   * one query per request. A hit never spends the allowance, and a limiter that errors lets the
+   * request through, because a broken binding must not take the listing down (S-241).
+   */
+  searchRateLimit?: SearchRateLimit
   /** The tenant slug; scopes the cache key and the purge tags. */
   site: string
   /** The tenant's content version store (KV in production). Absent means version `0`. */
@@ -1034,7 +1048,7 @@ export type ServeJobListingOptions = LoadJobListingOptions & {
  * "not found" for days after the taxonomy gains it.
  */
 export const serveJobListing = async (options: ServeJobListingOptions): Promise<Response> => {
-  const { cache, render, store, version, versionScope, ...loadOptions } = options
+  const { cache, render, searchRateLimit, store, version, versionScope, ...loadOptions } = options
   // A clean path is its own cache identity; the loader works the locked filters out from it.
   const basePath = loadOptions.segments
     ? `/jobs/${loadOptions.segments.map((segment) => encodeURIComponent(segment)).join('/')}`
@@ -1063,6 +1077,16 @@ export const serveJobListing = async (options: ServeJobListingOptions): Promise<
     key,
     ttl,
     async () => {
+      if (searchRateLimit && readListingQuery(loadOptions.search).filters.q) {
+        const allowed = await searchRateLimit.limiter.limit({ key: searchRateLimit.key }).catch(() => ({ success: true }))
+        if (!allowed.success) {
+          return new Response('Too many searches. Try again in a minute.', {
+            headers: { 'cache-control': 'no-store', 'content-type': 'text/plain; charset=utf-8', 'retry-after': '60' },
+            status: 429,
+          })
+        }
+      }
+
       const result = await loadJobListing(loadOptions)
 
       if (!result.found) {

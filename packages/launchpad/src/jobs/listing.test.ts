@@ -1022,6 +1022,43 @@ describe('serveJobListing', () => {
     expect(calls).toBeGreaterThan(0)
   })
 
+  it('rate-limits a keyword search that misses the cache, and never a hit or a plain listing @S-241', async () => {
+    const cache = pageCache()
+    const { cms, find } = fakeCms(() => listOf([job()]))
+    const limit = vi.fn(async () => ({ success: false }))
+    const searchRateLimit = { key: '203.0.113.7', limiter: { limit } }
+    const base = { cache, cms, now: NOW, render: renderView, searchRateLimit, site: 'vwok', tenant }
+
+    const blocked = await serveJobListing({ ...base, search: '?q=chef' })
+    expect(blocked.status).toBe(429)
+    expect(blocked.headers.get('retry-after')).toBe('60')
+    expect(blocked.headers.get('cache-control')).toBe('no-store')
+    expect(find).not.toHaveBeenCalled()
+    expect(limit).toHaveBeenCalledWith({ key: '203.0.113.7' })
+
+    limit.mockClear()
+    expect((await serveJobListing({ ...base, search: '' })).status).toBe(200)
+    expect(limit).not.toHaveBeenCalled()
+
+    limit.mockResolvedValue({ success: true })
+    expect((await serveJobListing({ ...base, search: '?q=chef' })).status).toBe(200)
+    limit.mockClear()
+    // The page is now cached, so the same search is answered without spending the allowance.
+    expect((await serveJobListing({ ...base, search: '?q=chef' })).status).toBe(200)
+    expect(limit).not.toHaveBeenCalled()
+  })
+
+  it('lets a search through when the limiter itself fails', async () => {
+    const { cms } = fakeCms(() => listOf([job()]))
+    const limiter = { limit: vi.fn(async () => { throw new Error('binding down') }) }
+    const response = await serveJobListing({
+      cache: pageCache(), cms, now: NOW, render: renderView, search: '?q=chef',
+      searchRateLimit: { key: 'k', limiter }, site: 'vwok', tenant,
+    })
+
+    expect(response.status).toBe(200)
+  })
+
   it('does not store a made-up filter, so junk slugs cannot fill the cache', async () => {
     const cache = pageCache()
     const { cms, find } = fakeCms(() => listOf([job()]))
