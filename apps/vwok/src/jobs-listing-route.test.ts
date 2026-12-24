@@ -141,15 +141,15 @@ describe('vwok jobs listing routes', () => {
   it('lists voluntary jobs with the rest when the site turns the separate listing off @S-016', async () => {
     const off = fakeCms()
     const tenantSettings = vi.fn(async () => ({ jobListing: { typesListedSeparately: false }, name: 'Vanuatu Wok', slug: 'vwok' }))
-    await jobsListingRoute({ cms: { ...off.cms, tenantSettings }, now: NOW, search: '', segments: [] })
+    await jobsListingRoute({ cms: { find: off.find, findAll: off.findAll, tenantSettings } as never, now: NOW, search: '', segments: [] })
     expect(whereOf(off.find)).not.toContain('not_in')
 
     // A site whose settings are on, or cannot be read, keeps the old site's rule.
     const on = fakeCms()
-    await jobsListingRoute({ cms: { ...on.cms, tenantSettings: async () => ({ name: 'Vanuatu Wok', slug: 'vwok' }) }, now: NOW, search: '', segments: [] })
+    await jobsListingRoute({ cms: { find: on.find, findAll: on.findAll, tenantSettings: async () => ({ name: 'Vanuatu Wok', slug: 'vwok' }) } as never, now: NOW, search: '', segments: [] })
     expect(whereOf(on.find)).toContain('{"jobType":{"not_in":[22]}}')
     const down = fakeCms()
-    await jobsListingRoute({ cms: { ...down.cms, tenantSettings: async () => Promise.reject(new Error('down')) }, now: NOW, search: '', segments: [] })
+    await jobsListingRoute({ cms: { find: down.find, findAll: down.findAll, tenantSettings: async () => Promise.reject(new Error('down')) } as never, now: NOW, search: '', segments: [] })
     expect(whereOf(down.find)).toContain('{"jobType":{"not_in":[22]}}')
   })
 
