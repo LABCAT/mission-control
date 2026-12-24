@@ -67,6 +67,8 @@ export type CheckoutQuote = {
 
 export type CheckoutOutcome = {
   created: boolean
+  /** The job's status after checkout: `pending` when it waits for approval or payment before going live. */
+  jobStatus: null | string
   order: { currency: string; id: number | string; reference: null | string; status: string; total: number }
   waitingForPurchase: boolean
 }
@@ -184,6 +186,7 @@ export const submitCheckout = async (
     ok: true,
     outcome: {
       created: result.body?.created !== false,
+      jobStatus: typeof result.body?.job?.status === 'string' ? result.body.job.status : null,
       order: {
         currency: text(order.currency),
         id: order.id,

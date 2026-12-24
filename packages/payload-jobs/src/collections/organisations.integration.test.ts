@@ -220,6 +220,45 @@ describe('organisations integration', () => {
     })
   })
 
+  it('lets a site manager mark an organisation trusted, and nobody else @S-067', async () => {
+    const admin = await makeUser('admin-trust', [{ role: 'tenant-admin', tenant: harness.tenantA.id }])
+    const elsewhere = await makeUser('admin-trust-b', [{ role: 'tenant-admin', tenant: harness.tenantB.id }])
+
+    // The owner of the organisation cannot trust their own organisation.
+    await harness.payload.update({
+      collection: 'organisations',
+      data: { trusted: true } as never,
+      id: orgA.id,
+      user: employer as never,
+    })
+    expect((await stored(orgA.id)).trusted).toBe(false)
+
+    // A site manager of another site cannot either.
+    await harness.payload.update({
+      collection: 'organisations',
+      data: { trusted: true } as never,
+      id: orgA.id,
+      user: elsewhere as never,
+    }).catch(() => undefined)
+    expect((await stored(orgA.id)).trusted).toBe(false)
+
+    await harness.payload.update({
+      collection: 'organisations',
+      data: { trusted: true } as never,
+      id: orgA.id,
+      user: admin as never,
+    })
+    expect((await stored(orgA.id)).trusted).toBe(true)
+
+    await harness.payload.update({
+      collection: 'organisations',
+      data: { trusted: false } as never,
+      id: orgA.id,
+      user: admin as never,
+    })
+    expect((await stored(orgA.id)).trusted).toBe(false)
+  })
+
   it('keeps an employer out of admin-only fields when they administer another tenant', async () => {
     const employerAdminElsewhere = await makeUser(
       'employer-admin-elsewhere',

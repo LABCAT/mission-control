@@ -571,6 +571,21 @@ describe('checkout integration', () => {
       expect(coupon.useCount).toBe(1)
     })
 
+    it('creates an invoiced order for the organisation with one line per plan and add-on @S-094', async () => {
+      const listing = await job(orgs.brew)
+      const result = await checkout(users.owner, { addOnIds: [enhanced.id], jobId: listing.id })
+
+      const order = await read('orders', result.order.id as number)
+      expect(order).toMatchObject({ organisation: orgs.brew.id, paymentMethod: 'invoice', status: 'invoiced' })
+      expect(order.quote.lines.map((line: Doc) => [line.kind, line.name, line.amount])).toEqual([
+        ['plan', 'Regular', 3900],
+        ['add-on', 'Enhanced', 2000],
+      ])
+      expect(order.subtotal).toBe(5900)
+      // Card payment is not offered: the order never goes through a provider.
+      expect(order.paymentProvider).toBe('invoice')
+    })
+
     it('ignores any amount the client sends; the price comes from the plan @S-152', async () => {
       const listing = await job(orgs.brew)
       const result = await checkout(users.owner, { jobId: listing.id, total: 1, price: 1 } as never)
@@ -1147,7 +1162,7 @@ describe('checkout integration', () => {
     const approve = async (user: null | User, jobId: number, tenantID: null | number = harness.tenantA.id) =>
       approveJob({ jobId, payload, req: await reqFor(user), slugs: DEFAULT_PAYLOAD_JOBS_SLUGS, tenantID, user })
 
-    it('holds a new employer’s job for a site manager by default, and publishes a trusted one at once @S-192 @S-193', async () => {
+    it('holds a new employer’s job for a site manager by default, and publishes a trusted one at once @S-192 @S-193 @S-040 @S-067', async () => {
       await setPublication(harness.tenantA.id, {})
       await setTrusted(orgs.brew, false)
       const held = await job(orgs.brew)
@@ -1169,7 +1184,7 @@ describe('checkout integration', () => {
       await setTrusted(orgs.brew, false)
     })
 
-    it('follows another tenant’s settings, not this one’s @S-193', async () => {
+    it('follows another tenant’s settings, not this one’s @S-193 @S-041', async () => {
       await setPublication(harness.tenantA.id, { moderation: 'always' })
       await setTrusted(orgs.brew, true)
       const stays = await job(orgs.brew)
@@ -1198,7 +1213,34 @@ describe('checkout integration', () => {
       await setTrusted(orgs.brew, false)
     })
 
-    it('publishes on approval, trusts the organisation when the tenant turns that on, and logs the site manager @S-194', async () => {
+    it('releases a job waiting for payment when a site manager marks its order paid @S-095', async () => {
+      await setPublication(harness.tenantA.id, { trustedGoLive: 'after-payment' })
+      await setTrusted(orgs.brew, true)
+      const listing = await job(orgs.brew)
+      const result = await checkout(users.owner, { jobId: listing.id })
+      expect(result.order.status).toBe('invoiced')
+      expect((await read('jobs', listing.id)).status).toBe('pending')
+
+      // The site manager's own edit, through access control: no system context.
+      await payload.update({
+        collection: 'orders',
+        data: { status: 'paid' } as never,
+        id: result.order.id as number,
+        overrideAccess: false,
+        user: admin as never,
+      })
+
+      const order = await read('orders', result.order.id as number)
+      expect(order.status).toBe('paid')
+      expect(order.paidAt).toBeTruthy()
+      const released = await read('jobs', listing.id)
+      expect(released.status).toBe('published')
+      expect(released.publishedAt).toBeTruthy()
+      await setPublication(harness.tenantA.id, {})
+      await setTrusted(orgs.brew, false)
+    })
+
+    it('publishes on approval, trusts the organisation when the tenant turns that on, and logs the site manager @S-194 @S-041', async () => {
       await setPublication(harness.tenantA.id, { trustOnApproval: true })
       const listing = await job(orgs.brew)
       await checkout(users.owner, { jobId: listing.id })

@@ -86,6 +86,8 @@ export const runJobAction = async (
 export const JOB_ACTION_NOTICES: Record<string, string> = {
   cancel: 'The job was cancelled.',
   checkout: 'Your order was placed.',
+  checkout_pending:
+    'Your order was placed. Your job is not live yet: it goes live once a site manager approves it or the invoice is paid, as this site requires.',
   checkout_waiting: 'Your order was placed. It is waiting for the owner of your organisation to approve it.',
   'end-early': 'The job has ended.',
   end_early_disabled: 'This site does not allow ending a job early.',
