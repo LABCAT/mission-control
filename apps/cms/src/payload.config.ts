@@ -27,7 +27,7 @@ import { SiteKeys } from './collections/SiteKeys'
 import { SystemStatus } from './globals/SystemStatus'
 // mission-control: email adapter lives in a generic package (PJ-92)
 import { cloudflareEmail } from '@labcat2020/payload-email-cloudflare'
-import { emailRedirect } from './email-redirect'
+import { emailCapture, emailRedirect } from './email-redirect'
 import { heartbeatTask } from './jobs/heartbeat'
 // mission-control: forms collections and the Turnstile check for public submissions (PJ-102).
 import { FORMS_SUBMISSIONS_SLUG, FORMS_SLUG, formBuilderOptions } from './forms'
@@ -67,6 +67,7 @@ const workerEnv =
         // mission-control: email safety (PJ-94). Redirect is ON unless ENVIRONMENT is 'production'.
         ENVIRONMENT?: string
         EMAIL_REDIRECT_TO?: string
+        E2E_MAIL_CAPTURE_URL?: string // mission-control: PJ-71 e2e only, ignored in production
         MEDIA?: R2Bucket // mission-control: R2 bucket `mission-control-media`
         // mission-control: Xero app and token key (PJ-55/57), Worker secrets. See .dev.vars.example.
         XERO_CLIENT_ID?: string
@@ -132,7 +133,8 @@ export default buildConfig({
   // Workers and logs to the console in dev; tenant emails go through sendTenantEmail.
   // mission-control: redirect-all (PJ-94): everything goes to EMAIL_REDIRECT_TO unless
   // ENVIRONMENT=production; with no inbox set nothing is delivered. Read per send, never at module scope.
-  email: cloudflareEmail({ redirect: () => emailRedirect(workerEnv) }),
+  // mission-control: PJ-71 e2e mail capture, only with E2E_MAIL_CAPTURE_URL and never in production.
+  email: cloudflareEmail({ redirect: () => emailRedirect(workerEnv), ...emailCapture(workerEnv) }),
   globals: [SystemStatus],
   jobs: { tasks: [heartbeatTask] },
   // mission-control: resized media variants (PJ-10)

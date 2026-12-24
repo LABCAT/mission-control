@@ -17,7 +17,7 @@ import SiteLayout from '../../../layouts/SiteLayout.astro'
 export const prerender = false
 
 Astro.response.headers.set('cache-control', 'private, no-store')
-Astro.response.headers.set('referrer-policy', 'no-referrer')
+Astro.response.headers.set('referrer-policy', 'same-origin')
 
 const page = await loadPlanChoice(Astro.request, await siteEnv())
 if (page.kind === 'redirect') {

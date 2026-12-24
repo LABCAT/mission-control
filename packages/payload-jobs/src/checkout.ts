@@ -845,7 +845,9 @@ export const checkoutJob = async (args: CheckoutJobArgs): Promise<CheckoutResult
         collection: options.slugs.jobs as CollectionSlug,
         data: {
           order: order.id,
-          plan: input.planId,
+          // The plan's own id (a number on Postgres), not the request's: the site posts it as a
+          // string, and a relationship only validates against the stored id type (PJ-71).
+          plan: quoted.plan.id,
           ...(job.status === 'draft' || (waiting && job.status === 'pending')
             ? { status: waiting ? 'waiting_for_purchase' : 'pending' }
             : {}),

@@ -263,6 +263,10 @@ export const legacyRedirect = (
   // legacy URL. Without this the `/feed/*` rule would redirect a feed onto itself forever.
   if (path === FEED_JOBS || path === FEED_VOLUNTARY_JOBS) return null
 
+  // `/employer/sign-up` is the site's own "Post a job" page (PJ-82). It sits under the legacy
+  // `employer` base, so without this the rule below sends every signed-out employer to `/employers`.
+  if (path === '/employer/sign-up' || path.startsWith('/employer/sign-up/')) return null
+
   if (head === 'wp') {
     // XML-RPC is an endpoint, not a page (it answered 405 to GET); it has no successor.
     return rest.at(-1) === 'xmlrpc.php' ? gone() : redirect('/')
@@ -335,6 +339,10 @@ export const legacyRedirect = (
       const attachment = attachments?.get(Number(rest[2] ?? ''))
       return attachment ? redirect(attachment) : gone()
     }
+
+    // `/jobs/{slug}/apply` is the site's own apply form (PJ-45), not a legacy child of the job page.
+    // Without this the rule below sent every seeker back to the job page and nobody could apply.
+    if (rest.length === 2 && rest[1] === 'apply') return null
 
     // Anything else under a job (`/jobs/{slug}/feed/`, `/jobs/{slug}/iiss-logo/`) belongs to the
     // job page, which keeps its slug (PJ-37). Left to the app these would be 404s.

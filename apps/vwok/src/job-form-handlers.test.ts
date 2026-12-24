@@ -92,6 +92,14 @@ describe('job form page @S-026', () => {
     expect(sent).not.toHaveProperty('organisation')
   })
 
+  it('keeps online applying on when the first step posts no checkbox @S-026', async () => {
+    const spy = mockCMS({ body: { job: JOB }, status: 201 })
+    await runJobFormPage(post([['title', 'Chef'], ['jobType', '3'], ['categories', '1'], ['location', '2']]), env, null)
+
+    const [[, init]] = accountCalls(spy)
+    expect(JSON.parse(init.body as string)).toMatchObject({ applyOnline: true })
+  })
+
   it('saves the details step on the existing draft and goes on to the plan choice', async () => {
     const spy = mockCMS({ body: { job: JOB } })
     const page = await runJobFormPage(post([['title', 'Chef']], undefined, '/account/jobs/12/edit'), env, '12')
