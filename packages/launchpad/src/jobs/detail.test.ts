@@ -257,7 +257,7 @@ describe('organisationPagePath @S-281', () => {
 describe('JobPosting structured data @S-284 @S-048', () => {
   const detail = toJobDetail(published, { descriptionHtml: '<p>Run <strong>the</strong> kitchen</p>' })!
 
-  it('maps a live job, with the organisation and address a search engine needs', () => {
+  it('maps a live job, with the organisation and address a search engine needs @S-031', () => {
     const jsonLd = jobPageJsonLd({
       detail,
       jobTypeSlug: 'full-time',

@@ -592,10 +592,10 @@ stories:
     mvp: true
     status: built
     tests:
-      - packages/payload-jobs/src/checkout.test.ts
+      - packages/launchpad/src/jobs/detail.test.ts
       - packages/payload-jobs/src/checkout.integration.test.ts
+      - packages/payload-jobs/src/checkout.test.ts
       - packages/payload-jobs/src/job-status.test.ts
-
   - id: S-032
     area: Job posting
     role: employer

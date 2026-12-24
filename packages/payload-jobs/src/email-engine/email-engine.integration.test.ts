@@ -253,7 +253,7 @@ describe.skipIf(!databaseUrl)('email engine @S-182', () => {
     })
   })
 
-  describe('retention and volume @S-184 @S-185 @S-143', () => {
+  describe('retention and volume @S-184 @S-185 @S-143 @S-113', () => {
     const now = new Date('2026-11-24T03:30:00Z')
     const add = (tenant: number, sentAt: string, extra: Record<string, unknown> = {}) =>
       payload.create({
