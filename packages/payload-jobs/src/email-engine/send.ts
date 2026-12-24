@@ -3,10 +3,10 @@ import type { CollectionSlug, GlobalSlug, Payload } from 'payload'
 import { tenantIDOf } from '../catalog'
 import type { EmailEventRegistry } from './events'
 import { createEmailEventRegistry } from './events'
-import type { EmailBranding } from './layout'
+import { renderLayout, type EmailBranding } from './layout'
 import { renderLexical } from './lexical'
 import { maskEmail } from './log-policy'
-import { renderEmail } from './render'
+import { renderEmail, oneLine } from './render'
 import { normaliseMessageId } from './deliverability'
 import { EMAIL_LOG_SLUG, type EmailLogStatus } from './log'
 import { isEmailSuppressed } from './suppressions'
@@ -60,6 +60,11 @@ export type OutgoingMessage = {
 }
 
 export type SendTemplateOptions = {
+  /**
+   * A test send (S-107): every chip shows an example value instead of reading `doc`, the tenant's
+   * on/off switch is ignored, and the subject says it is a test. The recipient is `to`.
+   */
+  sample?: boolean
   /** The record the email is about, kept in the log as a pointer, never as content. */
   linked?: { collection: string; id: number | string }
   /** Overrides the event's own recipient rule. */
@@ -82,6 +87,21 @@ type TenantDoc = Record<string, unknown> & {
   name?: null | string
 }
 
+const ENTITIES: Record<string, string> = { '&amp;': '&', '&gt;': '>', '&lt;': '<', '&nbsp;': ' ', '&quot;': '"', '&#39;': "'", '&#x27;': "'" }
+
+/** A plain-text version of HTML we built ourselves: breaks kept, tags dropped, entities decoded. */
+export const htmlToText = (html: string): string =>
+  html
+    .replace(/<(?:script|style)[\s\S]*?<\/(?:script|style)>/gi, '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(?:p|div|tr|h[1-6]|li|table)>/gi, '\n')
+    .replace(/<\/t[dh]>/gi, '  ')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&(?:amp|gt|lt|nbsp|quot|#39|#x27);/g, (entity) => ENTITIES[entity] ?? entity)
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+
 const EMAIL_IN_TEXT = /[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+/g
 
 /** A failure reason safe to keep: no addresses, one line, short. */
@@ -91,7 +111,7 @@ export const safeReason = (error: unknown): string => {
   return message.replace(EMAIL_IN_TEXT, (address) => maskEmail(address)).replace(/\s+/g, ' ').slice(0, 200)
 }
 
-const brandingOf = (tenant: TenantDoc | null): EmailBranding => {
+export const brandingOf = (tenant: Pick<TenantDoc, 'emailBranding' | 'name'> | null): EmailBranding => {
   const branding = tenant?.emailBranding
   const footer = branding?.footer ? renderLexical(branding.footer, { blocks: {}, values: {} }) : null
 
@@ -183,7 +203,7 @@ export const sendTemplateWith = async (
   }
 
   // The tenant's switch for this event. No template means the event's default, which is on.
-  if (template && template.enabled === false && !event.mustSend) {
+  if (!options.sample && template && template.enabled === false && !event.mustSend) {
     return { logID: await log('skipped', { reason: 'disabled' }), redirected: false, status: 'skipped' }
   }
   if (!recipient) {
@@ -205,11 +225,11 @@ export const sendTemplateWith = async (
 
   let message: OutgoingMessage
   try {
-    const rendered = await renderEmail({ branding: brandingOf(tenant), doc, event, template })
+    const rendered = await renderEmail({ branding: brandingOf(tenant), doc, event, sample: options.sample, template })
     message = {
       from: { address: from, ...(tenant?.emailFromName ? { name: tenant.emailFromName } : {}) },
       html: rendered.html,
-      subject: rendered.subject,
+      subject: options.sample ? oneLine(`[Test] ${rendered.subject}`) : rendered.subject,
       ...(multi && tenantID !== null ? { tenant: tenantID } : {}),
       text: rendered.text,
       to: recipient,
@@ -242,6 +262,68 @@ export const sendTemplateWith = async (
   }
 
   return { logID: await log('sent', { messageId, redirected }), redirected, status: 'sent' }
+}
+
+/** The engine's settings, or `undefined` where the email engine is off. */
+const storedEngine = (payload: Payload): EmailEngineConfig | undefined =>
+  (payload.config?.custom as { payloadJobs?: { email?: EmailEngineConfig } } | undefined)?.payloadJobs?.email
+
+/**
+ * Render an event's email for a sender that is not `sendTemplate`: the tenant's template inside
+ * the tenant's layout, with no send and no log row. Payload's own account emails use it (the admin
+ * password reset), because Payload sends those itself. Returns `null` when the email engine is
+ * off, so the caller keeps Payload's default text. A missing or unknown tenant renders the event's
+ * default text in the default layout.
+ */
+export const renderEventEmail = async (
+  payload: Payload,
+  eventSlug: string,
+  doc: Record<string, unknown>,
+  options: { tenant?: null | number | string } = {},
+): Promise<null | { html: string; subject: string; text: string }> => {
+  const stored = storedEngine(payload)
+  if (!stored) return null
+
+  const ctx: EmailEngineContext = { payload, ...stored }
+  const event = ctx.events.get(eventSlug)
+  if (!event) throw new Error(`renderEventEmail: unknown email event "${eventSlug}"`)
+
+  const multi = ctx.tenancy === 'multi'
+  const tenantID = options.tenant ?? null
+  // A tenant deleted since the record was written is "no tenant": default text, default layout.
+  const tenant = await loadTenant(ctx, tenantID).catch(() => null)
+  const template =
+    multi && tenantID === null
+      ? null
+      : ((
+          await payload.find({
+            collection: ctx.templatesSlug as CollectionSlug,
+            depth: 0,
+            limit: 1,
+            overrideAccess: true,
+            pagination: false,
+            where: { and: [...(multi ? [{ tenant: { equals: tenantID } }] : []), { event: { equals: event.slug } }] },
+          })
+        ).docs[0] as null | undefined | { body?: unknown; subject?: string }) ?? null
+
+  return renderEmail({ branding: brandingOf(tenant), doc, event, template })
+}
+
+/**
+ * Put already-built HTML (a form notification, an inline fallback) inside a tenant's layout: its
+ * logo, colours and footer. `html` must already be escaped. The text part is derived from it.
+ */
+export const wrapInTenantLayout = async (
+  payload: Payload,
+  tenantID: null | number | string,
+  html: string,
+): Promise<{ html: string; text: string }> => {
+  const stored = storedEngine(payload)
+  const tenant = stored ? await loadTenant({ payload, ...stored }, tenantID).catch(() => null) : null
+  const branding = brandingOf(tenant)
+  const footerText = branding.footerText ? `\n\n--\n${branding.footerText}` : ''
+
+  return { html: renderLayout({ bodyHtml: html, branding }), text: `${htmlToText(html)}${footerText}\n` }
 }
 
 /** What the plugin stores on `config.custom.payloadJobs.email`. */

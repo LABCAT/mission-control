@@ -479,8 +479,8 @@ export const sendWelcomeEmail = (
   })
 }
 
-// TODO(PJ-50): replace these inline emails with the tenant email templates (PJ-27) once the
-// template renderer lands, so tenants can edit the text and the layout carries their branding.
+// Used only where the email engine is off (`payloadJobs({ email: false })`). With it on, the account
+// emails are the tenant's templates (PJ-126) and these are not reached. Still in the tenant's layout.
 const linkEmail = ({
   intro,
   label,
@@ -519,8 +519,10 @@ const sendLinkEmail = async ({
   url: string
 }): Promise<void> => {
   try {
+    const { wrapInTenantLayout } = await import('./email-engine/send')
+
     await createTenantEmailSender(payload)({
-      html: linkEmail({ ...content, tenant }),
+      html: (await wrapInTenantLayout(payload, tenant.id, linkEmail({ ...content, tenant }))).html,
       subject,
       tenant,
       to,

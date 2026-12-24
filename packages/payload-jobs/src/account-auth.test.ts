@@ -24,6 +24,8 @@ import {
   createMemoryRateLimiter,
   confirmUserAddress,
   defaultBodyState,
+  issueSignInCode,
+  resolveOptions,
   type RateLimiter,
 } from './index'
 
@@ -908,6 +910,45 @@ describe('account auth endpoints', () => {
       const won = await Promise.all([1, 2, 3, 4].map(() => confirmUserAddress(payload, 'users', user.id)))
 
       expect(won.filter(Boolean)).toHaveLength(1)
+    })
+
+    it('sends the sign-in code as the tenant’s template inside its layout, escaped @S-107 @S-108', async () => {
+      await payload.update({
+        collection: 'tenants',
+        data: { emailBranding: { brandColour: '#0a6e3f', logoUrl: 'https://cdn.alpha.example.test/logo.png' } } as never,
+        id: tenantA.id,
+        overrideAccess: true,
+      })
+      const email = await createUser({ tenant: tenantA })
+      const tenant = { domains: [{ domain: 'alpha.example.test' }], id: tenantA.id, name: 'alpha <b>Jobs</b>', slug: tenantA.slug }
+      const issue = () =>
+        issueSignInCode({ email, options: resolveOptions({}), req: { payload } as never, returnTo: null, tenant })
+
+      await issue()
+
+      const [mail] = mailTo(email)
+      expect(mail).toMatchObject({ from: { address: 'jobs@alpha.example.test' }, subject: expect.stringMatching(/^Your alpha <b>Jobs<\/b> sign-in code: \d{6}$/) })
+      // The tenant's layout: logo and colour, and the name is text, never markup.
+      expect(mail!.html).toContain('https://cdn.alpha.example.test/logo.png')
+      expect(mail!.html).toContain('#0a6e3f')
+      expect(mail!.html).toContain('alpha &lt;b&gt;Jobs&lt;/b&gt;')
+      expect(mail!.html).not.toContain('<b>Jobs</b>')
+      expect(mail!.html).toContain('https://alpha.example.test/account/sign-in/verify?token=')
+      expect((mail as unknown as { text: string }).text).toContain('sign-in code')
+
+      // The site can rewrite it, and cannot switch it off: people would be locked out.
+      await expect(writeTemplate(tenantA, 'account-sign-in-code', { enabled: false })).rejects.toThrow()
+      await writeTemplate(tenantA, 'account-sign-in-code', {
+        body: defaultBodyState([['Code ', { variable: 'code' }, ' for ', { variable: 'siteName' }]]),
+        subject: 'Your code {{code}}',
+      })
+      sent.length = 0
+      // A second request inside the resend window sends nothing, so use a new person.
+      const other = await createUser({ tenant: tenantA })
+      await issueSignInCode({ email: other, options: resolveOptions({}), req: { payload } as never, returnTo: null, tenant })
+
+      expect(mailTo(other)[0]!.subject).toMatch(/^Your code \d{6}$/)
+      expect(mailTo(other)[0]!.html).toContain('#0a6e3f')
     })
 
     it('makes a reset link that works once', async () => {

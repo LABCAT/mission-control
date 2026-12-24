@@ -1,4 +1,4 @@
-import { isSuperAdmin, safeReason } from '@mission-control/payload-jobs'
+import { isSuperAdmin, safeReason, wrapInTenantLayout } from '@mission-control/payload-jobs'
 import type { Endpoint } from 'payload'
 
 /**
@@ -27,11 +27,15 @@ export const sendTestEmailEndpoint: Endpoint = {
 
     const transport = tenant.emailTransport?.provider === 'smtp' ? 'smtp' : 'cloudflare'
     try {
+      // PJ-142: the test shows the tenant's layout too, so a site manager sees logo, colours and footer.
+      const sentence = `This is a test of the ${transport === 'smtp' ? 'SMTP' : 'Cloudflare Email Sending'} transport.`
+      const layout = await wrapInTenantLayout(req.payload, tenant.id ?? id, `<p>${sentence}</p>`)
       await req.payload.sendEmail({
         from: { address: tenant.emailFromAddress, ...(tenant.emailFromName ? { name: tenant.emailFromName } : {}) },
         tenant: tenant.id ?? id,
         subject: `Test email from ${tenant.name ?? 'your site'}`,
-        text: `This is a test of the ${transport === 'smtp' ? 'SMTP' : 'Cloudflare Email Sending'} transport.`,
+        html: layout.html,
+        text: layout.text,
         to,
       })
     } catch (error) {
