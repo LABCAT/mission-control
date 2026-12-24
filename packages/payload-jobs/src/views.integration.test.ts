@@ -184,7 +184,7 @@ describe('job view beacon @S-286', () => {
     await payload.destroy()
   })
 
-  it('counts a live job once, and answers the counts', async () => {
+  it('counts a live job once, and answers the counts @S-056', async () => {
     const id = await job({ status: 'published', tenant: tenantA.id })
     await seedViews(id, { views: 4 })
 

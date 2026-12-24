@@ -75,7 +75,7 @@ const pngSize = (png: ArrayBuffer): { height: number; width: number } => {
 }
 
 describe('share image route handler @S-250', () => {
-  it('answers a job page with a 1200x630 PNG, and stores it in R2 @S-256', async () => {
+  it('answers a job page with a 1200x630 PNG, and stores it in R2 @S-256 @S-057', async () => {
     const response = await GET(request('jobs/head-chef.png'))
 
     expect(response.status).toBe(200)
