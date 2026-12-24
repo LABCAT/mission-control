@@ -10,9 +10,9 @@ import { decryptSecrets, loadTenantTransport, tenantEmailTransportFields } from 
  */
 
 const databaseUrl = process.env.TEST_DATABASE_URL
-const PASSWORD = 'correct-horse-battery-staple'
-const CLIENT_SECRET = 'oauth-client-secret-value'
-const REFRESH = 'oauth-refresh-token-value'
+const PASSWORD = 'dummy-pw-not-real'
+const CLIENT_SECRET = 'dummy-client-value'
+const REFRESH = 'dummy-refresh-value'
 
 describe.skipIf(!databaseUrl)('tenant email transport @S-115', () => {
   let harness: TestHarness
