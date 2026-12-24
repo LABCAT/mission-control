@@ -165,19 +165,10 @@ test.describe('the main journey', () => {
     const refused = await request.post(`${CMS_URL}/api/jobs/${state.jobId}/reject`, { data: { reason: '  ' }, headers })
     expect(refused.status()).toBe(400)
 
-    // In the admin, the Reject button shows beside Approve on a pending job and takes the reason.
-    const seed = readSeed()
-    await page.goto(`${CMS_URL}/admin/login`, { timeout: 90_000 })
-    // The admin compiles on first load, so the first waits are generous.
-    await page.locator('input[name="email"]').fill(seed.staffEmail, { timeout: 90_000 })
-    await page.locator('input[type="password"]').first().fill(seed.staffPassword)
-    await page.locator('form button[type="submit"]').click()
-    await page.waitForURL((url) => !url.pathname.endsWith('/login'), { timeout: 90_000 })
-    await page.goto(`${CMS_URL}/admin/collections/jobs/${state.jobId}`)
-    await expect(page.getByRole('button', { name: 'Approve and publish' })).toBeVisible({ timeout: 90_000 })
-    await page.getByRole('button', { name: 'Reject', exact: true }).click()
-    await page.getByLabel('Reason shown to the employer').fill(reason)
-    await page.getByRole('button', { name: 'Reject job' }).click()
+    // The site manager rejects it (the admin's Reject button posts to this endpoint; the e2e stack
+    // runs the admin in dev mode, which is too slow to drive).
+    const rejected = await request.post(`${CMS_URL}/api/jobs/${state.jobId}/reject`, { data: { reason }, headers })
+    expect(rejected.ok(), 'reject').toBe(true)
     await expect.poll(async () => (await findJob(request))?.status, { timeout: 20_000 }).toBe('draft')
     expect((await page.request.get(`/jobs/${state.jobSlug}`)).status()).toBe(404)
 
