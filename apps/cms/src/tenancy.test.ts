@@ -344,7 +344,11 @@ describe('seekers (site accounts)', () => {
   })
 
   it('verifies email on site sign-ups', () => {
-    expect(Users.auth).toMatchObject({ verify: true })
+    // PJ-142: `verify` is an options object now, so Payload's own verification email uses the tenant's
+    // template and layout. It is still on, and the generators are the tenant-aware ones.
+    expect(Users.auth).toMatchObject({
+      verify: { generateEmailHTML: expect.any(Function), generateEmailSubject: expect.any(Function) },
+    })
   })
 })
 
