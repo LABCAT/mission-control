@@ -1,9 +1,9 @@
 ---
 /**
  * `/jobs/{location}/{category}`: the legacy-shaped clean URL (PJ-42) for one category in one
- * place, sub-locations included. `/jobs/{slug}/apply` is a static route, so it wins over this.
+ * place, sub-locations included. `/jobs/{slug}/apply` is a static route, so it wins over this. A path that names no listing
+ * redirects to the job page, as the legacy map did before it left this shape to the route.
  */
-import NotFoundPage from '../../../components/NotFoundPage.astro'
 import { siteEnv } from '../../../env'
 import { listingResponse } from '../../../listing-response'
 import { cmsFromEnv } from '../../../site'
@@ -16,7 +16,9 @@ const response = await listingResponse({
 })
 
 if (response.status !== 404) return response
-Astro.response.status = 404
----
 
-<NotFoundPage path={Astro.url.pathname} />
+// mission-control: a path that names no listing is a legacy job child (`/jobs/{slug}/iiss-logo/`),
+// which belongs to the job page. The legacy map leaves it to this route so a real
+// `/jobs/{location}/{category}` is not redirected away first.
+return Astro.redirect(`/jobs/${encodeURIComponent(Astro.params.slug ?? '')}`, 301)
+---
