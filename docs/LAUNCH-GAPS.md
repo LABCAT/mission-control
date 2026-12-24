@@ -39,8 +39,9 @@ Ranked by launch impact. Each ticket is independent unless it says otherwise.
 **L-6. Job form leftovers** — **done** by merged #179 (PDF upload, preview, live-job edit with the `editingNeedsApproval` setting, migration `20261223_001355_job_editing_setting`). The setting defaults to on, the old site's rule, so employers cannot edit live jobs until a site manager switches it off.
 
 **L-7. Email transport and the missing mail** (super admin). Stories: S-115, S-108.
-- `apps/cms/src/payload.config.ts` wires Cloudflare Email Sending only. The SMTP/Gmail OAuth2 adapter is built but not selectable per tenant. There is no welcome email, and verify and password-reset use Payload's default text.
-- Founder decision: is Cloudflare Email Sending on `vanuatuwok.vu` (PJ-03) enough for launch? If yes, this drops to the welcome email and the two templates.
+- `apps/cms/src/payload.config.ts` wires Cloudflare Email Sending only. The SMTP/Gmail OAuth2 adapter is built but not selectable per tenant. 
+- **Done (PJ-126):** the welcome, verify and password-reset emails are tenant templates and are sent through the Cloudflare transport. Verify and reset cannot be switched off.
+- Founder decision: is Cloudflare Email Sending on `vanuatuwok.vu` (PJ-03) enough for launch? If yes, L-7 is closed. If not, the per-tenant SMTP selection is what remains.
 
 ### Can wait (site manager tools)
 

@@ -2107,8 +2107,10 @@ stories:
     settings:
       - email.templates
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/account-auth.test.ts
+      - packages/payload-jobs/src/employer-signup.integration.test.ts
 
   - id: S-109
     area: Emails
