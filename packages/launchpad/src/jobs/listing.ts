@@ -12,10 +12,7 @@ import { cacheTag, cachedResponse, type CacheLike } from '../cms/cache'
 import { HTML_BROWSER_MAX_AGE_SECONDS, htmlCacheControl } from '../cms/headers'
 import type { CmsClient } from '../cms/client'
 import type { CmsWhere } from '../cms/types'
-import {
-  cacheQueryString,
-  contentCacheKey,
-} from '../tenant/cache-key'
+import { contentCacheKey } from '../tenant/cache-key'
 import {
   filterQuery,
   parseFilters,
