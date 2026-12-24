@@ -1217,7 +1217,15 @@ const jobBoardPlugin =
           ...(emailEngine ? { email: emailEngine } : {}),
           // The dashboard and other admin code read the slugs back from here (PJ-80). Every
           // resolved slug travels, so renamed collections (orders, PJ-23) are found.
-          slugs: { ...slugs, tenants: tenantsSlug },
+          // mission-control: the host collections the how-to links to (PJ-113) travel too, so a
+          // renamed media, documents or users collection keeps its link; null means "none".
+          slugs: {
+            ...slugs,
+            ...(documentsSlug ? { documentsSlug } : {}),
+            ...(mediaSlug ? { mediaSlug } : {}),
+            tenants: tenantsSlug,
+            usersSlug,
+          },
           tenancy,
         },
       },

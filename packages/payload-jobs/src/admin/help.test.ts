@@ -14,7 +14,8 @@ import {
 } from './help'
 import { adminViewPath, reportsPath } from './links'
 
-const configFor = (slugs: Record<string, string> = {}, admin = 'admin') => ({
+const configFor = (slugs: Record<string, string> = {}, admin = 'admin', reports = true) => ({
+  admin: { components: { views: reports ? { reports: { Component: 'reports', path: '/reports' } } : {} } },
   custom: { payloadJobs: { slugs: { ...DEFAULT_PAYLOAD_JOBS_SLUGS, ...slugs } } },
   routes: { admin },
 })
@@ -87,6 +88,14 @@ describe('site manager help @S-398', () => {
     expect(renamed.find((entry) => entry.title === 'Reports')?.links).toEqual([
       { href: '/cms/reports', label: 'Reports' },
     ])
+  })
+
+  it('shows the Reports link only when the reports view is registered', () => {
+    const links = (config: ReturnType<typeof configFor>) =>
+      helpSectionsFor(config).find((entry) => entry.title === 'Reports')?.links ?? []
+
+    expect(links(configFor({}, 'admin', true))).toEqual([{ href: '/admin/reports', label: 'Reports' }])
+    expect(links(configFor({}, 'admin', false))).toEqual([])
   })
 
   it('anchors, the help path and the reports path all build from the host route', () => {

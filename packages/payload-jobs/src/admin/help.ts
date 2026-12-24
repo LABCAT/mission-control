@@ -26,6 +26,7 @@ export type HelpSectionView = {
 }
 
 type HelpConfig = {
+  admin?: { components?: { views?: Record<string, unknown> } }
   custom?: unknown
   routes?: { admin?: string }
 }
@@ -57,12 +58,14 @@ export const helpSectionsFor = (
   const adminRoute = config.routes?.admin ?? 'admin'
   const slugs = helpSlugsFor(config)
   const known = knownCollections ? new Set(knownCollections) : null
+  // The Reports link only exists where the reports add-on registered its view.
+  const hasReportsView = Boolean(config.admin?.components?.views?.reports)
 
   return helpSections(slugs).map((entry) => ({
     id: helpSectionID(entry.title),
     intro: entry.intro,
     links: entry.links.flatMap((link): HelpLink[] => {
-      if (link.label === 'Reports') return [{ href: reportsPath(adminRoute), label: link.label }]
+      if (link.label === 'Reports') return hasReportsView ? [{ href: reportsPath(adminRoute), label: link.label }] : []
       if (!link.slug) return []
       if (known && !known.has(link.slug)) return []
 

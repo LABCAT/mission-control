@@ -26,6 +26,7 @@ const payloadFor = (slugs: Record<string, string> = {}) =>
         { slug: 'email-log' },
       ],
       custom: { payloadJobs: { slugs: { ...DEFAULT_PAYLOAD_JOBS_SLUGS, ...slugs } } },
+      admin: { components: { views: { reports: { Component: 'reports', path: '/reports' } } } },
       routes: { admin: 'admin' },
     },
   }) as never
