@@ -167,12 +167,14 @@ test.describe('the main journey', () => {
 
     // In the admin, the Reject button shows beside Approve on a pending job and takes the reason.
     const seed = readSeed()
-    await page.goto(`${CMS_URL}/admin/login`)
-    await page.locator('input#field-email').fill(seed.staffEmail)
-    await page.locator('input#field-password').fill(seed.staffPassword)
-    await page.getByRole('button', { name: 'Login' }).click()
+    await page.goto(`${CMS_URL}/admin/login`, { timeout: 90_000 })
+    // The admin compiles on first load, so the first waits are generous.
+    await page.locator('input[name="email"]').fill(seed.staffEmail, { timeout: 90_000 })
+    await page.locator('input[type="password"]').first().fill(seed.staffPassword)
+    await page.locator('form button[type="submit"]').click()
+    await page.waitForURL((url) => !url.pathname.endsWith('/login'), { timeout: 90_000 })
     await page.goto(`${CMS_URL}/admin/collections/jobs/${state.jobId}`)
-    await expect(page.getByRole('button', { name: 'Approve and publish' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Approve and publish' })).toBeVisible({ timeout: 90_000 })
     await page.getByRole('button', { name: 'Reject', exact: true }).click()
     await page.getByLabel('Reason shown to the employer').fill(reason)
     await page.getByRole('button', { name: 'Reject job' }).click()
