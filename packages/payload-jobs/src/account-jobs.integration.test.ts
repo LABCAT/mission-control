@@ -358,6 +358,29 @@ describe('account jobs and history endpoints', () => {
     expect((await form('jobs/:id', 'get', { id: created.body.job.id, user: users.member })).status).toBe(200)
   })
 
+  it('keeps a job a member posted with the organisation, where every colleague sees and edits it, and no other organisation does @S-061', async () => {
+    const posted = await form('jobs', 'post', { body: { title: 'Posted by a member' }, user: users.member })
+    expect(posted.status).toBe(201)
+    const id = posted.body.job.id as number
+
+    // The job is the organisation's, not the member's.
+    const stored = (await harness.payload.findByID({ collection: 'jobs', id, depth: 0, ...system })) as Doc
+    expect(String(stored.organisation)).toBe(String(orgs.brew.id))
+    expect(String(stored.tenant)).toBe(String(harness.tenantA.id))
+
+    // The owner sees it in their list and can change it; the member keeps access too.
+    expect((await call('jobs', { user: users.owner })).body.jobs.map((entry: Doc) => entry.id)).toContain(id)
+    expect((await call('jobs', { user: users.member })).body.jobs.map((entry: Doc) => entry.id)).toContain(id)
+    const edited = await form('jobs/:id', 'post', { body: { title: 'Renamed by the owner' }, id, user: users.owner })
+    expect(edited.status).toBe(200)
+    expect(edited.body.job.title).toBe('Renamed by the owner')
+    expect((await form('jobs/:id', 'get', { id, user: users.member })).body.job.title).toBe('Renamed by the owner')
+
+    // Another organisation sees nothing of it.
+    expect((await call('jobs', { user: users.stranger })).body.jobs.map((entry: Doc) => entry.id)).not.toContain(id)
+    expect((await form('jobs/:id', 'get', { id, user: users.stranger })).status).toBe(404)
+  })
+
   it('saves changes to a draft, and a new description replaces the old @S-026', async () => {
     const formatted = await job(orgs.brew, 'Formatted', { description: 'Original text' })
     const view = await form('jobs/:id', 'get', { id: formatted.id })

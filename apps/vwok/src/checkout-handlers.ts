@@ -175,7 +175,14 @@ export const handleCheckoutSubmit = async (request: Request, env: CheckoutEnv): 
   })
 
   if (result.ok) {
-    return redirect(`${ACCOUNT_PATH}?notice=${result.outcome.waitingForPurchase ? 'checkout_waiting' : 'checkout'}`)
+    // A job that is not live yet says so (S-041): the employer is not left thinking it is published.
+    const notice = result.outcome.waitingForPurchase
+      ? 'checkout_waiting'
+      : result.outcome.jobStatus === 'pending'
+        ? 'checkout_pending'
+        : 'checkout'
+
+    return redirect(`${ACCOUNT_PATH}?notice=${notice}`)
   }
   if (result.code === 'not_authenticated') {
     return redirect(signInUrl(checkoutUrl({ ...chosen, job: jobId, plan: planId })), clearSignInCookies({ secure: isSecure(request) }))

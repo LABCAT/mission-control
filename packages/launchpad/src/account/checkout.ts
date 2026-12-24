@@ -67,6 +67,8 @@ export type CheckoutQuote = {
 
 export type CheckoutOutcome = {
   created: boolean
+  /** The job's status after checkout: `pending` when it waits for approval or payment before going live. */
+  jobStatus: null | string
   order: { currency: string; id: number | string; reference: null | string; status: string; total: number }
   waitingForPurchase: boolean
 }
@@ -137,7 +139,11 @@ export const previewCheckout = async (
   return {
     ok: true,
     quote: {
-      credits: { available: number(quote.credits?.available), used: number(quote.credits?.used) },
+      // The balance the buyer may use, even when this quote does not use one yet, so the page can offer it.
+      credits: {
+        available: Math.max(number(quote.credits?.available), number(result.body?.creditBalance)),
+        used: number(quote.credits?.used),
+      },
       currency: text(quote.currency),
       discount: number(quote.discount),
       lines: Array.isArray(quote.lines)
@@ -184,6 +190,7 @@ export const submitCheckout = async (
     ok: true,
     outcome: {
       created: result.body?.created !== false,
+      jobStatus: typeof result.body?.job?.status === 'string' ? result.body.job.status : null,
       order: {
         currency: text(order.currency),
         id: order.id,

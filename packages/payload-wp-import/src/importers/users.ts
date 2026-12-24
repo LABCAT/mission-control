@@ -409,6 +409,9 @@ export const mapOrganisationGroup = (
     name: group.name,
     // Pages are private by default; an organisation that was public stays public (a setting).
     pageEnabled,
+    // The legacy "trusted" flag is what lets a job publish before payment, so it sets the field
+    // that publication reads (`trusted`) as well as the billing one (S-067).
+    trusted: any('canPayByInvoice'),
     // The collection shows a page only when it is both approved and enabled, so a page that was
     // public on the legacy site is approved too. A tenant that resets visibility imports neither.
     approved: pageEnabled,

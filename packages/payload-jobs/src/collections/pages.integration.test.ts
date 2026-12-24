@@ -462,7 +462,7 @@ describe('system pages', () => {
   })
 
   describe('deletion', () => {
-    it('refuses to delete a system page and says to unpublish instead @S-144', async () => {
+    it('refuses to delete a system page and says to unpublish instead @S-144 @S-004', async () => {
       const contact = (await pagesOf(harness.tenantA.id)).find((page) => page.role === 'contact')!
 
       await expect(
@@ -476,7 +476,7 @@ describe('system pages', () => {
       expect((await readPage(contact.id)).id).toEqual(contact.id)
     })
 
-    it('refuses the delete for a site manager too', async () => {
+    it('refuses the delete for a site manager too @S-004', async () => {
       const about = (await pagesOf(harness.tenantA.id)).find((page) => page.role === 'about')!
 
       await expect(
@@ -515,7 +515,7 @@ describe('system pages', () => {
       await expect(readPage(page.id)).rejects.toThrow()
     })
 
-    it('lets an editor unpublish a system page instead of removing it', async () => {
+    it('lets an editor unpublish a system page instead of removing it @S-004', async () => {
       const organisations = (await pagesOf(harness.tenantA.id)).find(
         (page) => page.role === 'organisations',
       )!

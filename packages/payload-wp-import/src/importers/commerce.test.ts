@@ -145,7 +145,7 @@ describe('plans: the seed is checked against the live plans @S-200', () => {
 })
 
 describe('coupons @S-201', () => {
-  it('keeps LINKPS and a live coupon, drops the expired one, and keeps the use counts', async () => {
+  it('keeps LINKPS and a live coupon, drops the expired one, and keeps the use counts @S-132', async () => {
     const { contexts, run, store } = setup()
     const summary = await run(['coupons'])
     expect(summary.errors).toEqual([])
@@ -190,7 +190,7 @@ describe('coupons @S-201', () => {
 describe('orders @S-202', () => {
   const orders = (store: ReturnType<typeof setup>['store']) => Object.fromEntries((store.orders ?? []).map((o) => [o.legacyId, o]))
 
-  it('maps the status, organisation, plan, jobs and Xero invoice, and keeps the money in minor units', async () => {
+  it('maps the status, organisation, plan, jobs and Xero invoice, and keeps the money in minor units @S-132', async () => {
     const { run, store } = setup()
     const summary = await run(['orders'])
     const byId = orders(store)
@@ -295,7 +295,7 @@ describe('orders @S-202', () => {
 describe('credits: opening balances @S-203', () => {
   const ledger = (store: ReturnType<typeof setup>['store']) => store['credit-ledger'] ?? []
 
-  it('writes one opening row per active pack with its legacy reference, attached to the organisation', async () => {
+  it('writes one opening row per active pack with its legacy reference, attached to the organisation @S-132', async () => {
     const { run, store } = setup()
     const summary = await run(['credits'])
     expect(ledger(store)).toEqual([
@@ -306,7 +306,7 @@ describe('credits: opening balances @S-203', () => {
     expect(summary.importers.credits).toMatchObject({ created: 2 })
   })
 
-  it('has ledger sums that equal the legacy balances, per organisation and in total @S-204', async () => {
+  it('has ledger sums that equal the legacy balances, per organisation and in total @S-204 @S-132', async () => {
     const { run, store } = setup()
     const summary = await run(['credits'])
     const sum = (organisation: number) => ledger(store).filter((row) => row.organisation === organisation).reduce((n, row) => n + row.delta, 0)

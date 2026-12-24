@@ -470,7 +470,7 @@ describe('apply emails', () => {
     expect(applicant!.coverLetterLink).toBeUndefined()
   })
 
-  it('sends no admin copy when the tenant has no admin address', async () => {
+  it('sends no admin copy when the tenant has no admin address @S-111', async () => {
     const { call, sent } = await harness({ tenant: { ...TENANT, adminEmail: null } })
     await call(goodForm())
 
@@ -611,7 +611,7 @@ describe('apply emails through the real email engine (fake transport) @S-367', (
     expect(wired.messages[0]!.html).toContain('&lt;b&gt;')
   })
 
-  it("honours the tenant's switch per event: a disabled admin copy is skipped and logged @S-051", async () => {
+  it("honours the tenant's switch per event: a disabled admin copy is skipped and logged @S-051 @S-111", async () => {
     const { logs, messages } = await run({ templates: [{ enabled: false, event: 'application-admin-copy', id: 9 }] })
 
     expect(messages.map((message) => message.to)).toEqual(['hr@employer.example', 'ada@example.com'])
