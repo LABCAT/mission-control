@@ -1,8 +1,8 @@
 import type { DefaultParagraph, EmailTemplateEvent, EmailVariable } from './events'
 
 /**
- * The account emails (PJ-126, S-108): verify your address, reset your password, and the welcome
- * after the address is confirmed. They replace Payload's default text and the inline HTML
+ * The account emails (PJ-126, S-108): verify your address, reset your password, the sign-in code
+ * (PJ-142) and the welcome after the address is confirmed. They replace Payload's default text and the inline HTML
  * `account-auth` used before, so the text, the sender and the branding are the tenant's.
  *
  * None of them carries a password. The links open a page on the tenant's site; the verify and
@@ -59,6 +59,29 @@ export const ACCOUNT_EMAIL_EVENTS: EmailTemplateEvent[] = [
     variables: [
       plain('siteName', 'Site name'),
       plain('resetLink', 'Reset link'),
+    ],
+  },
+  {
+    slug: 'account-sign-in-code',
+    // No first name, for the same reason as the verify email. The code and the link both work once.
+    defaultBody: [
+      ['Your ', { variable: 'siteName' }, ' sign-in code is ', { variable: 'code' }, '.'],
+      ['Or sign in on this device: ', { variable: 'link' }],
+      [
+        'The code and the link work once and expire in ',
+        { variable: 'expiresInMinutes' },
+        ' minutes. If you did not ask for this, you can ignore this email.',
+      ],
+    ],
+    defaultSubject: 'Your {{siteName}} sign-in code: {{code}}',
+    mustSend: true,
+    label: 'Sign-in code',
+    recipient: recipientOf('to'),
+    variables: [
+      plain('siteName', 'Site name'),
+      plain('code', 'Sign-in code'),
+      plain('link', 'Sign-in link'),
+      plain('expiresInMinutes', 'Minutes until it expires'),
     ],
   },
   {

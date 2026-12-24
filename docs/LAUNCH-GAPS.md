@@ -72,6 +72,27 @@ Merged PRs flipped S-013..S-018, S-020, S-024, S-026, S-047, S-052, S-068 and S-
 
 PJ-127 flipped S-001, S-031, S-037, S-044, S-051, S-053, S-054, S-055, S-065, S-066, S-072, S-097, S-100, S-113, S-127, S-128, S-129, S-133, S-134 and S-143 to `built`, tagging the existing tests that prove them. The other `Built` rows stay `planned` until a test proves their expected text (S-048 because the JobPosting data carries no salary, S-059 because no test shows the organisation images served from R2, S-111 because no test shows the admin copy is on for vwok, S-098 because no test shows credits remain when expiry is off, S-107 because no test asserts the tenant logo and footer in the email, and S-002 because no test covers keyboard access to the menus; for example S-008 locale switcher, S-010 tenant isolation, S-021 alerts and sitemap, S-036, S-040/S-067, S-041 waiting message, S-056 reserved space, S-057 R2 cache, S-094 due date, S-099, S-103 invoice label, S-112 reply-to, S-125 OG tags, S-135 every form).
 
+## PJ-142: every email in the tenant layout (S-107)
+
+Every email the system sends, and how it now reaches the layout:
+
+| Email | Path | Editable by the site manager |
+| --- | --- | --- |
+| Job, order and organisation emails; applications; alerts; employer sign-up; welcome, verify, reset (site) | `sendTemplate` (already) | Settings > Email templates |
+| **Sign-in code** | `sendTemplate`, new event `account-sign-in-code` (was inline HTML) | Email templates; cannot be switched off |
+| **Form notifications** | the form builder's `beforeEmail` hook wraps the form's own message in the tenant layout, adds a plain-text part, makes the subject plain one-line text and every header one line | the message and subject are the form's own Emails tab, per form |
+| **Admin password reset and verification** (Payload sends these itself) | `auth.forgotPassword` / `auth.verify` `generateEmailHTML` and `generateEmailSubject` render the `account-password-reset` and `account-verify-email` events for the user's first tenant | Email templates |
+| **Transport test** (`POST /api/tenants/:id/test-email`) | wrapped in the tenant layout | not text |
+| Engine-off fallbacks (account links, sign-in code) | wrapped in the tenant layout | not text |
+
+Also finished from S-107's text: **Send a test to me** on the template screen (`POST /api/email-templates/:id/test`). It sends the saved template to the signed-in user's own address through the normal path (site sender, transport, email log, non-production redirect), shows each variable by name, starts the subject with `[Test]`, and works for a template the site has switched off.
+
+Fixes on the way:
+
+- **Form subject** arrived HTML-escaped (`O&#39;Brien`). It is now plain text, and one line, so a visitor's multi-line answer cannot add a header (Bcc). The To, Cc, Bcc and Reply-To values are one line too.
+- **Admin password reset** went out in Payload's default English text from the CMS default address. The text and layout are now the tenant's; the sender is still Payload's default, because Payload chooses it. The site's own reset and verify emails are unchanged.
+- Not added: expiry emails (#154). One migration (additive): the new template event label `account-sign-in-code` (Postgres enum). Its `down` leaves the label, as `20261224_025542_account_emails` does.
+
 ## PJ-138: catalogue housekeeping
 
 PJ-138 tagged tests that prove each story's expected text and flipped these to `built`: **S-002, S-004, S-008, S-010, S-040, S-041, S-056, S-057, S-058, S-061, S-067, S-083, S-094, S-095, S-098, S-099, S-111, S-114, S-118, S-125, S-131, S-132**.
@@ -90,7 +111,7 @@ Real gaps found. These stories stay `planned`:
 - **S-059** The public organisation page does not show the phone or socials an owner can edit, and the owner form has no logo or cover upload.
 - **S-103, S-121** Tenant business rules live on the `tenants` collection, whose `update` access is super admin only, so a site manager cannot change them. A role and permission decision for the founder.
 - **S-119** A site manager cannot change a member's role: the multi-tenant plugin only lets super admins write a user's `tenants`. Pinned by an `it.todo` in `apps/cms/src/personal-data-removal.test.ts`. A permission decision for the founder.
-- **S-107** Form-builder notifications and Payload verify and reset-password emails bypass the email engine, so they do not use the tenant layout.
+- **S-107** — **done** (PJ-142). Form-builder notifications and Payload's own verify and reset-password emails bypassed the email engine, so they did not use the tenant layout. See the PJ-142 section below.
 - **S-109** The expiring-soon email depends on open #154. **S-096, S-106** need configuration or secrets. Agencies, S-021, S-140, S-141, S-027..S-030 were skipped as instructed.
 
 ## Per-story findings

@@ -8,6 +8,7 @@ import {
   globalRoleOptions,
   isSeekerOnly,
   isSuperAdmin,
+  payloadAuthEmails,
   PERSONAL_DATA_REMOVAL_CONTEXT,
   type MissionControlUser,
   superAdminAccess,
@@ -106,7 +107,9 @@ export const Users: CollectionConfig = {
   },
   // mission-control: `verify` gates site sign-ups (PJ-81). accountUserHooks keep admin-created
   // users verified and stop Payload's own verification email.
-  auth: { verify: true },
+  // mission-control: PJ-142 renders the two emails Payload still sends itself (the admin password
+  // reset, and verification) from the tenant's templates and layout.
+  auth: payloadAuthEmails('users'),
   hooks: {
     beforeChange: [
       ensureFirstUserIsSuperAdmin,

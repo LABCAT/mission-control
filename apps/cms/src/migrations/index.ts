@@ -58,6 +58,7 @@ import * as migration_20261224_040314_tenant_email_transport from './20261224_04
 import * as migration_20261224_051327_tenant_alert_and_listing_settings from './20261224_051327_tenant_alert_and_listing_settings';
 import * as migration_20261224_053846_media_owner from './20261224_053846_media_owner';
 import * as migration_20261224_094720_form_purge_task_slug from './20261224_094720_form_purge_task_slug';
+import * as migration_20261224_185500_sign_in_email_event from './20261224_185500_sign_in_email_event';
 
 export const migrations = [
   {
@@ -358,6 +359,11 @@ export const migrations = [
   {
     up: migration_20261224_094720_form_purge_task_slug.up,
     down: migration_20261224_094720_form_purge_task_slug.down,
-    name: '20261224_094720_form_purge_task_slug'
+    name: '20261224_094720_form_purge_task_slug',
+  },
+  {
+    up: migration_20261224_185500_sign_in_email_event.up,
+    down: migration_20261224_185500_sign_in_email_event.down,
+    name: '20261224_185500_sign_in_email_event'
   },
 ];

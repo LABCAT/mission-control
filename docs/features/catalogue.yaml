@@ -2137,14 +2137,17 @@ stories:
     role: site manager
     story: "A site manager edits the tenant's email templates and layout with variable chips."
     steps:
-      - "Edit a template, insert a variable, send a test."
-    expected: "Templates are stored per tenant, variables resolve, and every email uses the tenant's logo, colours and footer."
+      - "Edit a template, insert a variable, save it and press Send a test to me."
+      - "Trigger the other emails the site sends: a form notification, the sign-in code, an admin password reset."
+    expected: "Templates are stored per tenant, variables resolve, and every email uses the tenant's logo, colours and footer. The test arrives at the manager's own address, marked [Test], with each variable shown by name; values from visitors are escaped and cannot add headers."
     settings:
       - email.templates
     mvp: true
-    status: planned
+    status: built
     tests:
       - packages/payload-jobs/src/email-engine/email-engine.integration.test.ts
+      - packages/payload-jobs/src/email-engine/layout-coverage.integration.test.ts
+      - packages/payload-jobs/src/account-auth.test.ts
 
   - id: S-108
     area: Emails

@@ -225,6 +225,8 @@ export type FormEmail = {
   html: string
   replyTo: string
   subject: string
+  /** Plain-text part, added by `formEmailSender` (the form builder sends HTML only). */
+  text?: string
   to: string
 }
 
@@ -349,10 +351,30 @@ export type FormEmailHookArgs = {
   req: PayloadRequest
 }
 
+const FORM_ENTITIES: Record<string, string> = { '&amp;': '&', '&gt;': '>', '&lt;': '<', '&quot;': '"', '&#39;': "'" }
+
+/**
+ * The subject of a notification as plain text. The form builder fills `{{field}}` with HTML-escaped
+ * values, which is right in the body and wrong in a subject: "O'Brien" arrived as `O&#39;Brien`. It
+ * is also one line: a visitor's multi-line answer must not add headers to the message (PJ-142).
+ */
+export const plainFormSubject = (subject: string): string =>
+  subject
+    .replace(/&(?:amp|gt|lt|quot|#39);/g, (entity) => FORM_ENTITIES[entity] ?? entity)
+    .replace(/[\r\n\u2028\u2029]+/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+
+/** An address header on one line: a value from the visitor cannot start another header. */
+const oneLineHeader = (value: string): string => value.replace(/[\r\n\u2028\u2029]+/g, ' ').trim()
+
 /**
  * The form builder's `beforeEmail` hook: send each notification as the tenant that owns the
  * submission. The tenant comes from the submission row (set from the site key, never from the
- * visitor), so one CMS with many sites sends each site's mail as that site.
+ * visitor), so one CMS with many sites sends each site's mail as that site. The message is the
+ * form's own text, inside the tenant's email layout (logo, colours, footer) with a plain-text part
+ * (PJ-142, S-107). Its values are escaped by the form builder; the subject and headers are made
+ * plain, one-line text here.
  */
 export const formEmailSender =
   ({ tenantsSlug = 'tenants' }: { tenantsSlug?: string } = {}) =>
@@ -369,7 +391,28 @@ export const formEmailSender =
       overrideAccess: true,
     })) as unknown as FormEmailTenant
 
-    return withTenantSender(emails, tenant)
+    // Loaded here, not at the top: the email engine imports collections that import this file.
+    const { wrapInTenantLayout } = await import('./email-engine/send')
+
+    return Promise.all(
+      withTenantSender(emails, tenant).map(async (email) => {
+        const layout = await wrapInTenantLayout(req.payload, tenantID as number | string, email.html)
+
+        // Empty headers stay out: the mail adapter reads an address out of anything but undefined.
+        const { bcc, cc, replyTo, ...rest } = email
+
+        return {
+          ...rest,
+          ...(bcc ? { bcc: oneLineHeader(bcc) } : {}),
+          ...(cc ? { cc: oneLineHeader(cc) } : {}),
+          ...(replyTo ? { replyTo: oneLineHeader(replyTo) as string } : {}),
+          html: layout.html,
+          subject: plainFormSubject(email.subject),
+          text: layout.text,
+          to: oneLineHeader(email.to) as string,
+        } as FormEmail
+      }),
+    )
   }
 
 export type FormTurnstileOptions = {
