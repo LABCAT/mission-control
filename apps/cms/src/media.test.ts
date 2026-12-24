@@ -340,6 +340,16 @@ describe.skipIf(!databaseUrl)('media and documents (R2, tenant scoped)', () => {
       ).rejects.toThrow()
     })
 
+    it('keeps logos and covers public: anyone reads them, only staff and employers write @S-138', async () => {
+      const doc = await uploadMedia(adminA, tenantA.id, 'logo.png', await png(300, 300))
+
+      const anonymous = await payload.find({ collection: 'media', overrideAccess: false })
+      expect(anonymous.docs.map((d) => d.id)).toContain(doc.id)
+      await expect(
+        payload.update({ collection: 'media', data: { alt: 'x' }, id: doc.id, overrideAccess: false }),
+      ).rejects.toThrow()
+    })
+
     it('adds an indexed numeric legacyId', async () => {
       const doc = await payload.create({
         collection: 'media',
@@ -530,7 +540,7 @@ describe.skipIf(!databaseUrl)('media and documents (R2, tenant scoped)', () => {
       expect(found.docs.map((d) => d.id)).toEqual([doc.id])
     })
 
-    it('is private: anonymous requests see nothing, and tenant B cannot see tenant A', async () => {
+    it('is private: anonymous requests see nothing, and tenant B cannot see tenant A @S-138', async () => {
       const doc = await uploadDocument(adminA, tenantA.id, 'private.pdf', pdf())
 
       await expect(payload.find({ collection: 'documents', overrideAccess: false })).rejects.toThrow(
@@ -550,6 +560,37 @@ describe.skipIf(!databaseUrl)('media and documents (R2, tenant scoped)', () => {
         user: adminA as never,
       })
       expect(asA.docs.map((d) => d.id)).toContain(doc.id)
+    })
+
+    it('keeps documents from an employer who has no job that uses them @S-138', async () => {
+      const doc = await uploadDocument(adminA, tenantA.id, 'draft-brief.pdf', pdf())
+
+      const asEmployer = await payload.find({
+        collection: 'documents',
+        overrideAccess: false,
+        user: employerA as never,
+      })
+      expect(asEmployer.docs.map((d) => d.id)).not.toContain(doc.id)
+      await expect(
+        payload.findByID({ collection: 'documents', id: doc.id, overrideAccess: false, user: employerA as never }),
+      ).rejects.toThrow()
+      await expect(
+        payload.update({
+          collection: 'documents',
+          data: { title: 'hijacked' },
+          id: doc.id,
+          overrideAccess: false,
+          user: employerA as never,
+        }),
+      ).rejects.toThrow()
+      await expect(
+        payload.delete({ collection: 'documents', id: doc.id, overrideAccess: false, user: employerA as never }),
+      ).rejects.toThrow()
+      await expect(uploadDocument(employerA, tenantA.id, 'x.pdf', pdf())).rejects.toThrow()
+
+      // Staff of the same tenant still read it.
+      const asEditor = await payload.find({ collection: 'documents', overrideAccess: false, user: editorA as never })
+      expect(asEditor.docs.map((d) => d.id)).toContain(doc.id)
     })
 
     it('rejects cross-tenant writes', async () => {

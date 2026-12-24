@@ -758,13 +758,57 @@ describe('account jobs and history endpoints', () => {
       expect(await readable(keyB)).toEqual(['other-tenant-file'])
     })
 
-    it('leaves signed-in users and keyless requests to the plugin, and never lets a key write @S-034', async () => {
+    it('lets an employer read the PDFs of its own organisation’s jobs and no one else’s drafts @S-138', async () => {
+      const own = await doc('own-draft-file', harness.tenantA.id)
+      const bankFile = await doc('bank-draft-file', harness.tenantA.id)
+      const unattached = await doc('unattached-file', harness.tenantA.id)
+      const bankDraft = await job(orgs.bank, 'Bank draft')
+      await harness.payload.update({ collection: 'jobs', data: { jobDescriptionPdf: own.id } as never, id: jobs.brewDraft.id, ...system })
+      await harness.payload.update({ collection: 'jobs', data: { jobDescriptionPdf: bankFile.id } as never, id: bankDraft.id, ...system })
+
+      /** What `user` may read of `documents` in tenant A, with the plugin's own tenant scope. */
+      const titlesFor = async (user: User, plugin: unknown) => {
+        const req = await createPayloadRequest({ payload: harness.payload, req: { headers: new Headers() } as never, user: user as never })
+        const where = await createPublicJobFilesOverride()({ accessKey: 'read', accessResult: plugin as never, req })
+        const found = await harness.payload.find({ collection: 'documents' as never, limit: 100, where: where as never, ...system })
+
+        return (found.docs as unknown as Doc[]).map((entry) => entry.title)
+      }
+      const scopeA = { tenant: { equals: harness.tenantA.id } }
+
+      const asOwner = await titlesFor(users.owner, scopeA)
+      expect(asOwner).toContain('own-draft-file')
+      expect(asOwner).not.toContain('bank-draft-file')
+      expect(asOwner).not.toContain('unattached-file')
+      expect(await titlesFor(users.member, scopeA)).toContain('own-draft-file')
+      const asStranger = await titlesFor(users.stranger, scopeA)
+      expect(asStranger).toContain('bank-draft-file')
+      expect(asStranger).not.toContain('own-draft-file')
+
+      // Staff in tenant B and an employer of Brew in tenant A: all of B's files, only Brew's own in A.
+      const mixed = await makeUser('mixed', [{ role: 'employer', tenant: harness.tenantA.id }, { role: 'editor', tenant: harness.tenantB.id }], { organisation: orgs.brew.id, organisationRole: 'owner' })
+      const other = await doc('tenant-b-file', harness.tenantB.id)
+      const asMixed = await titlesFor(mixed, { or: [scopeA, { tenant: { equals: harness.tenantB.id } }] })
+      expect(asMixed).toEqual(expect.arrayContaining(['own-draft-file', other.title]))
+      expect(asMixed).not.toContain('bank-draft-file')
+      expect(asMixed).not.toContain('unattached-file')
+      expect(unattached.id).toBeDefined()
+    })
+
+    it('leaves keyless requests and staff to the plugin, narrows an employer, and never lets a key write @S-034 @S-138', async () => {
       const override = createPublicJobFilesOverride()
       const bare = await createPayloadRequest({ payload: harness.payload, req: { headers: new Headers() } as never, user: null as never })
       expect(await override({ accessKey: 'read', accessResult: false, req: bare })).toBe(false)
 
       const signedIn = await createPayloadRequest({ payload: harness.payload, req: { headers: new Headers({ 'x-site-key': keyA }) } as never, user: users.owner as never })
-      expect(await override({ accessKey: 'read', accessResult: { tenant: { equals: 1 } }, req: signedIn })).toEqual({ tenant: { equals: 1 } })
+      // An employer reads only the files of jobs it can see, and never writes (S-138).
+      const employerRead = (await override({ accessKey: 'read', accessResult: { tenant: { equals: 1 } }, req: signedIn })) as { and: unknown[] }
+      expect(employerRead.and[0]).toEqual({ tenant: { equals: 1 } })
+      for (const accessKey of ['create', 'update', 'delete']) {
+        expect(await override({ accessKey, accessResult: true, req: signedIn })).toBe(false)
+      }
+      const superAdmin = await createPayloadRequest({ payload: harness.payload, req: { headers: new Headers() } as never, user: { id: 99, role: 'super-admin' } as never })
+      expect(await override({ accessKey: 'update', accessResult: true, req: superAdmin })).toBe(true)
 
       const keyed = await createPayloadRequest({ payload: harness.payload, req: { headers: new Headers({ 'x-site-key': keyA }) } as never, user: null as never })
       for (const accessKey of ['create', 'update', 'delete']) {

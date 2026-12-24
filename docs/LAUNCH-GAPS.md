@@ -61,6 +61,8 @@ Ranked by launch impact. Each ticket is independent unless it says otherwise.
 
 **L-13. Agency posting** (S-045, S-070, S-071, S-046). Nothing exists beyond an `agency` organisation kind, and `docs/migration/USAGE.md` does not say whether the old site used it. Confirm with the client before building. Admin posting for an organisation (S-046) is done by PJ-132: the admin job screen has an Invoice organisation button that raises the order and its invoice. That is not the agency feature (S-045, S-070, S-071).
 
+**L-14. Upload access audit** — **done** by PJ-134 (S-138). CVs and cover letters (`application-files`) were already private: only staff, the job's organisation and the applicant read them, and the emailed links are signed and expire. Found and fixed: the multi-tenant plugin gave every member of a tenant, employers included, read, update and delete on the tenant's whole `documents` folder, so one employer could read (or replace) another organisation's draft job PDF. An employer now reads only the PDFs of jobs it can read and writes nothing there (the account endpoints upload as the system); staff are unchanged. Logos and covers (`media`) stay public. Left alone, no migration: any tenant member can still update or delete another organisation's `media` file, which has no organisation field to scope by.
+
 ### Not blocking
 (S-136 and S-139 now have tests, PJ-129.) The print stylesheet (S-058) and the salary and date filters landed in #174.
 
