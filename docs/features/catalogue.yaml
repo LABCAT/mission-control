@@ -845,8 +845,7 @@ stories:
       - "Create a job in the admin and pick an organisation."
       - "Press Invoice organisation on the job and pick a plan."
     expected: "The job belongs to that organisation and appears in its dashboard. Pressing Invoice organisation raises the order from the plan's price on the server, for that organisation, and the invoice goes to its billing details, as for a job the organisation posted itself. Only the tenant's site managers can; an editor, an employer or another tenant's manager gets nothing. Asking twice returns the same order."
-    settings:
-      - organisations.allowAdminPosting
+    settings: []
     mvp: true
     status: built
     tests:
@@ -1839,11 +1838,11 @@ stories:
     story: "Xero payment sync marks an invoice paid and releases the job automatically."
     steps:
       - "Record the payment in Xero, then wait for the hourly sync."
-    expected: "The matching order becomes paid with Xero's paid date, the job releases, the email sends once, and overdue invoices (past their due date with something owing) are listed on the site manager's dashboard, oldest first, for their own tenant only. A voided invoice cancels its order. The sync is off until a host sets `paymentSync` on the Xero add-on."
+    expected: "The matching order becomes paid with Xero's paid date, the job releases, the email sends once, and overdue invoices (past their due date with something owing) are listed on the site manager's dashboard, oldest first, for their own tenant only. A voided invoice cancels its order. Code merged (PJ-132), but the sync is off until a host sets `paymentSync` on the Xero add-on: enabling it in apps/cms is outstanding, so the story stays planned."
     settings:
       - xero.paymentSync
     mvp: true
-    status: built
+    status: planned
     tests:
       - packages/payload-xero/src/payment-sync.test.ts
       - packages/payload-jobs-xero/src/xero-invoicing.integration.test.ts
