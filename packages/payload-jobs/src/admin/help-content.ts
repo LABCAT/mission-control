@@ -70,9 +70,11 @@ export const helpSections = (slugs: Partial<HelpSlugs>): HelpSection[] => {
         'Pick the organisation first. Fill in title, description, type, categories, location and salary, then the closing date. Documents are the PDF job description, if your site uses one.',
         'Check the organisation and the tenant at the top match the site you are working in. If the tenant is wrong, stop — a job saved on the wrong site is not visible on this one.',
         'Save as a draft while you work. To queue it for approval, set Status to Pending. To publish a job on the spot, use Approve on the job screen (see below) rather than typing Published by hand.',
+        'When you post for an organisation, use “Invoice organisation” on the draft or pending job: pick the plan and closing date, and the order and invoice are raised for the organisation exactly as if it had posted the job itself. It is offered once, and only to site managers — an editor can make the job but not bill it.',
         'Open the dashboard’s Pending jobs list, or filter Jobs by Status = Pending. Open a job to read it.',
         'Approve with “Approve and publish” on the job screen. The job goes live, and the employer is emailed once. Approving can also mark a reliable organisation as trusted, if your site is set up that way.',
-        'To reject, do not delete the job. Set its status back to Draft (the employer can still edit and resubmit it) or Cancelled (withdrawn for good), and tell the employer why. A job cancelled before it was published returns any credit spent on it.',
+        'To reject, use Reject next to Approve on the job screen. Write a reason — it is required, and the employer reads it on their dashboard. The job goes back to Draft, so the employer can edit and resubmit it. Do not delete it.',
+        'To withdraw a job for good, set its status to Cancelled instead, and tell the employer why. A job cancelled before it was published returns any credit spent on it.',
         'To end a live job early, set its status to Expired, or use End early where your site offers it. Relisting an expired job moves it back to Published.',
       ],
       links: [
@@ -107,7 +109,8 @@ export const helpSections = (slugs: Partial<HelpSlugs>): HelpSection[] => {
       title: 'Orders and invoices (Xero)',
       intro: 'Follow an order from submission to invoice. Xero sync failures retry safely; they never duplicate.',
       steps: [
-        'Open Orders to see every order for the selected tenant, newest first. The dashboard lists the most recent ones with organisation, status and total.',
+        'Open Orders to see every order for the selected tenant, newest first. The dashboard lists the most recent ones with organisation, status and total, and an Overdue invoices list for Xero invoices that are past their due date and unpaid (when your site syncs invoices).',
+        'Overdue invoices show the date they became overdue. Chase the organisation for payment. The list shows the oldest ten; the entry leaves it once the order is no longer an unpaid invoice.',
         'Open an order to check the lines, coupon, credit used and total. Amounts are stored in minor units with the site’s currency, so they always add up exactly.',
         'When your site sends invoices through Xero, open the order and use “Open invoice in Xero” (or “Open invoice”) to see the invoice. The link asks Xero for the invoice when it is first opened.',
         'If an invoice failed to sync, do not create a replacement by hand. The order records the failure and retries on its own, exactly once. Re-open the order later to see the result.',
