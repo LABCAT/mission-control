@@ -8,7 +8,7 @@ import {
   type CollectionAccess,
 } from '@mission-control/payload-jobs'
 
-import { alertRunCollection, ALERT_RUNS_SLUG } from './alert-runs'
+import { alertRunCollection, ALERT_RUNS_SLUG, ALERT_RUNS_NOTICE_COMPONENT_PATH } from './alert-runs'
 import { runAlertDigestTask, RUN_ALERT_DIGEST_TASK } from './digest'
 import { alertEndpoints, type AlertEndpointsOptions } from './endpoints'
 import { alertSettingsFields } from './settings'
@@ -27,6 +27,7 @@ export * from './email'
 export * from './endpoints'
 export * from './filters'
 export * from './kv-rate-limit'
+export * from './run-status'
 export * from './service'
 export * from './settings'
 export * from './tokens'
@@ -53,6 +54,24 @@ export const alertsTenantCollections = (options: PayloadJobsAlertsOptions = {}):
   options.slug ?? ALERT_SUBSCRIPTIONS_SLUG,
   ALERT_RUNS_SLUG,
 ]
+
+/** Put the missed-run warning above the run log's list (S-090). */
+const withRunsNotice = (
+  collection: CollectionConfig,
+  serverProps: { alertsSlug: string; tenantsSlug: string },
+): CollectionConfig => ({
+  ...collection,
+  admin: {
+    ...collection.admin,
+    components: {
+      ...collection.admin?.components,
+      beforeListTable: [
+        ...(collection.admin?.components?.beforeListTable ?? []),
+        { path: ALERT_RUNS_NOTICE_COMPONENT_PATH, serverProps: { ...serverProps, runsSlug: collection.slug } },
+      ],
+    },
+  },
+})
 
 export const payloadJobsAlerts =
   (options: PayloadJobsAlertsOptions = {}): Plugin =>
@@ -131,7 +150,14 @@ export const payloadJobsAlerts =
         ),
         collection,
         // The digest run log (PJ-48) only exists where the digest runs: multi-tenant sites.
-        ...(tenantScoped ? [{ ...alertRunCollection({ tenantScoped }) }] : []),
+        ...(tenantScoped
+          ? [
+              withRunsNotice(alertRunCollection({ tenantScoped }), {
+                alertsSlug: slug,
+                tenantsSlug,
+              }),
+            ]
+          : []),
       ],
       // Alerts nobody confirmed within the link's lifetime are deleted daily.
       jobs: {
