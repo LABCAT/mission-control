@@ -109,7 +109,7 @@ const day = (value: null | string): string => (value ? value.slice(0, 10) : '–
             <tbody>
               {jobsResult.data.jobs.map((job) => (
                 <tr>
-                  <th scope="row">{job.title ?? 'Untitled job'}</th>
+                  <th scope="row">{job.title ?? 'Untitled job'}{job.rejectionReason && <p role="note"><strong>Not approved:</strong> {job.rejectionReason}</p>}</th>
                   <td>{job.status ?? '–'}</td>
                   <td>{day(job.expiresAt)}</td>
                   <td>

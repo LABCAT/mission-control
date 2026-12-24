@@ -15622,6 +15622,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "rejection_reason": {
+          "name": "rejection_reason",
+          "type": "varchar",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rejected_at": {
+          "name": "rejected_at",
+          "type": "timestamp(3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "organisation_id": {
           "name": "organisation_id",
           "type": "integer",
@@ -27974,9 +27986,6 @@
         "organisation-invite",
         "organisation-join-request",
         "organisation-possible-duplicate",
-        "account-verify-email",
-        "account-password-reset",
-        "account-welcome",
         "alert-confirm",
         "alert-digest",
         "alert-manage-link"
@@ -28097,6 +28106,6 @@
     "tables": {},
     "columns": {}
   },
-  "id": "2c7e2a2d-2ed5-4fef-a9dd-55f2e98da00b",
+  "id": "c98dffd2-7018-4755-b2b6-c9349743b0eb",
   "prevId": "00000000-0000-0000-0000-000000000000"
 }

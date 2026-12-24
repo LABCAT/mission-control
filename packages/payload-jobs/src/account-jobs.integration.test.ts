@@ -246,7 +246,7 @@ describe('account jobs and history endpoints', () => {
     expect(byTitle['Brew barista']).toMatchObject({ actions: ['end-early'], status: 'published' })
     expect(byTitle['Brew old'].actions).toEqual(['relist'])
     // Only what the dashboard shows: no organisation, order or tenant internals (a draft's plan id is how it is paid for).
-    expect(Object.keys(byTitle['Brew draft']).slice().sort()).toEqual(['actions', 'editable', 'expiresAt', 'id', 'planId', 'publishedAt', 'status', 'title'])
+    expect(Object.keys(byTitle['Brew draft']).slice().sort()).toEqual(['actions', 'editable', 'expiresAt', 'id', 'planId', 'publishedAt', 'rejectionReason', 'status', 'title'])
   })
 
   it('shows a colleague in the same organisation the same jobs @S-044', async () => {

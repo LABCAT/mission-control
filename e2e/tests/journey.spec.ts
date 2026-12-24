@@ -157,6 +157,35 @@ test.describe('the main journey', () => {
     expect((await page.request.get(`/jobs/${job.slug}`)).status()).toBe(404)
   })
 
+  test('a site manager rejects it with a reason, the employer sees why and submits it again @S-116', async ({ page, request }) => {
+    const reason = `Please add a salary range ${run}`
+    const headers = await staffHeaders(request)
+
+    // A reason is required.
+    const refused = await request.post(`${CMS_URL}/api/jobs/${state.jobId}/reject`, { data: { reason: '  ' }, headers })
+    expect(refused.status()).toBe(400)
+
+    // The site manager rejects it (the admin's Reject button posts to this endpoint; the e2e stack
+    // runs the admin in dev mode, which is too slow to drive).
+    const rejected = await request.post(`${CMS_URL}/api/jobs/${state.jobId}/reject`, { data: { reason }, headers })
+    expect(rejected.ok(), 'reject').toBe(true)
+    await expect.poll(async () => (await findJob(request))?.status, { timeout: 20_000 }).toBe('draft')
+    expect((await page.request.get(`/jobs/${state.jobSlug}`)).status()).toBe(404)
+
+    // The employer's dashboard shows the reason.
+    const employer = await (state.employer as BrowserContext).newPage()
+    await employer.goto('/account')
+    await expect(employer.getByText(reason)).toBeVisible()
+
+    // Submitting it again goes back to moderation and the reason is gone.
+    await employer.getByRole('link', { name: `Pay for: ${jobTitle}` }).or(employer.getByRole('button', { name: `Pay for: ${jobTitle}` })).first().click()
+    await employer.getByRole('button', { name: 'Place order' }).click()
+    await expect(employer).toHaveURL(/notice=checkout/)
+    await expect(employer.getByText(reason)).toHaveCount(0)
+    expect((await findJob(request))?.status).toBe('pending')
+    await employer.close()
+  })
+
   test('a site manager approves it and the job goes live @S-116 @S-015', async ({ page, request }) => {
     const headers = await staffHeaders(request)
     const approved = await request.post(`${CMS_URL}/api/jobs/${state.jobId}/approve`, { headers })

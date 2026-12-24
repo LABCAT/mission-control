@@ -12,7 +12,7 @@ import {
   previewCheckout,
   type CheckoutInput,
 } from './checkout'
-import { ApprovalError, approveJob, approveJobEndpoint, releaseJobsOnSettle } from './approval'
+import { ApprovalError, approveJob, approveJobEndpoint, rejectJob, rejectJobEndpoint, releaseJobsOnSettle } from './approval'
 import { createEmailEventRegistry } from './email-engine/events'
 import { emailLogCollection } from './email-engine/log'
 import {
@@ -1244,6 +1244,60 @@ describe('checkout integration', () => {
       expect((await call(adminB, String(listing.id))).status).toBe(404)
       expect(await call(admin, String(listing.id))).toMatchObject({ body: { changed: true, status: 'published' }, status: 200 })
       await setTrusted(orgs.brew, false)
+    })
+
+    it('rejects a pending job with a stored reason, back to a draft the employer can resubmit @S-116', async () => {
+      await setPublication(harness.tenantA.id, { moderation: 'always' })
+      await setTrusted(orgs.brew, false)
+      const held = await job(orgs.brew)
+      expect((await checkout(users.owner, { jobId: held.id })).job.status).toBe('pending')
+      const reject = async (user: null | User, reason: unknown, tenantID: null | number = harness.tenantA.id) =>
+        rejectJob({ jobId: held.id, payload, reason, req: await reqFor(user), slugs: DEFAULT_PAYLOAD_JOBS_SLUGS, tenantID, user })
+
+      // A reason is required, and only this tenant's staff may reject.
+      await expect(reject(admin, '   ')).rejects.toSatisfy(refusedApproval('reason_required'))
+      await expect(reject(admin, undefined)).rejects.toSatisfy(refusedApproval('reason_required'))
+      await expect(reject(users.owner, 'No')).rejects.toSatisfy(refusedApproval('not_found'))
+      await expect(reject(adminB, 'No')).rejects.toSatisfy(refusedApproval('not_found'))
+      expect((await read('jobs', held.id)).status).toBe('pending')
+
+      expect(await reject(admin, '  Add the salary range  ')).toMatchObject({ changed: true, reason: 'Add the salary range', status: 'draft' })
+      const stored = await read('jobs', held.id)
+      expect(stored).toMatchObject({ rejectionReason: 'Add the salary range', status: 'draft' })
+      expect(stored.rejectedAt).toBeTruthy()
+      expect(stored.publishedAt ?? null).toBeNull()
+      expect((await logOf(held.id)).at(-1)).toEqual(['pending', 'draft', 'staff'])
+
+      // Not pending any more: a second rejection is refused.
+      await expect(reject(admin, 'Again')).rejects.toSatisfy(refusedApproval('not_awaiting_approval'))
+
+      // Submitting again clears the reason.
+      expect((await checkout(users.owner, { jobId: held.id })).job.status).toBe('pending')
+      expect(await read('jobs', held.id)).toMatchObject({ rejectionReason: null, rejectedAt: null })
+      await setPublication(harness.tenantA.id, {})
+    })
+
+    it('serves reject over POST /:id/reject and tells the employer why @S-116', async () => {
+      await setPublication(harness.tenantA.id, { moderation: 'always' })
+      const held = await job(orgs.brew)
+      await checkout(users.owner, { jobId: held.id })
+      const endpoint = rejectJobEndpoint({ slugs: DEFAULT_PAYLOAD_JOBS_SLUGS })
+      expect(endpoint).toMatchObject({ method: 'post', path: '/:id/reject' })
+      const call = async (user: null | User, body: unknown) => {
+        const req = await createPayloadRequest({
+          payload,
+          req: { headers: new Headers(), json: async () => body, routeParams: { id: String(held.id) } } as never,
+          user: user as never,
+        })
+        const response = (await endpoint.handler(req)) as Response
+        return { body: (await response.json()) as Record<string, any>, status: response.status }
+      }
+      expect((await call(users.owner, { reason: 'x' })).status).toBe(404)
+      expect(await call(admin, {})).toMatchObject({ body: { error: { code: 'reason_required' } }, status: 400 })
+      expect(await call(admin, { reason: 'Photos are not allowed' })).toMatchObject({ body: { changed: true, status: 'draft' }, status: 200 })
+
+      expect(await read('jobs', held.id)).toMatchObject({ rejectionReason: 'Photos are not allowed', status: 'draft' })
+      await setPublication(harness.tenantA.id, {})
     })
   })
 })

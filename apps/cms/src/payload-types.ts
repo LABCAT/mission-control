@@ -1902,6 +1902,11 @@ export interface Job {
   status: 'draft' | 'waiting_for_purchase' | 'pending' | 'published' | 'expired' | 'cancelled';
   publishedAt?: string | null;
   expiresAt?: string | null;
+  /**
+   * Set by Reject. The employer sees it until they submit again.
+   */
+  rejectionReason?: string | null;
+  rejectedAt?: string | null;
   organisation: number | Organisation;
   description?: LexicalRichText<LexicalNodes_9DC5A45B> | null;
   jobType?: (number | null) | JobType;
@@ -3764,6 +3769,8 @@ export interface JobsSelect<T extends boolean = true> {
   status?: T;
   publishedAt?: T;
   expiresAt?: T;
+  rejectionReason?: T;
+  rejectedAt?: T;
   organisation?: T;
   description?: T;
   jobType?: T;
