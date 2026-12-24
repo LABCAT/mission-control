@@ -129,6 +129,8 @@ export type CmsTenantSettings = {
   defaultLocale?: string
   expiredJobGoneAfterMonths?: number
   expiredJobMode?: string
+  /** What the employer's job form requires and lets them change (S-028). */
+  jobForm?: { categoryEditable?: boolean; requireCategory?: boolean }
   /** Resolved jobs slug (PJ-80). */
   jobsSlug?: string
   locales?: { locale?: string }[]
