@@ -66,7 +66,7 @@ const selected = page.kind === 'ready' ? page.jobId : ''
                 <a href={`/account/job-applications/export?job=${encodeURIComponent(page.jobId)}`} download>Export all as CSV</a>
               </p>
               <p>CV and cover letter links stop working on {day(page.data.linksExpireAt) || 'a set date'}. Open this page again for new ones.</p>
-              <Table striped>
+              <div class="table-scroll"><Table striped>
                 <caption slot="caption">Applications, newest first</caption>
                 <thead>
                   <tr><th scope="col">Applied</th><th scope="col">Applicant</th><th scope="col">Message</th><th scope="col">Files</th></tr>
@@ -89,7 +89,7 @@ const selected = page.kind === 'ready' ? page.jobId : ''
                     </tr>
                   ))}
                 </tbody>
-              </Table>
+              </Table></div>
               {page.data.totalPages > 1 && (
                 <nav aria-label="Pages">
                   {page.data.page > 1 && <a href={`/account/job-applications?job=${encodeURIComponent(page.jobId)}&page=${page.data.page - 1}`}>Newer</a>}
@@ -104,3 +104,10 @@ const selected = page.kind === 'ready' ? page.jobId : ''
     }
   </Container>
 </SiteLayout>
+
+<style>
+  /* Rocketship's table does not scroll, so a wide table pushed the page sideways on a phone (PJ-141). */
+  .table-scroll {
+    overflow-x: auto;
+  }
+</style>

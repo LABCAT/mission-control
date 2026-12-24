@@ -1,5 +1,5 @@
 import { experimental_AstroContainer as AstroContainer } from 'astro/container'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 
 import BaseLayout from './BaseLayout.astro'
 import JobDetailPage from './JobDetailPage.astro'
@@ -214,5 +214,104 @@ describe('the job page records the view @S-007', () => {
 
   it('does not record a closed job, which the list should not send anyone back to', async () => {
     expect(await draw('expired')).not.toContain('data-viewed-job-id')
+  })
+})
+
+describe('the footer text, tagline and language from site settings on every page @S-400', () => {
+  const draw = (locals: Record<string, unknown>) =>
+    container.renderToString(BaseLayout, {
+      locals,
+      props: { path: '/', tenant, title: 'Home' },
+      slots: { default: '<p>content</p>' },
+    })
+
+  it('draws them, and the banner from the same read', async () => {
+    const html = await draw({
+      siteSettings: async () => ({ banner, footerText: 'Open Monday to Friday', lang: 'en-VU', tagline: 'Jobs in Vanuatu' }),
+    })
+
+    expect(html).toContain('<html lang="en-VU"')
+    expect(html).toContain('Open Monday to Friday')
+    expect(html).toContain('Jobs in Vanuatu')
+    expect(html).toContain('/media/wide.png')
+  })
+
+  it('draws a page with none of them as before', async () => {
+    const html = await draw({ siteSettings: async () => ({ banner: null, footerText: null, lang: null, logo: null, siteName: null, tagline: null }) })
+
+    expect(html).toContain('<html lang="en"')
+    expect(html).not.toContain('lp-footer__text')
+    expect(html).not.toContain('lp-footer__tagline')
+  })
+
+  it('draws the logo and site name from site settings in place of the built-in ones (PJ-141)', async () => {
+    const html = await draw({
+      siteSettings: async () => ({
+        banner: null,
+        footerText: null,
+        lang: null,
+        logo: { alt: 'Uploaded logo', height: 100, url: '/media/uploaded-logo.png', width: 400 },
+        siteName: 'Settings Name',
+        tagline: null,
+      }),
+    })
+
+    expect(html).toContain('/media/uploaded-logo.png')
+    expect(html).toContain('alt="Uploaded logo"')
+    expect(html).toContain('<meta property="og:site_name" content="Settings Name"')
+
+    const noLogo = await draw({
+      siteSettings: async () => ({ banner: null, footerText: null, lang: null, logo: null, siteName: 'Settings Name', tagline: null }),
+    })
+    expect(noLogo).toContain('og:site_name" content="Settings Name"')
+  })
+
+  it('still draws the page when the settings cannot be read', async () => {
+    const html = await draw({ siteSettings: async () => Promise.reject(new Error('down')) })
+
+    expect(html).toContain('<p>content</p>')
+  })
+})
+
+describe('the site menus on a page that draws none of its own @S-002', () => {
+  const menus = [
+    { label: 'Top bar', links: [{ href: '/account/sign-in', label: 'Sign in', newTab: false }], location: 'top' },
+    { label: 'Primary', links: [{ href: '/jobs', label: 'Jobs', newTab: false }], location: 'primary' },
+    { label: 'Footer', links: [{ href: '/contact', label: 'Contact', newTab: false }], location: 'footer' },
+  ]
+  const draw = (locals: Record<string, unknown>, slots: Record<string, string> = {}, props: Record<string, unknown> = {}) =>
+    container.renderToString(BaseLayout, {
+      locals,
+      props: { path: '/jobs', tenant, title: 'Jobs', ...props },
+      slots: { default: '<p>content</p>', ...slots },
+    })
+
+  // PJ-141: only CMS pages, the alert pages and the 404 drew the menus, so /jobs, a job, sign-in and
+  // every account page had nothing to navigate by but the logo.
+  it('draws the top, main and footer menus from the app loader', async () => {
+    const html = await draw({ siteMenus: async () => menus })
+
+    expect(html).toContain('aria-label="Top bar"')
+    expect(html).toContain('href="/account/sign-in"')
+    expect(html).toContain('aria-label="Main"')
+    expect(html).toContain('aria-current="page"')
+    expect(html).toContain('href="/contact"')
+  })
+
+  it('leaves a page that draws its own menus alone', async () => {
+    const loader = vi.fn(async () => menus)
+    const html = await draw({ siteMenus: loader }, { nav: '<nav aria-label="Main"><a href="/own">Own</a></nav>', 'footer-nav': '<nav aria-label="Footer">f</nav>' })
+
+    expect(loader).not.toHaveBeenCalled()
+    expect(html).toContain('href="/own"')
+    expect(html).not.toContain('href="/account/sign-in"')
+  })
+
+  it('draws the page with no menus when the loader fails or there is none', async () => {
+    for (const locals of [{}, { siteMenus: async () => Promise.reject(new Error('down')) }]) {
+      const html = await draw(locals)
+      expect(html).toContain('<p>content</p>')
+      expect(html).not.toContain('aria-label="Main"')
+    }
   })
 })

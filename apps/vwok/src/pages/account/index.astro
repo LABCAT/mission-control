@@ -101,7 +101,7 @@ const day = (value: null | string): string => (value ? value.slice(0, 10) : '–
         {jobsResult.data.jobs.length === 0 ? (
           <p>You have no jobs yet.</p>
         ) : (
-          <Table striped>
+          <div class="table-scroll"><Table striped>
             <caption slot="caption">Your organisation's jobs</caption>
             <thead>
               <tr><th scope="col">Job</th><th scope="col">Status</th><th scope="col">Closes</th><th scope="col">Actions</th></tr>
@@ -133,7 +133,7 @@ const day = (value: null | string): string => (value ? value.slice(0, 10) : '–
                 </tr>
               ))}
             </tbody>
-          </Table>
+          </Table></div>
         )}
         {jobsResult.data.truncated && <p>Showing your most recent jobs.</p>}
       </section>
@@ -146,7 +146,7 @@ const day = (value: null | string): string => (value ? value.slice(0, 10) : '–
         {historyResult.data.entries.length === 0 ? (
           <p>Nothing has happened yet.</p>
         ) : (
-          <Table striped>
+          <div class="table-scroll"><Table striped>
             <caption slot="caption">Orders, credits and job events, newest first</caption>
             <thead>
               <tr><th scope="col">When</th><th scope="col">What</th><th scope="col">Credits</th><th scope="col">Balance</th></tr>
@@ -169,7 +169,7 @@ const day = (value: null | string): string => (value ? value.slice(0, 10) : '–
                 </tr>
               ))}
             </tbody>
-          </Table>
+          </Table></div>
         )}
       </section>
     )}
@@ -179,3 +179,10 @@ const day = (value: null | string): string => (value ? value.slice(0, 10) : '–
     </form>
   </Container>
 </SiteLayout>
+
+<style>
+  /* Rocketship's table does not scroll, so a wide table pushed the page sideways on a phone (PJ-141). */
+  .table-scroll {
+    overflow-x: auto;
+  }
+</style>

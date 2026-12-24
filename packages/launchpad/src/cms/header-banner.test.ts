@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { loadHeaderBanner } from './header-banner'
+import { loadHeaderBanner, loadSiteSettings } from './header-banner'
 import type { CacheLike } from './cache'
 
 const banner = {
@@ -60,5 +60,43 @@ describe('loadHeaderBanner @S-003', () => {
 
     expect(find).toHaveBeenCalledTimes(1)
     expect(again?.alt).toBe('Hire local')
+  })
+})
+
+describe('loadSiteSettings @S-400', () => {
+  // PJ-141: the admin offered footer text, a tagline and a language, and the site read none of them.
+  it('returns the footer text, tagline and language a site manager set, trimmed', async () => {
+    const { cms } = cmsOf([{ footerText: ' Open Monday to Friday ', headerBanner: [banner], lang: 'en-VU', tagline: 'Jobs in Vanuatu' }])
+
+    expect(await loadSiteSettings({ cms, site: 'vwok-text' })).toMatchObject({
+      banner: expect.objectContaining({ blockType: 'banner' }),
+      footerText: 'Open Monday to Friday',
+      lang: 'en-VU',
+      tagline: 'Jobs in Vanuatu',
+    })
+  })
+
+  it('returns the site name and a populated logo, and ignores a logo that is only an id (PJ-141)', async () => {
+    const logo = { alt: 'WOK', height: 100, id: 3, url: '/media/logo.png', width: 400 }
+
+    expect(await loadSiteSettings({ cms: cmsOf([{ logo, siteName: ' WOK Vanuatu ' }]).cms, site: 'logo' })).toMatchObject({
+      logo: { alt: 'WOK', height: 100, url: '/media/logo.png', width: 400 },
+      siteName: 'WOK Vanuatu',
+    })
+    expect((await loadSiteSettings({ cms: cmsOf([{ logo: 3 }]).cms, site: 'logo-id' })).logo).toBeNull()
+  })
+
+  it('has nothing for blank fields, a site with no settings document and a failed read', async () => {
+    expect(await loadSiteSettings({ cms: cmsOf([{ footerText: '  ', lang: '', tagline: null }]).cms, site: 'blank' })).toEqual({
+      banner: null,
+      footerText: null,
+      lang: null,
+      logo: null,
+      siteName: null,
+      tagline: null,
+    })
+    expect((await loadSiteSettings({ cms: cmsOf([]).cms, site: 'none' })).footerText).toBeNull()
+    const down = { find: vi.fn(async () => Promise.reject(new Error('down'))) } as never
+    expect((await loadSiteSettings({ cms: down, site: 'down' })).banner).toBeNull()
   })
 })

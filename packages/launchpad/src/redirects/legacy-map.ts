@@ -121,7 +121,7 @@ const ACCOUNT_BASES: Record<string, string> = {
   'resend-confirmation': '/account',
   submit: '/account',
   'xero-auth': '/account',
-  login: '/account/login',
+  login: '/account/sign-in',
   register: '/account/register',
   'sign-up': '/account/register',
 }

@@ -72,7 +72,7 @@ const afterwards = !quote
           <h2>{quote.plan.name}</h2>
           <p>The job runs for up to {quote.plan.durationDays} days.</p>
 
-          <Table striped>
+          <div class="table-scroll"><Table striped>
             <caption slot="caption">Your order</caption>
             <thead>
               <tr><th scope="col">Item</th><th scope="col">Price</th></tr>
@@ -90,7 +90,7 @@ const afterwards = !quote
               {quote.tax > 0 && <tr><th scope="row">{quote.taxLabel ?? 'Tax'}</th><td>{money(quote.tax)}</td></tr>}
               <tr><th scope="row">Total</th><td>{money(quote.total)}</td></tr>
             </tfoot>
-          </Table>
+          </Table></div>
 
           <Field>
             <Label for="checkout-coupon">Coupon code (optional)</Label>
@@ -116,3 +116,10 @@ const afterwards = !quote
     }
   </Container>
 </SiteLayout>
+
+<style>
+  /* Rocketship's table does not scroll, so a wide table pushed the page sideways on a phone (PJ-141). */
+  .table-scroll {
+    overflow-x: auto;
+  }
+</style>

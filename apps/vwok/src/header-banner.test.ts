@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { headerBannerLoader } from './header-banner'
+import { headerBannerLoader, siteSettingsLoader } from './header-banner'
 
 describe('headerBannerLoader @S-003', () => {
   it('reads nothing until a page asks for the banner', async () => {
@@ -27,5 +27,22 @@ describe('headerBannerLoader @S-003', () => {
 
     expect(find).toHaveBeenCalledWith('site-settings', expect.objectContaining({ depth: 2, limit: 1 }))
     expect(banner?.blockType).toBe('banner')
+  })
+})
+
+describe('siteSettingsLoader @S-400', () => {
+  it('has no settings for a deployment with no CMS', async () => {
+    expect(await siteSettingsLoader(async () => ({}))()).toEqual({ banner: null, footerText: null, lang: null, logo: null, siteName: null, tagline: null })
+  })
+
+  it('reads the footer text, tagline and language from the site settings document', async () => {
+    const find = vi.fn(async () => ({ docs: [{ footerText: 'Open Monday to Friday', lang: 'en-VU', tagline: 'Jobs in Vanuatu' }] }))
+
+    const settings = await siteSettingsLoader(
+      async () => ({ CMS_URL: 'https://cms.example', SITE_KEY: 'key' }),
+      () => ({ find }) as never,
+    )()
+
+    expect(settings).toMatchObject({ footerText: 'Open Monday to Friday', lang: 'en-VU', tagline: 'Jobs in Vanuatu' })
   })
 })

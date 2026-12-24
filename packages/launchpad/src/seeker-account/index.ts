@@ -36,6 +36,13 @@ const KNOWN: readonly string[] = [
   'wrong_password',
 ]
 
+/**
+ * Where the alerts add-on serves a seeker's own alerts: under its own `alerts` base path, not the
+ * account one (`/api/tenants/:slug/alerts/account/alerts`). A wrong path here answered 404, which
+ * the page showed as "not available right now" for every seeker (PJ-141).
+ */
+const ALERTS_API = 'alerts/account/alerts'
+
 const call = async (
   client: SeekerClient,
   token: string,
@@ -46,7 +53,7 @@ const call = async (
   let response: Response
   try {
     response = await (client.fetch ?? fetch)(
-      `${client.cmsUrl.replace(/\/$/, '')}/api/tenants/${encodeURIComponent(client.tenantSlug)}/account/${path}`,
+      `${client.cmsUrl.replace(/\/$/, '')}/api/tenants/${encodeURIComponent(client.tenantSlug)}/${path}`,
       {
         body: body === undefined ? undefined : JSON.stringify(body),
         headers: {
@@ -98,22 +105,22 @@ const profileOf = (value: Record<string, any>): null | Profile => {
 }
 
 export const getProfile = async (client: SeekerClient, token: string): Promise<Result<Profile>> =>
-  map(await call(client, token, 'GET', 'profile'), profileOf)
+  map(await call(client, token, 'GET', 'account/profile'), profileOf)
 
 export const saveProfile = async (
   client: SeekerClient,
   token: string,
   input: { firstName: string; lastName: string },
-): Promise<Result<Profile>> => map(await call(client, token, 'POST', 'profile', input), profileOf)
+): Promise<Result<Profile>> => map(await call(client, token, 'POST', 'account/profile', input), profileOf)
 
 export const changePassword = async (
   client: SeekerClient,
   token: string,
   input: { currentPassword: string; newPassword: string },
-): Promise<Result<true>> => map(await call(client, token, 'POST', 'password', input), () => true as const)
+): Promise<Result<true>> => map(await call(client, token, 'POST', 'account/password', input), () => true as const)
 
 export const signOutOtherDevices = async (client: SeekerClient, token: string): Promise<Result<true>> =>
-  map(await call(client, token, 'POST', 'sign-out-others', {}), () => true as const)
+  map(await call(client, token, 'POST', 'account/sign-out-others', {}), () => true as const)
 
 // --- Job alerts -----------------------------------------------------------------------------
 
@@ -141,7 +148,7 @@ const alertOf = (value: unknown): null | SeekerAlert => {
 }
 
 export const listMyAlerts = async (client: SeekerClient, token: string): Promise<Result<SeekerAlert[]>> =>
-  map(await call(client, token, 'GET', 'alerts'), (value) =>
+  map(await call(client, token, 'GET', ALERTS_API), (value) =>
     Array.isArray(value.alerts) ? value.alerts.flatMap((alert: unknown) => alertOf(alert) ?? []) : null,
   )
 
@@ -151,10 +158,10 @@ export const updateMyAlert = async (
   id: number | string,
   patch: { active?: boolean; frequency?: AlertFrequency },
 ): Promise<Result<SeekerAlert>> =>
-  map(await call(client, token, 'POST', 'alerts/update', { id, ...patch }), (value) => alertOf(value.alert))
+  map(await call(client, token, 'POST', `${ALERTS_API}/update`, { id, ...patch }), (value) => alertOf(value.alert))
 
 export const removeMyAlert = async (client: SeekerClient, token: string, id: number | string): Promise<Result<true>> =>
-  map(await call(client, token, 'POST', 'alerts/remove', { id }), () => true as const)
+  map(await call(client, token, 'POST', `${ALERTS_API}/remove`, { id }), () => true as const)
 
 /** A form field that is an alert or job id: a short token, never a path. */
 export const parseAlertId = (value: unknown): null | string =>
