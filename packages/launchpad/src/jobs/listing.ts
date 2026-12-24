@@ -487,18 +487,22 @@ export const toJobSummary = (
 }
 
 /**
- * The query string for a filter set: validated values sorted by name, which is the canonical order
- * the cache key and the 301 use, with the page number last. Sorting here means a link the site
- * emits is already canonical, so following it never redirects.
+ * The query string for a filter set: form order, no empty values, the page number last. This is the
+ * order `listingRedirect` treats as canonical, so a link the site emits never redirects. The cache
+ * key sorts separately, because a key only has to be the same for the same request.
  */
 const canonicalQuery = (
   values: FilterValues,
   definitions: readonly FilterDefinition[],
   page: number,
 ): string => {
-  const { page: _ignored, ...rest } = values
+  const rest: FilterValues = { ...values }
+  delete rest.page
 
-  return cacheQueryString(Object.fromEntries(new URLSearchParams(filterQuery(rest, definitions))), page)
+  const params = new URLSearchParams(filterQuery(rest, definitions))
+  if (page > 1) params.set('page', String(page))
+
+  return params.toString()
 }
 
 export type ListingHrefOptions = {

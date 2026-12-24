@@ -336,9 +336,9 @@ describe('listingHref', () => {
     expect(hrefFor({}, 1)).toBe('/jobs')
   })
 
-  it('sorts the filters by name so a link is already canonical, with the page number last', () => {
+  it('keeps the filters in the order the form shows them, with the page number last', () => {
     expect(hrefFor({ location: 'port-vila', page: '2', q: 'chef', category: 'hospitality' }, 2)).toBe(
-      '/jobs?category=hospitality&location=port-vila&q=chef&page=2',
+      '/jobs?q=chef&category=hospitality&location=port-vila&page=2',
     )
   })
 
