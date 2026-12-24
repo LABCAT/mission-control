@@ -14,7 +14,7 @@ No story status was changed in this PR.
 
 - **The catalogue is stale rather than the product thin.** The `planned` list predates the split into S-144..S-397. Most "planned" stories were rebuilt as finer stories that are already `built` (job page S-280..S-289, pages S-290..S-296, share images S-250..S-259, imports S-155/S-200..S-263, legacy URLs S-350..S-359, email S-180..S-189/S-380..S-389).
 - **The public listing hole is closed.** At `9999609` `apps/vwok` served no `/jobs`; merged #168, #174 and #175 now serve it with filters, 301s and description search.  Featured-first ordering, the banner and recently viewed landed in #178 and #182.
-- **Remaining gaps are small or in open PRs.** Expiry (#154 on #121) and the alert form on the listing (#177). Not started: agencies, reject-with-reason, alert settings, audit log breadth, analytics, SMTP transport, welcome email.
+- **Remaining gaps are small or in open PRs.** Expiry (#154 on #121) and the alert form on the listing (#177). Not started: agencies, reject-with-reason, alert settings, analytics, SMTP transport, welcome email.
 
 ## What a user cannot do today that vanuatuwok.vu did
 
@@ -63,7 +63,7 @@ A rate-limit policy test (S-136), a log and bundle secret scan (S-139). The prin
 
 ## Catalogue housekeeping (separate PR, not done here)
 
-Merged PRs flipped S-013..S-018, S-020, S-024, S-026, S-047, S-052, S-068 and S-137 to `built`. These planned stories also have tagged tests that prove them: **S-031, S-037, S-044, S-053, S-069, S-127**. S-096, S-122 and S-136 have tagged tests but are only partly built, so they stay `planned`. The `Built` rows below that are still `planned` and need a `@S-` tag on their existing tests, because CI fails an MVP `built` story with none. Re-point each to the finer story that already proves it.
+Merged PRs flipped S-013..S-018, S-020, S-024, S-026, S-047, S-052, S-068 and S-137 to `built`. These planned stories also have tagged tests that prove them: **S-031, S-037, S-044, S-053, S-069, S-127**. S-096 and S-136 have tagged tests but are only partly built, so they stay `planned`. S-122 is now `built` (PJ-125). The `Built` rows below that are still `planned` and need a `@S-` tag on their existing tests, because CI fails an MVP `built` story with none. Re-point each to the finer story that already proves it.
 
 ## Per-story findings
 
@@ -151,7 +151,7 @@ Verdicts: **Built** = the code and a test exist; **Partly** = something real exi
 | S-118 | Built | A site manager manages plans and add-ons without touching code | Plans and add-ons are collections with archive-not-delete (`plans.ts:53`, `add-ons.ts`). |
 | S-119 | Built | A site manager manages users and organisations, including confirming or deleting them | Tenant-scoped Users in the Payload admin (`users-access.test.ts`, `tenancy.test.ts`); anonymising delete (S-311). |
 | S-121 | Partly | A site manager changes any business rule from the tenant settings without a deploy | `tenant-settings.ts` and the site settings collection exist. Some rules are still constants (alerts S-089, `jobs.typesListedSeparately`, `requireCategory`). |
-| S-122 | Partly | Every privileged action is recorded in an audit log | `audit-log.ts` is append-only and super-admin-only, but records only view-as. Approvals, role changes, deletes and mark-paid are not logged. |
+| S-122 | Built | Every privileged action is recorded in an audit log | `audit-log.ts` is append-only and super-admin-only. PJ-125 adds approvals, role changes, job and organisation deletes and mark-paid (`audit-actions.ts`, `audit-actions.integration.test.ts`); job rejection is logged by PJ-124. |
 | S-125 | Built | Every indexable page has one canonical URL and Open Graph metadata | `BaseLayout.astro` canonical and OG; S-349/S-250..259; `SiteLayout.test.ts`. |
 | S-127 | Built | A site manager edits SEO titles and descriptions per page, job and organisation | S-349 SEO tab; tagged `launchpad/src/organisations/organisations.test.ts`, `components.test.ts`. Ready to flip. |
 | S-128 | Built | An AI crawler can read llms.txt and the tenant can allow or block AI crawlers | S-348: `apps/vwok/src/llms.ts`, `robots.ts` with `allowAiCrawlers`; `llms.test.ts`. |
