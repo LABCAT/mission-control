@@ -344,6 +344,10 @@ export interface Media {
   alt: string;
   _h_folders?: (number | null) | Folder;
   _h_tags?: (number | Tag)[] | null;
+  /**
+   * Who may edit or delete this file besides staff. Empty: staff only.
+   */
+  organisation?: (number | null) | Organisation;
   legacyId?: number | null;
   prefix?: string | null;
   _objectKey?: string | null;
@@ -3240,6 +3244,7 @@ export interface MediaSelect<T extends boolean = true> {
   alt?: T;
   _h_folders?: T;
   _h_tags?: T;
+  organisation?: T;
   legacyId?: T;
   prefix?: T;
   _objectKey?: T;

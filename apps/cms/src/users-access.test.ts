@@ -34,7 +34,15 @@ const buildTestConfig = async () => {
   return buildConfig({
     admin: { user: 'users' },
     auth: { passwordHashIterations: 100000 },
-    collections: [Users, Media, Folders, Tags, Tenants],
+    collections: [
+      Users,
+      Media,
+      Folders,
+      Tags,
+      Tenants,
+      // Media points at its owning organisation (PJ-135); a stub is enough here.
+      { slug: 'organisations', fields: [{ name: 'name', type: 'text' }] },
+    ],
     db: postgresAdapter({
       pool: { connectionString: testDatabaseUrl, max: 10 },
       // CI gets a fresh Postgres; push the schema for this test run instead of migrations.
