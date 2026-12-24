@@ -106,7 +106,7 @@ describe('job close dates', () => {
 
 const tenantFields: Field[] = [{ name: 'currency', type: 'text' }, tenantRetentionField()]
 
-describe('application retention job in Postgres @S-300', () => {
+describe('application retention job in Postgres @S-300 @S-143', () => {
   let harness: TestHarness
   const ids: Record<string, number> = {}
 
@@ -246,7 +246,7 @@ describe('application retention job in Postgres @S-300', () => {
     if (harness) await harness.destroy()
   })
 
-  it('deletes only the applications of jobs closed past the tenant’s retention @S-300', async () => {
+  it('deletes only the applications of jobs closed past the tenant’s retention @S-300 @S-143', async () => {
     const output = await runTask()
 
     expect(output).toEqual({ applicationsDeleted: 2, filesDeleted: 2 })

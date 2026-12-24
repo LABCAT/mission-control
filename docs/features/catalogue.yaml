@@ -3042,7 +3042,9 @@ stories:
     mvp: true
     status: built
     tests:
+      - packages/payload-jobs/src/email-engine/email-engine.integration.test.ts
       - packages/payload-jobs/src/email-engine/log-policy.test.ts
+      - packages/payload-jobs/src/forms.integration.test.ts
       - packages/payload-jobs/src/forms.test.ts
       - packages/payload-jobs/src/retention.test.ts
 
