@@ -2392,7 +2392,7 @@ export interface EmailTemplate {
     | 'alert-digest'
     | 'alert-manage-link';
   /**
-   * Untick to stop sending this email on this site. Skipped sends are logged.
+   * Untick to stop sending this email on this site. Skipped sends are logged. Verify and password reset cannot be switched off.
    */
   enabled?: boolean | null;
   /**
