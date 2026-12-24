@@ -32,7 +32,14 @@ export const expectAccessible = async (page: Page, label: string): Promise<void>
   expect(report, `${label} has accessibility violations`).toEqual([])
 }
 
-type FocusStop = { box: boolean; indicator: boolean; name: string; order: null | number; tag: string }
+type FocusStop = {
+  box: boolean
+  indicator: boolean
+  name: string
+  order: null | number
+  tag: string
+  widget: boolean
+}
 
 /**
  * Tab through the page the way a keyboard user does (S-009): every stop must be visible, show a
@@ -79,13 +86,17 @@ export const expectKeyboardOrder = async (page: Page, label: string): Promise<vo
           (style.outlineStyle !== 'none' && Number.parseFloat(style.outlineWidth) > 0) || style.boxShadow !== 'none',
         name,
         order: all.indexOf(element),
-        tag: `${element.tagName.toLowerCase()}${element.id ? `#${element.id}` : ''}`,
+        tag: `${element.tagName.toLowerCase()}${element.id ? `#${element.id}` : ''}${
+          element.className && typeof element.className === 'string' ? `.${element.className.trim().split(/\s+/).join('.')}` : ''
+        } in ${element.parentElement?.tagName.toLowerCase() ?? 'nothing'}${element.parentElement?.className ? `.${String(element.parentElement.className).trim().split(/\s+/).join('.')}` : ''}`,
+        // Cloudflare's Turnstile widget is third-party markup that takes focus once it loads.
+        widget: element.closest('.lp-turnstile, .cf-turnstile, [data-turnstile-options]') !== null,
       }
     })
 
     if (!stop) break
     // Astro's dev toolbar is injected by `astro dev` only; it is not on the production page.
-    if (stop.tag.startsWith('astro-dev-toolbar')) continue
+    if (stop.tag.startsWith('astro-dev-toolbar') || stop.widget) continue
     if (previous !== null && stop.order !== null && stop.order < previous) {
       problems.push(`${stop.tag} came after a later control: focus went backwards`)
     }
