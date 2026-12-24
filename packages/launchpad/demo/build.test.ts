@@ -109,7 +109,7 @@ describe('demo site', () => {
     expect(html).toMatch(/<p[^>]*data-job-views/)
   })
 
-  it('builds a closed job as a noindex page with no JobPosting and no apply button @S-282', () => {
+  it('builds a closed job as a noindex page with no JobPosting and no apply button @S-282 @S-054', () => {
     const html = readFileSync(join(outDir, 'jobs', 'sous-chef', 'index.html'), 'utf8')
 
     expect(html).toContain('No longer accepting applications')

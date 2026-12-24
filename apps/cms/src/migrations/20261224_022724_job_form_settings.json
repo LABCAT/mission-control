@@ -4458,6 +4458,20 @@
           "notNull": false,
           "default": false
         },
+        "job_form_require_category": {
+          "name": "job_form_require_category",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": true
+        },
+        "job_form_category_editable": {
+          "name": "job_form_category_editable",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": true
+        },
         "employer_signup_default_kind": {
           "name": "employer_signup_default_kind",
           "type": "enum_tenants_employer_signup_default_kind",
@@ -27986,9 +28000,6 @@
         "organisation-invite",
         "organisation-join-request",
         "organisation-possible-duplicate",
-        "account-verify-email",
-        "account-password-reset",
-        "account-welcome",
         "alert-confirm",
         "alert-digest",
         "alert-manage-link"
@@ -28109,6 +28120,6 @@
     "tables": {},
     "columns": {}
   },
-  "id": "2bf1d964-5286-4057-8f73-76a95347c350",
+  "id": "73b013ef-879f-4fd4-955e-864967ad4caf",
   "prevId": "00000000-0000-0000-0000-000000000000"
 }

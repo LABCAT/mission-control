@@ -36,7 +36,7 @@ const cmsReturning = (docs: unknown[], totalDocs = docs.length) => {
 }
 
 describe('latest jobs block', () => {
-  it('asks for live jobs only, newest first, and shows featured jobs first @S-294', async () => {
+  it('asks for live jobs only, newest first, and shows featured jobs first @S-294 @S-001', async () => {
     const { calls, cms } = cmsReturning([
       job(1),
       job(2, { featuredUntil: '2026-12-01T00:00:00.000Z' }),

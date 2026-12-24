@@ -469,7 +469,7 @@ describe('form notification sender @S-324', () => {
   })
 })
 
-describe('form submission retention @S-322', () => {
+describe('form submission retention @S-322 @S-143', () => {
   const runPurge = () =>
     (
       purgeFormSubmissionsTask({ batchSize: 50 }).handler as (

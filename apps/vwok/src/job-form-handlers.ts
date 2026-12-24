@@ -29,6 +29,9 @@ import { cmsFromEnv } from './site'
  * JavaScript off. The pages in `pages/account/jobs/` and `pages/account/checkout/plan.astro` are
  * thin wrappers. The form never sends a status, plan, tenant or organisation.
  */
+/** The slug of the salary band a volunteer job type defaults to; the CMS's `VOLUNTARY_SALARY_BAND_SLUG` (S-029). */
+const VOLUNTARY_SALARY_BAND_SLUG = 'voluntary'
+
 export type JobFormEnv = { CMS_URL?: string; SITE_KEY?: string }
 
 export const NEW_JOB_PATH = '/account/jobs/new'
@@ -46,10 +49,31 @@ const clientFor = (env: JobFormEnv): JobFormClient | null =>
 const isSecure = (request: Request): boolean => new URL(request.url).protocol === 'https:'
 
 export type Option = { id: number | string; name: string }
+/** A location with its place in the tree, so the chip picker can group towns under their island (S-030). */
+export type LocationOption = Option & { parent: null | number | string }
+/** A job type; a volunteer one preselects the Voluntary band (S-029). */
+export type TypeOption = Option & { isVolunteer: boolean }
+/** A salary band; `voluntary` marks the one a volunteer type defaults to (S-029). */
+export type SalaryBandOption = Option & { voluntary: boolean }
 export type PlanOption = Option & { currency: string; description: string; durationDays: number; price: number }
-export type JobFormOptions = { categories: Option[]; locations: Option[]; plans: PlanOption[]; types: Option[] }
+export type JobFormOptions = {
+  categories: Option[]
+  locations: LocationOption[]
+  plans: PlanOption[]
+  salaryBands: SalaryBandOption[]
+  /** The tenant's job form rules (S-028); the defaults when the CMS cannot say. */
+  settings: { categoryEditable: boolean; requireCategory: boolean }
+  types: TypeOption[]
+}
 
-const NO_OPTIONS: JobFormOptions = { categories: [], locations: [], plans: [], types: [] }
+const NO_OPTIONS: JobFormOptions = {
+  categories: [],
+  locations: [],
+  plans: [],
+  salaryBands: [],
+  settings: { categoryEditable: true, requireCategory: true },
+  types: [],
+}
 
 const optionOf = (doc: unknown): null | Option => {
   const { id, name } = (doc ?? {}) as { id?: unknown; name?: unknown }
@@ -65,16 +89,39 @@ export const loadJobFormOptions = async (env: JobFormEnv, { plans = false }: { p
   if (!cms) return NO_OPTIONS
 
   try {
-    const [categories, locations, types, planDocs] = await Promise.all([
+    const [categories, locations, types, salaryBands, planDocs, settings] = await Promise.all([
       plans ? [] : cms.findAll('job-categories', { sort: 'name' }),
       plans ? [] : cms.findAll('locations', { sort: 'name' }),
       plans ? [] : cms.findAll('job-types', { sort: 'name' }),
+      plans ? [] : cms.findAll('salary-bands', { sort: 'name' }),
       plans ? cms.findAll('plans', { sort: 'sortOrder' }) : [],
+      plans ? null : cms.tenantSettings().catch(() => null),
     ])
 
     return {
       categories: present(categories.map(optionOf)),
-      locations: present(locations.map(optionOf)),
+      locations: present(
+        locations.map((doc) => {
+          const option = optionOf(doc)
+          const parent = (doc as { parent?: unknown }).parent
+          const parentID = parent && typeof parent === 'object' ? (parent as { id?: unknown }).id : parent
+
+          return option
+            ? { ...option, parent: typeof parentID === 'number' || typeof parentID === 'string' ? parentID : null }
+            : null
+        }),
+      ),
+      salaryBands: present(
+        salaryBands.map((doc) => {
+          const option = optionOf(doc)
+
+          return option ? { ...option, voluntary: (doc as { slug?: unknown }).slug === VOLUNTARY_SALARY_BAND_SLUG } : null
+        }),
+      ),
+      settings: {
+        categoryEditable: settings?.jobForm?.categoryEditable !== false,
+        requireCategory: settings?.jobForm?.requireCategory !== false,
+      },
       plans: planDocs.flatMap((doc) => {
         const option = optionOf(doc)
         const { currency, description, durationDays, price } = doc as unknown as Record<string, unknown>
@@ -89,7 +136,13 @@ export const loadJobFormOptions = async (env: JobFormEnv, { plans = false }: { p
             }]
           : []
       }),
-      types: present(types.map(optionOf)),
+      types: present(
+        types.map((doc) => {
+          const option = optionOf(doc)
+
+          return option ? { ...option, isVolunteer: (doc as { isVolunteer?: unknown }).isVolunteer === true } : null
+        }),
+      ),
     }
   } catch {
     return NO_OPTIONS
@@ -118,7 +171,7 @@ const FIELDS = [
 ] as const
 
 /** The posted form, read as strings and id lists. The CMS cleans and checks it again. */
-const readForm = (form: FormData): Omit<JobForm, 'descriptionPlain' | 'id' | 'pdfName' | 'status'> => {
+const readForm = (form: FormData): Omit<JobForm, 'categoriesLocked' | 'descriptionPlain' | 'id' | 'pdfName' | 'status'> => {
   const text = (name: string): string => {
     const value = form.get(name)
 
@@ -135,6 +188,7 @@ const readForm = (form: FormData): Omit<JobForm, 'descriptionPlain' | 'id' | 'pd
     categories: ids('categories'),
     jobType: SAFE_ID.test(jobType) ? jobType : null,
     location: ids('location'),
+    salaryBand: SAFE_ID.test(text('salaryBand')) ? text('salaryBand') : null,
   }
 }
 
@@ -188,7 +242,9 @@ export const runJobFormPage = async (request: Request, env: JobFormEnv, id: null
         ...EMPTY_JOB_FORM,
         ...input,
         id,
-        ...(current?.ok ? { pdfName: current.form.pdfName, status: current.form.status } : {}),
+        ...(current?.ok
+          ? { categoriesLocked: current.form.categoriesLocked, pdfName: current.form.pdfName, status: current.form.status }
+          : {}),
       },
       kind: 'ready',
       options,
