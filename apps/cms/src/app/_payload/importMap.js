@@ -32,6 +32,7 @@ import { SuperscriptFeatureClient as SuperscriptFeatureClient_e70f5e05f09f93e00b
 import { SubscriptFeatureClient as SubscriptFeatureClient_e70f5e05f09f93e00b997edb1ef0c864 } from '@payloadcms/richtext-lexical/client'
 import { StrikethroughFeatureClient as StrikethroughFeatureClient_e70f5e05f09f93e00b997edb1ef0c864 } from '@payloadcms/richtext-lexical/client'
 import { ApproveJobButton as ApproveJobButton_9f9c8706d2027ec60132fe8d925d10a8 } from '@mission-control/payload-jobs/client'
+import { RejectJobButton as RejectJobButton_9f9c8706d2027ec60132fe8d925d10a8 } from '@mission-control/payload-jobs/client'
 import { DeleteApplicantData as DeleteApplicantData_9f9c8706d2027ec60132fe8d925d10a8 } from '@mission-control/payload-jobs/client'
 import { OrderInvoiceLink as OrderInvoiceLink_7838e2c1ffcdfee08e889f61a9270e60 } from '@mission-control/payload-jobs-xero/rsc'
 import { EmailSubjectField as EmailSubjectField_9f9c8706d2027ec60132fe8d925d10a8 } from '@mission-control/payload-jobs/client'
@@ -93,6 +94,7 @@ export const importMap = {
   "@payloadcms/richtext-lexical/client#SubscriptFeatureClient": SubscriptFeatureClient_e70f5e05f09f93e00b997edb1ef0c864,
   "@payloadcms/richtext-lexical/client#StrikethroughFeatureClient": StrikethroughFeatureClient_e70f5e05f09f93e00b997edb1ef0c864,
   "@mission-control/payload-jobs/client#ApproveJobButton": ApproveJobButton_9f9c8706d2027ec60132fe8d925d10a8,
+  "@mission-control/payload-jobs/client#RejectJobButton": RejectJobButton_9f9c8706d2027ec60132fe8d925d10a8,
   "@mission-control/payload-jobs/client#DeleteApplicantData": DeleteApplicantData_9f9c8706d2027ec60132fe8d925d10a8,
   "@mission-control/payload-jobs-xero/rsc#OrderInvoiceLink": OrderInvoiceLink_7838e2c1ffcdfee08e889f61a9270e60,
   "@mission-control/payload-jobs/client#EmailSubjectField": EmailSubjectField_9f9c8706d2027ec60132fe8d925d10a8,
