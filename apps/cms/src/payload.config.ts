@@ -183,6 +183,8 @@ export default buildConfig({
       forms: {
         formsSlug: FORMS_SLUG,
         submissionsSlug: FORMS_SUBMISSIONS_SLUG,
+        // mission-control: the shared account limiter (PJ-139); without it the form fell back to a per-isolate counter.
+        rateLimiter: () => workerEnv?.ACCOUNT_RATE_LIMIT,
         turnstile: { secret: () => workerEnv?.TURNSTILE_SECRET_KEY ?? process.env.TURNSTILE_SECRET_KEY },
       },
       // mission-control: personal data removal deletes the person's alert subscriptions, so it
