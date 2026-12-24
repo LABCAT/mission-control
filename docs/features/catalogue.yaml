@@ -1149,7 +1149,7 @@ stories:
     status: built
     tests:
       - packages/payload-jobs/src/account-organisation.integration.test.ts
-
+      - packages/payload-jobs/src/email-engine/notifications.integration.test.ts
   - id: S-067
     area: Organisations
     role: site manager
@@ -2126,7 +2126,7 @@ stories:
     settings:
       - applications.adminCopy
     mvp: true
-    status: built
+    status: planned
     tests:
       - packages/payload-jobs/src/apply.test.ts
 

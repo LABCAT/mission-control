@@ -216,7 +216,7 @@ describe.skipIf(!databaseUrl)('job, order and organisation emails @S-380 @S-381 
     expect(toList()).toEqual([owner.email])
   })
 
-  it('tells the admin of a page request and the owner of its approval', async () => {
+  it('tells the admin of a page request and the owner of its approval @S-066', async () => {
     const { organisation, owner } = await setup(harness.tenantA.id)
 
     await payload.update({ collection: 'organisations' as never, data: { listingRequested: true } as never, id: organisation.id, ...system })
