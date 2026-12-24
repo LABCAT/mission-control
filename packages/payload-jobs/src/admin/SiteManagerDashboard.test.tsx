@@ -35,7 +35,7 @@ const render = async (props: Record<string, unknown>): Promise<ReactNode> =>
     ...props,
   } as never)) as ReactNode
 
-describe('site manager dashboard view @S-117', () => {
+describe('site manager dashboard view @S-117 @S-096', () => {
   let harness: TestHarness
 
   beforeAll(async () => {
@@ -100,6 +100,7 @@ describe('site manager dashboard view @S-117', () => {
     // The how-to is one click from the dashboard (PJ-113).
     expect(text).toContain('site manager how-to')
     expect(text).toContain('/admin/help')
+    expect(text).toContain('Overdue invoices')
     // Never another tenant's job, even though this site manager could not read it either way.
     expect(text).not.toContain('Pending B')
   })

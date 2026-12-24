@@ -10,6 +10,8 @@ describe('Vanuatu Wok branding', () => {
       '--rs-color-accent': '#06914b',
       '--rs-color-accent-contrast': '#000000',
       '--rs-color-accent-hover': '#0066bf',
+      // The green is 4.07:1 on white, so button labels use a darker shade of it (S-009).
+      '--rs-color-accent-text': 'light-dark(#068847, #06914b)',
       '--rs-color-focus-ring': '#dd3333',
       '--rs-color-link': '#06914b',
       '--rs-color-link-hover': '#0066bf',
@@ -84,7 +86,7 @@ describe('robots.txt @S-124', () => {
     expect(aiGroup(blocked).split('\n')).toContain('Disallow: /')
   })
 
-  it('follows the tenant’s AI-crawler setting, not the deployment switch @S-124', () => {
+  it('follows the tenant’s AI-crawler setting, not the deployment switch @S-124 @S-128', () => {
     const env = { AI_CRAWLERS_ALLOWED: 'true' }
     // A tenant that turned crawlers off is the answer, even on a deployment that allows them.
     expect(allowAiCrawlersFor({ env, settings: { allowAiCrawlers: false, name: 'Vanuatu Wok', slug: 'vwok' } })).toBe(false)

@@ -304,7 +304,7 @@ describe('personal data removal in Postgres @S-311', () => {
     if (harness) await harness.destroy()
   })
 
-  it('removes the profile, applications, files and subscriptions, keeping the row @S-311', async () => {
+  it('removes the profile, applications, files and subscriptions, keeping the row @S-311 @S-072', async () => {
     const result = await anonymiseUser({
       actorID: harness.superAdmin.id,
       alertSubscriptionsSlug: ALERTS,
@@ -345,7 +345,7 @@ describe('personal data removal in Postgres @S-311', () => {
     expect((await read('users', ids.other))?.email).toBe(emails.other)
   })
 
-  it('keeps orders pointing at the same user id @S-311', async () => {
+  it('keeps orders pointing at the same user id @S-311 @S-072', async () => {
     const order = await read(ORDERS, ids.order)
 
     expect(order).not.toBeNull()

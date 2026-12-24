@@ -62,7 +62,7 @@ const alertImporters = (): Importer[] => {
   return [alerts, savedJobs, stub('users'), stub('jobs')] as never
 }
 
-describe('evaluateEntity', () => {
+describe('evaluateEntity @S-134', () => {
   const importer = { collection: 'widgets', name: 'widgets' }
 
   it('passes when every legacy row is imported or skipped @S-397', () => {
@@ -110,7 +110,7 @@ describe('evaluateEntity', () => {
   })
 })
 
-describe('verifyImport', () => {
+describe('verifyImport @S-134', () => {
   const rows = [{ id: 1 }, { id: 2 }, { id: 3 }]
   const importerOf = (): Importer => rowsImporter('widgets', rows, { map: (row: any) => (row.id === 3 ? { skip: 'draft' } : { data: {}, legacyId: row.id }) })
 

@@ -18,14 +18,13 @@ import { ORDER_SYSTEM_CONTEXT } from './orders'
  * body, a token or a password. A row is written inside the action's own transaction, so it
  * never outlives an action that rolled back. When the host has no audit log, every function
  * here does nothing.
- *
- * Rejection (PJ-124) writes its own entry; it is not recorded here.
  */
 
 /** Machine names of the entries written here. */
 export const AUDIT_ACTIONS = {
   jobApprove: 'job.approve',
   jobDelete: 'job.delete',
+  jobReject: 'job.reject',
   orderMarkPaid: 'order.mark-paid',
   organisationDelete: 'organisation.delete',
   userRoleChange: 'user.role-change',

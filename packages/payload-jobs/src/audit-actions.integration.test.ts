@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import type { MissionControlUser } from './access'
 import { addOnCollection } from './add-ons'
-import { approveJob } from './approval'
+import { approveJob, rejectJob } from './approval'
 import { AUDIT_ACTIONS, withAuditedDeletes, withAuditedRoleChanges } from './audit-actions'
 import { AUDIT_LOG_SLUG, auditLogCollection } from './audit-log'
 import { jobsCollection } from './collections/jobs'
@@ -140,6 +140,36 @@ describe('audit log breadth (S-122)', () => {
     // Approving again changes nothing, so it records nothing more.
     await approveJob({ jobId: job.id, payload: harness.payload, req, slugs: DEFAULT_PAYLOAD_JOBS_SLUGS, tenantID: tenant, user: manager as never })
     expect(await rowsFor(AUDIT_ACTIONS.jobApprove, job.id)).toHaveLength(1)
+  })
+
+  it('records a job rejection with who did it, and not the reason @S-122 @S-116', async () => {
+    const tenant = harness.tenantA.id
+    const organisation = await org(tenant)
+    const plan = (await harness.payload.create({
+      collection: 'plans',
+      data: { durationDays: 30, jobCredits: 1, key: 'regular-reject', name: 'Regular', price: 5000, tenant },
+      ...system,
+    })) as Doc
+    const paying = await order(tenant, organisation.id)
+    const job = (await harness.payload.create({
+      collection: 'jobs',
+      data: { order: paying.id, organisation: organisation.id, plan: plan.id, status: 'pending', tenant, title: 'Needs work' },
+      ...system,
+    })) as Doc
+    const manager = harness.tenantAdminA
+    const req = await createPayloadRequest({ payload: harness.payload, user: manager as never })
+    const reject = (reason: string) =>
+      rejectJob({ jobId: job.id, payload: harness.payload, reason, req, slugs: DEFAULT_PAYLOAD_JOBS_SLUGS, tenantID: tenant, user: manager as never })
+
+    // A refused rejection (no reason) records nothing.
+    await expect(reject(' ')).rejects.toBeTruthy()
+    expect(await rowsFor(AUDIT_ACTIONS.jobReject, job.id)).toHaveLength(0)
+
+    await reject('Salary missing')
+    const [entry] = await rowsFor(AUDIT_ACTIONS.jobReject, job.id)
+    expect(entry).toMatchObject({ actorID: String(manager.id), tenantID: String(tenant) })
+    expect(entry.detail).toEqual({ reasonLength: 14 })
+    expect(JSON.stringify(entry)).not.toContain('Salary missing')
   })
 
   it('records a role or membership change by staff, and no secrets @S-122', async () => {

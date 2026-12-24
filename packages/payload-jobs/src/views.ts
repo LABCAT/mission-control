@@ -102,8 +102,11 @@ export type JobViewOptions = {
   slugs?: PayloadJobsCollectionSlugs
 }
 
-const json = (body: unknown, status = 200): Response =>
-  Response.json(body, { headers: { 'cache-control': 'no-store' }, status })
+/** Every limited endpoint tells a client when to come back (S-136); this one's window is a minute. */
+export const VIEW_RETRY_AFTER_SECONDS = '60'
+
+const json = (body: unknown, status = 200, headers: Record<string, string> = {}): Response =>
+  Response.json(body, { headers: { 'cache-control': 'no-store', ...headers }, status })
 
 type BeaconJob = {
   id: number | string
@@ -175,7 +178,7 @@ export const jobViewEndpoint = ({
 
     const limiter = (typeof rateLimiter === 'function' ? rateLimiter(req) : rateLimiter) ?? defaultLimiter
     const { success } = await limiter.limit({ key: `job-view:${job.id}:${clientIP(req)}` })
-    if (!success) return json(viewsOn(job, day), 429)
+    if (!success) return json(viewsOn(job, day), 429, { 'retry-after': VIEW_RETRY_AFTER_SECONDS })
 
     const counted = countedViews(job, day)
     await req.payload.update({

@@ -171,7 +171,7 @@ describe('credit ledger integration', () => {
     if (harness) await harness.destroy()
   })
 
-  describe('grant, consume and refund @S-149', () => {
+  describe('grant, consume and refund @S-149 @S-097 @S-098', () => {
     it('grants an order’s credits once, however often it is called', async () => {
       const organisation = await org(harness.tenantA.id, 'Granted')
       const order = await packOrder(organisation, 5)
@@ -330,7 +330,7 @@ describe('credit ledger integration', () => {
     })
   })
 
-  describe('immutability @S-149', () => {
+  describe('immutability @S-149 @S-098', () => {
     let row: Doc
 
     beforeAll(async () => {

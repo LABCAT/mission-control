@@ -59,7 +59,7 @@ import {
   type QuoteSnapshot,
 } from './pricing'
 import { DEFAULT_PAYLOAD_JOBS_SLUGS, type PayloadJobsCollectionSlugs } from './slugs'
-import { withContextKeys } from './approval'
+import { applyPublicationForOrder, withContextKeys } from './approval'
 import { DAY_MS, endOfLocalDay, localDateOf, validTimeZone } from './local-time'
 import { JOB_LOG_NOTE_CONTEXT } from './job-log'
 import { JOB_SYSTEM_CONTEXT } from './job-status'
@@ -786,10 +786,28 @@ export const checkoutJob = async (args: CheckoutJobArgs): Promise<CheckoutResult
       if (!sameRequest(current, input)) {
         throw new CheckoutError('already_checked_out', 'This job already has an open order', { orderId: current.id })
       }
+      // mission-control: a job sent back to a draft (rejected by a site manager, S-116, or
+      // withdrawn) keeps its open order. Submitting it again is the same request: put the job back
+      // on the publication rule instead of leaving it a draft.
+      let resubmitted: Doc = job
+      if (job.status === 'draft' && current.status !== 'waiting_for_purchase') {
+        resubmitted = (await withContextKeys(req, { [JOB_SYSTEM_CONTEXT]: true }, () =>
+          req.payload.update({
+            collection: options.slugs.jobs as CollectionSlug,
+            data: { status: 'pending' } as never,
+            depth: 0,
+            id: job.id,
+            overrideAccess: true,
+            req,
+          }),
+        )) as unknown as Doc
+        await applyPublicationForOrder({ orderID: current.id, payload: req.payload, req, slugs: options.slugs })
+        resubmitted = (await findOne(req, options.slugs.jobs, job.id)) ?? resubmitted
+      }
       return {
         created: false,
         credits: { balance: await balanceOrNull(req, options, prepared.organisationID), granted: 0, used: 0 },
-        job: jobSummary(job),
+        job: jobSummary(resubmitted),
         order: summary(current),
         waitingForPurchase: current.status === 'waiting_for_purchase',
       }

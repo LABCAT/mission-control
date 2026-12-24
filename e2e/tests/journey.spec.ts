@@ -112,20 +112,22 @@ test.describe('the main journey', () => {
     await expect(page.getByRole('link', { name: /sign out/i }).or(page.getByRole('button', { name: /sign out/i })).first()).toBeVisible()
   })
 
-  test('the employer posts a job and checks out on invoice @S-039 @S-094', async () => {
+  test('the employer posts a job and checks out on invoice @S-039 @S-094 @S-027 @S-028 @S-029 @S-030', async () => {
     const page = await (state.employer as BrowserContext).newPage()
     await page.goto('/account/jobs/new')
     await page.locator('input[name="title"]').fill(jobTitle)
     await page.locator('select[name="jobType"]').selectOption({ label: 'Full time' })
     await page.locator('select[name="categories"]').selectOption({ label: 'Hospitality' })
-    const place = await page.locator('select[name="location"] option', { hasText: 'Port Vila' }).first().getAttribute('value')
-    await page.locator('select[name="location"]').selectOption(place as string)
+    // The location chip picker (S-030): narrow the chips by typing, then choose one.
+    await page.getByLabel('Find a location').fill('Port Vila')
+    await page.locator('label.location-chips__chip', { hasText: 'Port Vila' }).first().click()
     // Step 1 of 2 saves the draft and opens step 2 for the details.
     const posted = page.waitForResponse((response) => response.request().method() === 'POST')
     await page.getByRole('button', { name: 'Save and continue' }).click()
     state.lastPost = `${(await posted).status()} ${(await posted).url()}`
     await expectPageOrReason(page, /\/account\/jobs\/[^/]+\/edit/)
-    await page.locator('textarea[name="description"]').fill('Lead our kitchen team at a beachfront resort.')
+    // The description is formatted with the form's markup (S-027) and renders as HTML on the job page.
+    await page.locator('textarea[name="description"]').fill('Lead our kitchen team at a beachfront resort.\n\n## What you will do\n\n- Plan the **menu**\n- Train the team')
     await page.locator('input[name="applicationsRecipient"]').fill(employerEmail)
     await page.getByRole('button', { name: 'Save and choose a plan' }).click()
 
@@ -157,6 +159,35 @@ test.describe('the main journey', () => {
     expect((await page.request.get(`/jobs/${job.slug}`)).status()).toBe(404)
   })
 
+  test('a site manager rejects it with a reason, the employer sees why and submits it again @S-116', async ({ page, request }) => {
+    const reason = `Please add a salary range ${run}`
+    const headers = await staffHeaders(request)
+
+    // A reason is required.
+    const refused = await request.post(`${CMS_URL}/api/jobs/${state.jobId}/reject`, { data: { reason: '  ' }, headers })
+    expect(refused.status()).toBe(400)
+
+    // The site manager rejects it (the admin's Reject button posts to this endpoint; the e2e stack
+    // runs the admin in dev mode, which is too slow to drive).
+    const rejected = await request.post(`${CMS_URL}/api/jobs/${state.jobId}/reject`, { data: { reason }, headers })
+    expect(rejected.ok(), 'reject').toBe(true)
+    await expect.poll(async () => (await findJob(request))?.status, { timeout: 20_000 }).toBe('draft')
+    expect((await page.request.get(`/jobs/${state.jobSlug}`)).status()).toBe(404)
+
+    // The employer's dashboard shows the reason.
+    const employer = await (state.employer as BrowserContext).newPage()
+    await employer.goto('/account')
+    await expect(employer.getByText(reason)).toBeVisible()
+
+    // Submitting it again goes back to moderation and the reason is gone.
+    await employer.getByRole('link', { name: `Pay for: ${jobTitle}` }).or(employer.getByRole('button', { name: `Pay for: ${jobTitle}` })).first().click()
+    await employer.getByRole('button', { name: 'Place order' }).click()
+    await expect(employer).toHaveURL(/notice=checkout/)
+    await expect(employer.getByText(reason)).toHaveCount(0)
+    expect((await findJob(request))?.status).toBe('pending')
+    await employer.close()
+  })
+
   test('a site manager approves it and the job goes live @S-116 @S-015', async ({ page, request }) => {
     const headers = await staffHeaders(request)
     const approved = await request.post(`${CMS_URL}/api/jobs/${state.jobId}/approve`, { headers })
@@ -165,6 +196,9 @@ test.describe('the main journey', () => {
 
     await page.goto(`/jobs/${state.jobSlug}`)
     await expect(page.getByRole('heading', { level: 1, name: jobTitle })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 2, name: 'What you will do' })).toBeVisible()
+    await expect(page.locator('li', { hasText: 'Train the team' })).toBeVisible()
+    await expect(page.locator('strong', { hasText: 'menu' })).toBeVisible()
 
     // The listing, and one clean filter URL, show it.
     // Listing pages are edge-cached for five minutes per URL under purge tags, and nothing in the

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { jobRoute } from './job-route'
+import { jobChildFallback, jobRoute } from './job-route'
 
 const day = 86_400_000
 const now = new Date('2026-11-23T00:00:00Z')
@@ -29,7 +29,7 @@ describe('job route', () => {
     expect((await jobRoute({ cms: cmsWith(null), now, slug: 'nope' })).kind).toBe('not-found')
   })
 
-  it('renders a live job with JobPosting data @S-280 @S-284', async () => {
+  it('renders a live job with JobPosting data @S-280 @S-284 @S-048', async () => {
     const route = await jobRoute({
       cms: cmsWith(job({ expiresAt: new Date(now.getTime() + day).toISOString() })),
       now,
@@ -55,7 +55,7 @@ describe('job route', () => {
     expect(route.view.jsonLd).toBeUndefined()
   })
 
-  it('answers 410 once the tenant window has passed, using the window the CMS reports @S-283 @S-288', async () => {
+  it('answers 410 once the tenant window has passed, using the window the CMS reports @S-283 @S-288 @S-055', async () => {
     const expiresAt = new Date(now.getTime() - 100 * day).toISOString()
     const doc = job({ expiresAt, status: 'expired' })
 
@@ -74,5 +74,26 @@ describe('job route', () => {
     })
 
     expect(route.kind).toBe('job')
+  })
+})
+
+describe('job child fallback @S-014 @S-015 @S-350', () => {
+  it('sends /jobs/{job}/{child} to the job page', async () => {
+    expect(await jobChildFallback({ cms: cmsWith(job()), now, slug: 'welder' })).toEqual({
+      kind: 'redirect',
+      location: '/jobs/welder',
+    })
+  })
+
+  it('answers 404, with no redirect, when the first segment is not a job (/jobs/port-vila/nope, /jobs/nope/nope)', async () => {
+    expect(await jobChildFallback({ cms: cmsWith(null), now, slug: 'port-vila' })).toEqual({ kind: 'not-found' })
+    expect(await jobChildFallback({ cms: cmsWith(null), now, slug: 'nope' })).toEqual({ kind: 'not-found' })
+    expect(await jobChildFallback({ cms: null, slug: 'nope' })).toEqual({ kind: 'not-found' })
+  })
+
+  it('answers 410 for a job past the tenant window instead of redirecting to its 410', async () => {
+    const old = job({ expiresAt: new Date(now.getTime() - 400 * day).toISOString(), status: 'expired' })
+
+    expect(await jobChildFallback({ cms: cmsWith(old), now, slug: 'welder' })).toEqual({ kind: 'gone' })
   })
 })

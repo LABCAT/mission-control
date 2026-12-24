@@ -104,6 +104,21 @@ export class FakeXero {
       return json({ Contacts: [contact] })
     }
 
+    // The payment sync's read: invoices by id, with what is still owing (S-096). A test sets
+    // `Status`, `DueDate`, `AmountPaid` and `FullyPaidOnDate` on the stored invoice to play Xero.
+    if (call.method === 'GET' && path === '/Invoices' && params.has('IDs')) {
+      const ids = (params.get('IDs') ?? '').toLowerCase().split(',')
+      return json({
+        Invoices: this.invoicesOf(org)
+          .filter((invoice) => ids.includes(String(invoice.InvoiceID).toLowerCase()))
+          .map((invoice) => {
+            const view = this.view(invoice)
+            const paid = typeof invoice.AmountPaid === 'number' ? invoice.AmountPaid : 0
+
+            return { ...view, AmountDue: invoice.AmountDue ?? Math.max(0, view.Total - paid), AmountPaid: paid }
+          }),
+      })
+    }
     if (call.method === 'GET' && path === '/Invoices') {
       const where = params.get('where') ?? ''
       const reference = /Reference=="(.*)"/.exec(where)?.[1]

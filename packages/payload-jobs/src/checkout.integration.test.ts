@@ -12,7 +12,8 @@ import {
   previewCheckout,
   type CheckoutInput,
 } from './checkout'
-import { ApprovalError, approveJob, approveJobEndpoint, releaseJobsOnSettle } from './approval'
+import { raiseJobOrderEndpoint } from './admin-posting'
+import { ApprovalError, approveJob, approveJobEndpoint, rejectJob, rejectJobEndpoint, releaseJobsOnSettle } from './approval'
 import { createEmailEventRegistry } from './email-engine/events'
 import { emailLogCollection } from './email-engine/log'
 import {
@@ -372,7 +373,7 @@ describe('checkout integration', () => {
       await payload.update({ collection: 'organisations', data: { trusted: false } as never, id: orgs.brew.id, ...system })
     })
 
-    it('cancels a pending job and refunds its reserved credit exactly once @S-044', async () => {
+    it('cancels a pending job and refunds its reserved credit exactly once @S-044 @S-097', async () => {
       await giveCredits(orgs.brew, 1)
       await payload.update({ collection: 'tenants', data: { jobPublication: { ...DEFAULT_PUBLICATION_SETTINGS, moderation: 'always' } } as never, id: harness.tenantA.id, ...system })
       const listing = await job(orgs.brew)
@@ -812,7 +813,7 @@ describe('checkout integration', () => {
       expect(result).toMatchObject({ order: { status: 'invoiced' }, waitingForPurchase: false })
     })
 
-    it('holds a member’s purchase for the owner, who approves it once @S-153', async () => {
+    it('holds a member’s purchase for the owner, who approves it once @S-153 @S-100', async () => {
       const listing = await job(orgs.brew)
       const result = await checkout(users.member, { couponCode: 'LINKPS', jobId: listing.id })
       expect(result).toMatchObject({ order: { status: 'waiting_for_purchase', total: 2000 }, waitingForPurchase: true })
@@ -842,7 +843,7 @@ describe('checkout integration', () => {
       ])
     })
 
-    it('lets the owner decline a purchase, after which the job can be checked out again @S-153', async () => {
+    it('lets the owner decline a purchase, after which the job can be checked out again @S-153 @S-100', async () => {
       const listing = await job(orgs.brew)
       const held = await checkout(users.member, { jobId: listing.id })
       const declined = await declinePurchase({ options, orderId: held.order.id, payload, req: await reqFor(users.owner), tenantID: harness.tenantA.id, user: users.owner })
@@ -897,6 +898,65 @@ describe('checkout integration', () => {
       await expect(checkout(harness.tenantAdminA as never, { jobId: shopJob.id, planId: plans.b.id }, harness.tenantB.id)).rejects.toSatisfy(
         refused('not_found'),
       )
+    })
+
+    it('raises the order and invoice for a job a site manager posted for an organisation @S-046', async () => {
+      const manager = await makeUser('poster', [{ role: 'tenant-admin', tenant: harness.tenantA.id }])
+      const otherManager = await makeUser('poster-b', [{ role: 'tenant-admin', tenant: harness.tenantB.id }])
+      const editor = await makeUser('poster-editor', [{ role: 'editor', tenant: harness.tenantA.id }])
+
+      // The site manager posts it in the admin, under the organisation, as themselves.
+      const posted = (await payload.create({
+        collection: 'jobs',
+        data: { categories: [category.id], organisation: orgs.bank.id, status: 'draft', tenant: harness.tenantA.id, title: 'Posted by staff' },
+        overrideAccess: false,
+        user: manager as never,
+      })) as Doc
+      expect((posted.organisation as Doc).id ?? posted.organisation).toBe(orgs.bank.id)
+      expect(posted.order ?? null).toBeNull()
+
+      const endpoint = raiseJobOrderEndpoint({ ...options, slugs: DEFAULT_PAYLOAD_JOBS_SLUGS })
+      expect(endpoint).toMatchObject({ method: 'post', path: '/:id/invoice' })
+      const call = async (user: null | User, id: number, body: unknown) => {
+        const req = await createPayloadRequest({
+          payload,
+          req: { headers: new Headers(), json: async () => body, routeParams: { id: String(id) } } as never,
+          user: user as never,
+        })
+        const response = (await endpoint.handler(req)) as Response
+        return { body: (await response.json()) as Record<string, any>, status: response.status }
+      }
+      const input = { closeDate: null, planId: plans.regular.id }
+
+      // Only the tenant's site managers: not an editor, the organisation's owner, another tenant's manager or a visitor.
+      expect((await call(null, posted.id, input)).status).toBe(401)
+      expect((await call(editor, posted.id, input)).status).toBe(404)
+      expect((await call(users.stranger, posted.id, input)).status).toBe(404)
+      expect((await call(otherManager, posted.id, input)).status).toBe(404)
+      expect(await ordersOf(posted.id)).toHaveLength(0)
+
+      const eventsBefore = orderEvents.length
+      // An amount in the body is ignored: the plan is priced on the server.
+      const first = await call(manager, posted.id, { ...input, total: 1, useCredit: true })
+      expect(first.status).toBe(201)
+      expect(first.body).toMatchObject({ created: true, order: { paymentMethod: 'invoice', status: 'invoiced', total: 3900 } })
+
+      const [order] = await ordersOf(posted.id)
+      expect(order).toMatchObject({ organisation: orgs.bank.id, status: 'invoiced', tenant: harness.tenantA.id, total: 3900 })
+      expect((await read('jobs', posted.id)).order).toBe(order!.id)
+      expect((await read('jobs', posted.id)).plan).toBe(plans.regular.id)
+      // The invoice-sync adapters heard about it, as for any checkout, so Xero invoices the organisation.
+      expect(orderEvents.length).toBeGreaterThan(eventsBefore)
+      expect(orderEvents.some((event) => String(event.orderID) === String(order!.id) && event.kind === 'created')).toBe(true)
+      // The organisation sees it in its own history.
+      const history = await organisationHistory({ organisation: orgs.bank.id, payload })
+      expect(history.entries.some((entry) => entry.kind === 'order' && String(entry.order?.id) === String(order!.id))).toBe(true)
+
+      // Repeating it is the same order; a different plan is refused.
+      expect((await call(manager, posted.id, input)).status).toBe(200)
+      expect(await ordersOf(posted.id)).toHaveLength(1)
+      expect((await call(manager, posted.id, { ...input, planId: plans.free.id })).body.error.code).toBe('already_checked_out')
+      expect((await call(manager, posted.id, { planId: 'x y' })).body.error.code).toBe('invalid_request')
     })
 
     it('refuses jobs that are no longer drafts or pending @S-152', async () => {
@@ -1244,6 +1304,60 @@ describe('checkout integration', () => {
       expect((await call(adminB, String(listing.id))).status).toBe(404)
       expect(await call(admin, String(listing.id))).toMatchObject({ body: { changed: true, status: 'published' }, status: 200 })
       await setTrusted(orgs.brew, false)
+    })
+
+    it('rejects a pending job with a stored reason, back to a draft the employer can resubmit @S-116', async () => {
+      await setPublication(harness.tenantA.id, { moderation: 'always' })
+      await setTrusted(orgs.brew, false)
+      const held = await job(orgs.brew)
+      expect((await checkout(users.owner, { jobId: held.id })).job.status).toBe('pending')
+      const reject = async (user: null | User, reason: unknown, tenantID: null | number = harness.tenantA.id) =>
+        rejectJob({ jobId: held.id, payload, reason, req: await reqFor(user), slugs: DEFAULT_PAYLOAD_JOBS_SLUGS, tenantID, user })
+
+      // A reason is required, and only this tenant's staff may reject.
+      await expect(reject(admin, '   ')).rejects.toSatisfy(refusedApproval('reason_required'))
+      await expect(reject(admin, undefined)).rejects.toSatisfy(refusedApproval('reason_required'))
+      await expect(reject(users.owner, 'No')).rejects.toSatisfy(refusedApproval('not_found'))
+      await expect(reject(adminB, 'No')).rejects.toSatisfy(refusedApproval('not_found'))
+      expect((await read('jobs', held.id)).status).toBe('pending')
+
+      expect(await reject(admin, '  Add the salary range  ')).toMatchObject({ changed: true, reason: 'Add the salary range', status: 'draft' })
+      const stored = await read('jobs', held.id)
+      expect(stored).toMatchObject({ rejectionReason: 'Add the salary range', status: 'draft' })
+      expect(stored.rejectedAt).toBeTruthy()
+      expect(stored.publishedAt ?? null).toBeNull()
+      expect((await logOf(held.id)).at(-1)).toEqual(['pending', 'draft', 'staff'])
+
+      // Not pending any more: a second rejection is refused.
+      await expect(reject(admin, 'Again')).rejects.toSatisfy(refusedApproval('not_awaiting_approval'))
+
+      // Submitting again clears the reason.
+      expect((await checkout(users.owner, { jobId: held.id })).job.status).toBe('pending')
+      expect(await read('jobs', held.id)).toMatchObject({ rejectionReason: null, rejectedAt: null })
+      await setPublication(harness.tenantA.id, {})
+    })
+
+    it('serves reject over POST /:id/reject and tells the employer why @S-116', async () => {
+      await setPublication(harness.tenantA.id, { moderation: 'always' })
+      const held = await job(orgs.brew)
+      await checkout(users.owner, { jobId: held.id })
+      const endpoint = rejectJobEndpoint({ slugs: DEFAULT_PAYLOAD_JOBS_SLUGS })
+      expect(endpoint).toMatchObject({ method: 'post', path: '/:id/reject' })
+      const call = async (user: null | User, body: unknown) => {
+        const req = await createPayloadRequest({
+          payload,
+          req: { headers: new Headers(), json: async () => body, routeParams: { id: String(held.id) } } as never,
+          user: user as never,
+        })
+        const response = (await endpoint.handler(req)) as Response
+        return { body: (await response.json()) as Record<string, any>, status: response.status }
+      }
+      expect((await call(users.owner, { reason: 'x' })).status).toBe(404)
+      expect(await call(admin, {})).toMatchObject({ body: { error: { code: 'reason_required' } }, status: 400 })
+      expect(await call(admin, { reason: 'Photos are not allowed' })).toMatchObject({ body: { changed: true, status: 'draft' }, status: 200 })
+
+      expect(await read('jobs', held.id)).toMatchObject({ rejectionReason: 'Photos are not allowed', status: 'draft' })
+      await setPublication(harness.tenantA.id, {})
     })
   })
 })

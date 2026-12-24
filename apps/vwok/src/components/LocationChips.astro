@@ -1,0 +1,116 @@
+---
+/**
+ * The location chip picker (S-030): every place as a checkbox chip, towns grouped under their
+ * island, with a type-ahead box that narrows the chips as you type. It is built from Rocketship's
+ * Fieldset, Checkbox and Input; the chip look and the filter are local to the job form. With
+ * JavaScript off the chips are simply all there, so the form still works. The chosen ids post as
+ * repeated `location` fields, the same as the select it replaced.
+ */
+import Checkbox from '@labcat2020/rocketship/components/Checkbox'
+import Fieldset from '@labcat2020/rocketship/components/Fieldset'
+import Input from '@labcat2020/rocketship/components/Input'
+
+import type { LocationOption } from '../job-form-handlers'
+
+type Props = { locations: LocationOption[]; selected: (number | string)[] }
+
+const { locations, selected } = Astro.props
+const chosen = new Set(selected.map(String))
+const byID = new Map(locations.map((place) => [String(place.id), place]))
+
+/** Depth-first from the roots, so a town follows its island; the label is the path to it. */
+const children = new Map<string, LocationOption[]>()
+const roots: LocationOption[] = []
+for (const place of locations) {
+  const parent = place.parent === null ? null : String(place.parent)
+  if (parent !== null && byID.has(parent)) children.set(parent, [...(children.get(parent) ?? []), place])
+  else roots.push(place)
+}
+const chips: { id: number | string; label: string; name: string }[] = []
+const listed = new Set<string>()
+const walk = (place: LocationOption, trail: string[]) => {
+  if (listed.has(String(place.id))) return
+  listed.add(String(place.id))
+  const path = [...trail, place.name]
+  chips.push({ id: place.id, label: path.join(' › '), name: place.name })
+  for (const child of children.get(String(place.id)) ?? []) walk(child, path)
+}
+for (const root of roots) walk(root, [])
+// A place whose parents loop back on themselves has no root: list it on its own rather than drop it.
+for (const place of locations) walk(place, [])
+---
+
+<Fieldset class="location-chips" data-location-chips>
+  <span slot="legend">Location</span>
+  <p class="location-chips__hint" id="job-location-hint">Choose every place the job is in. Start typing to narrow the list.</p>
+  <Input aria-describedby="job-location-hint" aria-label="Find a location" autocomplete="off" data-chip-filter hidden type="search" />
+  <ul class="location-chips__list" aria-label="Locations">
+    {
+      chips.map((chip) => (
+        <li data-chip data-chip-text={chip.label.toLowerCase()}>
+          <label class="location-chips__chip">
+            <Checkbox checked={chosen.has(String(chip.id))} name="location" value={String(chip.id)} />
+            <span>{chip.label}</span>
+          </label>
+        </li>
+      ))
+    }
+  </ul>
+  <p class="location-chips__empty" data-chip-empty hidden>No place matches.</p>
+</Fieldset>
+
+<style>
+  .location-chips__list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--rs-space-2, 0.5rem);
+    list-style: none;
+    margin: 0;
+    max-block-size: 16rem;
+    overflow-y: auto;
+    padding: 0;
+  }
+  .location-chips__list [hidden] {
+    display: none;
+  }
+  .location-chips__chip {
+    align-items: center;
+    border: 1px solid var(--rs-color-border-control, #8a8a8a);
+    border-radius: 999px;
+    cursor: pointer;
+    display: inline-flex;
+    gap: var(--rs-space-2, 0.5rem);
+    padding: var(--rs-space-1, 0.25rem) var(--rs-space-3, 0.75rem) var(--rs-space-1, 0.25rem) var(--rs-space-2, 0.5rem);
+  }
+  .location-chips__chip:has(input:checked) {
+    border-color: var(--rs-color-accent, currentColor);
+    font-weight: 600;
+  }
+  .location-chips__hint {
+    margin: 0;
+  }
+</style>
+
+<script is:inline>
+  document.querySelectorAll('[data-location-chips]').forEach((root) => {
+    const filter = root.querySelector('[data-chip-filter]')
+    const empty = root.querySelector('[data-chip-empty]')
+    const chips = [...root.querySelectorAll('[data-chip]')]
+    filter.hidden = false
+    filter.addEventListener('input', () => {
+      const words = filter.value.toLowerCase().split(/\s+/).filter(Boolean)
+      let shown = 0
+      for (const chip of chips) {
+        // A chosen place stays in view, so typing never hides what the job already has.
+        const match = chip.querySelector('input').checked || words.every((word) => chip.dataset.chipText.includes(word))
+        chip.hidden = !match
+        if (match) shown++
+      }
+      empty.hidden = shown > 0
+    })
+    // Enter in the box must not submit the form while someone is still choosing.
+    filter.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') event.preventDefault()
+    })
+  })
+</script>

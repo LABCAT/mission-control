@@ -586,6 +586,19 @@ export interface Tenant {
     trustOnApproval?: boolean | null;
   };
   /**
+   * What the employer’s job form asks for. Every rule is per site.
+   */
+  jobForm?: {
+    /**
+     * On by default: the form rejects a job with no category.
+     */
+    requireCategory?: boolean | null;
+    /**
+     * On by default: an employer can change the categories of a live job (when live edits are allowed). When off, a live job keeps the categories it was posted with.
+     */
+    categoryEditable?: boolean | null;
+  };
+  /**
    * The “Post a job” sign-up: what it asks, how duplicates are handled and who may invite colleagues. Every rule is per site.
    */
   employerSignup?: {
@@ -711,6 +724,44 @@ export interface Tenant {
    * How many days a form submission is kept before it is deleted. 0 sends the email and stores nothing.
    */
   formRetentionDays?: number | null;
+  /**
+   * How this site sends email. Cloudflare Email Sending is the default. Choose SMTP to send through the tenant’s own mail server (for Google Workspace use OAuth2).
+   */
+  emailTransport?: {
+    provider: 'cloudflare' | 'smtp';
+    smtp?: {
+      host?: string | null;
+      port?: number | null;
+      secure?: ('starttls' | 'tls') | null;
+      auth?: ('password' | 'xoauth2') | null;
+      /**
+       * The sending account, for example the Google Workspace user.
+       */
+      username?: string | null;
+      /**
+       * Write-only. Leave blank to keep the saved value. It cannot be shown again.
+       */
+      password?: string | null;
+      /**
+       * Write-only. Leave blank to keep the saved value. It cannot be shown again.
+       */
+      oauthClientId?: string | null;
+      /**
+       * Write-only. Leave blank to keep the saved value. It cannot be shown again.
+       */
+      oauthClientSecret?: string | null;
+      /**
+       * Write-only. Leave blank to keep the saved value. It cannot be shown again.
+       */
+      oauthRefreshToken?: string | null;
+      clearCredentials?: boolean | null;
+      /**
+       * Whether credentials are saved. The values are never shown.
+       */
+      credentialsSaved?: boolean | null;
+      encrypted?: string | null;
+    };
+  };
   /**
    * Which add-ons this site uses, for example ["alerts", "reports"]. Leave empty for all installed add-ons; [] switches them all off.
    */
@@ -1902,6 +1953,11 @@ export interface Job {
   status: 'draft' | 'waiting_for_purchase' | 'pending' | 'published' | 'expired' | 'cancelled';
   publishedAt?: string | null;
   expiresAt?: string | null;
+  /**
+   * Set by Reject. The employer sees it until they submit again.
+   */
+  rejectionReason?: string | null;
+  rejectedAt?: string | null;
   organisation: number | Organisation;
   description?: LexicalRichText<LexicalNodes_9DC5A45B> | null;
   jobType?: (number | null) | JobType;
@@ -2112,6 +2168,10 @@ export interface Order {
    * Set when the order is paid (Xero’s paid date, or when it is marked paid).
    */
   paidAt?: string | null;
+  /**
+   * Set by the Xero payment sync when the invoice is past its due date and still owing. Cleared when it is paid or cancelled.
+   */
+  overdueSince?: string | null;
   /**
    * Records in other systems, e.g. the Xero invoice. Kept once recorded.
    */
@@ -2380,11 +2440,14 @@ export interface EmailTemplate {
     | 'organisation-invite'
     | 'organisation-join-request'
     | 'organisation-possible-duplicate'
+    | 'account-verify-email'
+    | 'account-password-reset'
+    | 'account-welcome'
     | 'alert-confirm'
     | 'alert-digest'
     | 'alert-manage-link';
   /**
-   * Untick to stop sending this email on this site. Skipped sends are logged.
+   * Untick to stop sending this email on this site. Skipped sends are logged. Verify and password reset cannot be switched off.
    */
   enabled?: boolean | null;
   /**
@@ -3405,6 +3468,12 @@ export interface TenantsSelect<T extends boolean = true> {
         editingNeedsApproval?: T;
         trustOnApproval?: T;
       };
+  jobForm?:
+    | T
+    | {
+        requireCategory?: T;
+        categoryEditable?: T;
+      };
   employerSignup?:
     | T
     | {
@@ -3449,6 +3518,27 @@ export interface TenantsSelect<T extends boolean = true> {
         deleteMonths?: T;
       };
   formRetentionDays?: T;
+  emailTransport?:
+    | T
+    | {
+        provider?: T;
+        smtp?:
+          | T
+          | {
+              host?: T;
+              port?: T;
+              secure?: T;
+              auth?: T;
+              username?: T;
+              password?: T;
+              oauthClientId?: T;
+              oauthClientSecret?: T;
+              oauthRefreshToken?: T;
+              clearCredentials?: T;
+              credentialsSaved?: T;
+              encrypted?: T;
+            };
+      };
   addOns?: T;
   alertsAllowWithoutAccount?: T;
   alertsDoubleOptIn?: T;
@@ -3761,6 +3851,8 @@ export interface JobsSelect<T extends boolean = true> {
   status?: T;
   publishedAt?: T;
   expiresAt?: T;
+  rejectionReason?: T;
+  rejectedAt?: T;
   organisation?: T;
   description?: T;
   jobType?: T;
@@ -3956,6 +4048,7 @@ export interface OrdersSelect<T extends boolean = true> {
   paymentMethod?: T;
   paymentProvider?: T;
   paidAt?: T;
+  overdueSince?: T;
   externalRefs?:
     | T
     | {
@@ -4739,6 +4832,9 @@ export interface Variable {
     | 'approveLink'
     | 'denyLink'
     | 'matchedName'
+    | 'verifyLink'
+    | 'resetLink'
+    | 'signInLink'
     | 'alertSummary'
     | 'frequency'
     | 'confirmUrl'

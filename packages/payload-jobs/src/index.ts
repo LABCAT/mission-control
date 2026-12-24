@@ -33,7 +33,8 @@ import {
   HELP_VIEW_PATH,
   type SiteManagerAdminOptions,
 } from './admin'
-import { approveJobEndpoint, releaseJobsOnSettle } from './approval'
+import { raiseJobOrderEndpoint } from './admin-posting'
+import { approveJobEndpoint, rejectJobEndpoint, releaseJobsOnSettle } from './approval'
 import {
   AUDIT_ACTIONS,
   auditMarkPaid,
@@ -110,7 +111,7 @@ import { taxonomyCollections } from './taxonomies'
 import { jobLifecycleHook, orderEventHook } from './plug-points/gate'
 import { createPayloadJobsRegistry } from './plug-points/payload-jobs-registry'
 import { jobBoardAddOnsField } from './plug-points/tenant-field'
-import { jobBoardSettingsGlobal, jobBoardTenantFields } from './tenancy'
+import { jobBoardMultiTenantFields, jobBoardSettingsGlobal, jobBoardTenantFields } from './tenancy'
 import { withSiteManagerNav } from './admin/nav'
 import { tenantSettingsEndpoint } from './tenant-settings'
 import { jobViewEndpoint, type JobViewOptions } from './views'
@@ -137,6 +138,7 @@ export * from './collections/site-settings'
 export * from './coupons'
 export * from './credit-settings'
 export * from './credits'
+export * from './account-verified'
 export * from './email'
 export * from './email-engine'
 export * from './forms'
@@ -153,12 +155,14 @@ export * from './collections/jobs'
 export * from './collections/applications'
 export * from './collections/saved-jobs'
 export * from './saved-jobs-endpoints'
+export * from './admin-posting'
 export * from './approval'
 export * from './job-log'
 export * from './job-actions'
 export * from './job-search-text'
 export * from './job-status'
 export { addLocalDays, endOfLocalDayAfter, validTimeZone } from './local-time'
+export * from './job-form-settings'
 export * from './publication'
 export * from './publication-settings'
 export * from './account-sessions'
@@ -741,7 +745,7 @@ const jobBoardPlugin =
                 ...accountEndpoints,
                 ...formSubmissionEndpoints,
               ],
-              fields: [...collection.fields, ...jobBoardTenantFields, addOnsField],
+              fields: [...collection.fields, ...jobBoardTenantFields, ...jobBoardMultiTenantFields, addOnsField],
               hooks: {
                 ...collection.hooks,
                 ...(features.pages
@@ -932,6 +936,19 @@ const jobBoardPlugin =
       endpoints: [
         ...(Array.isArray(baseJobs.endpoints) ? baseJobs.endpoints : []),
         approveJobEndpoint({ slugs, tenantScoped: tenancy === 'multi' }),
+        rejectJobEndpoint({ slugs, tenantScoped: tenancy === 'multi' }),
+        // A site manager's post is billed (S-046): POST /api/<jobs>/:id/invoice raises its order.
+        raiseJobOrderEndpoint({
+          couponsEnabled: features.coupons,
+          creditsEnabled: features.credits,
+          isOrganisationOwner: options.orders?.isOrganisationOwner ?? isOrganisationOwnerByRole,
+          purchaseRights: options.orders?.purchaseRights,
+          registry,
+          settingsSlug,
+          slugs,
+          tenantScoped: tenancy === 'multi',
+          tenantsSlug,
+        }),
         ...jobActionEndpoints({ slugs, tenantScoped: tenancy === 'multi', tenantsSlug }),
       ],
     }

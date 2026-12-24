@@ -93,7 +93,7 @@ describe('legacy status, dates and close date @S-155', () => {
   })
 })
 
-describe('salary and job type clean-up @S-155', () => {
+describe('salary and job type clean-up @S-155 @S-129', () => {
   const terms = async () => {
     const reader = readerFor()
     return {

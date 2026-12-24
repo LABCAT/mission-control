@@ -12,6 +12,7 @@ import {
 
 import {
   ACCOUNT_SIGNUP_CONTEXT,
+  sendWelcomeEmail,
   AccountAuthError,
   accountResponse,
   enforceRateLimit,
@@ -32,6 +33,7 @@ import {
 import { issueSession, sessionSeconds } from './account-sessions'
 import { getTenantRole, getUserOrganisationID, type MissionControlUser } from './access'
 import { hasAuditLog, writeAuditLog } from './audit-log'
+import { confirmUserAddress } from './account-verified'
 import { sendTemplate } from './email-engine/send'
 import {
   isDisposableEmail,
@@ -957,15 +959,6 @@ const acceptInvite = async ({ options, req, tenant }: HandlerArgs): Promise<Resp
       })) as unknown as RawUser
     }
 
-    // Holding the emailed token proves the address, as the sign-in code does.
-    await req.payload.db.updateOne({
-      id: user.id,
-      collection: options.usersSlug as CollectionSlug,
-      data: { _verificationToken: null, _verified: true, updatedAt: null },
-      req,
-      returning: false,
-    })
-
     await audit(req, {
       action: 'organisation.invite.accept',
       actorID: user.id,
@@ -985,6 +978,12 @@ const acceptInvite = async ({ options, req, tenant }: HandlerArgs): Promise<Resp
   }
 
   const fresh = (await findUserByEmail(req.payload, options, email)) as RawUser
+  // Holding the emailed token proves the address, as the sign-in code does. Done after the commit,
+  // in one statement, so the welcome goes only to the request that confirmed it.
+  if (await confirmUserAddress(req.payload, options.usersSlug, fresh.id)) {
+    await sendWelcomeEmail(req.payload, options, tenant, fresh)
+  }
+
   const session = await issueSession({
     keepSignedIn: false,
     payload: req.payload,

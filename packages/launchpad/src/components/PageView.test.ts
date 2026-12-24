@@ -75,7 +75,7 @@ const view: PageViewData = {
 const components = { hero: Hero, 'feature-boxes': FeatureBoxes, 'rich-text': RichText }
 
 describe('PageView', () => {
-  it('renders the blocks in the editor order with the latest jobs where the layout puts it @S-293', async () => {
+  it('renders the blocks in the editor order with the latest jobs where the layout puts it @S-293 @S-001', async () => {
     const html = await container.renderToString(PageView, {
       props: { allJobsHref: '/jobs', components, menus, siteUrl: 'https://vanuatuwok.vu', tenant, view },
     })
@@ -102,7 +102,7 @@ describe('PageView', () => {
     expect(await draw(withBlock({ rssLink: false }))).not.toContain('href="/jobs/feed"')
   })
 
-  it('renders the site menus in the header and footer @S-295', async () => {
+  it('renders the site menus in the header and footer @S-295 @S-002', async () => {
     const html = await container.renderToString(PageView, {
       props: { components, menus, tenant, view },
     })

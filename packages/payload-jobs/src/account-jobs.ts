@@ -21,6 +21,7 @@ import {
 import { organisationHistory } from './credits'
 import { fileProblem } from './apply'
 import { descriptionToText, parseJobForm, textToDescription } from './job-form'
+import { tenantJobFormSettings } from './job-form-settings'
 import {
   organisationView,
   pageStateOf,
@@ -74,12 +75,18 @@ export type AccountJob = {
   id: ID
   /** The plan of a draft, so the dashboard can offer to pay for it; null for every other status. */
   planId: ID | null
+  /** Why a site manager sent the job back (S-116); only on a draft that was rejected. */
+  rejectionReason: null | string
   publishedAt: null | string
   status: null | string
   title: null | string
 }
 
+/** The slug of the salary band a volunteer job type defaults to (S-029); the importer creates it from the old site's term. */
+export const VOLUNTARY_SALARY_BAND_SLUG = 'voluntary'
+
 const str = (value: unknown): null | string => (typeof value === 'string' && value ? value : null)
+const amount = (value: unknown): null | number => (typeof value === 'number' ? value : null)
 
 /** The caller's organisation record, checked against the tenant. Throws a 404 for anything else. */
 const ownOrganisationDoc = async ({
@@ -233,11 +240,48 @@ export const accountJobsEndpoints = ({
       return id === null ? [] : [id]
     })
 
+  /**
+   * The salary band to store (S-029): the one the employer chose, else, for a volunteer job
+   * type, the tenant's `voluntary` band. A band that is not there is left empty rather than
+   * guessed; the collection still checks that a chosen band belongs to the tenant.
+   */
+  const salaryBandFor = async (
+    req: PayloadRequest,
+    tenant: AccountTenant,
+    input: ReturnType<typeof parseJobForm>['input'],
+  ): Promise<ID | null> => {
+    if (input.salaryBand !== null || input.jobType === null) return input.salaryBand
+
+    const type = (await req.payload
+      .findByID({ collection: slugs.jobTypes as CollectionSlug, depth: 0, disableErrors: true, id: input.jobType, overrideAccess: true, req })
+      .catch(() => null)) as null | { isVolunteer?: boolean | null; tenant?: unknown }
+    if (!type || type.isVolunteer !== true || String(tenantIDOf(type.tenant)) !== String(tenant.id)) return null
+
+    const band = await req.payload.find({
+      collection: slugs.salaryBands as CollectionSlug,
+      depth: 0,
+      limit: 1,
+      overrideAccess: true,
+      pagination: false,
+      req,
+      select: { id: true } as never,
+      where: { and: [{ tenant: { equals: tenant.id } }, { slug: { equals: VOLUNTARY_SALARY_BAND_SLUG } }] },
+    })
+
+    return (band.docs[0] as undefined | { id: ID })?.id ?? null
+  }
+
+  /** Categories may be written unless this is a live job on a site that froze them (S-028). A draft is always editable. */
+  const categoriesWritable = (job: null | Record<string, unknown>, tenant: AccountTenant): boolean =>
+    !job || job.status !== 'published' || tenantJobFormSettings(tenant as never).categoryEditable
+
   /** What the form shows for a job. No organisation, plan, order or other internals. */
-  const formView = (job: Record<string, unknown>) => {
+  const formView = (job: Record<string, unknown>, tenant: AccountTenant) => {
     const description = descriptionToText(job.description)
 
     return {
+      // A live job whose site does not let employers change categories shows them read-only (S-028).
+      categoriesLocked: !categoriesWritable(job, tenant),
       applicationsRecipient: str(job.applicationsRecipient),
       applyOnline: job.applyOnline !== false,
       categories: idsOf(job.categories),
@@ -252,6 +296,7 @@ export const accountJobsEndpoints = ({
       location: idsOf(job.location),
       locationDetails: str(job.locationDetails),
       pdf: pdfOf(job),
+      salaryBand: tenantIDOf(job.salaryBand),
       status: str(job.status),
       title: str(job.title),
     }
@@ -293,8 +338,11 @@ export const accountJobsEndpoints = ({
       jobType: input.jobType,
       location: input.location,
       locationDetails: input.locationDetails,
+      salaryBand: await salaryBandFor(req, tenant, input),
       title: input.title,
     }
+    // A live job on a site that froze categories keeps the ones it was posted with (S-028).
+    if (!categoriesWritable(existing, tenant)) delete data.categories
 
     // The description is only written when the person changed it, so a formatted description a
     // site manager wrote survives an edit of the title.
@@ -328,7 +376,7 @@ export const accountJobsEndpoints = ({
             user: user as never,
           })
 
-      return accountResponse({ job: formView(job as unknown as Record<string, unknown>) }, existing ? 200 : 201)
+      return accountResponse({ job: formView(job as unknown as Record<string, unknown>, tenant) }, existing ? 200 : 201)
     } catch (error) {
       // A refusal from the collection's validation or tenancy rules, such as a category of
       // another site: say which field when it says, never echo the message of anything else.
@@ -353,7 +401,7 @@ export const accountJobsEndpoints = ({
         limit: JOBS_LIMIT,
         overrideAccess: true,
         req,
-        select: { expiresAt: true, plan: true, publishedAt: true, status: true, title: true } as never,
+        select: { expiresAt: true, plan: true, publishedAt: true, rejectionReason: true, status: true, title: true } as never,
         sort: '-updatedAt',
         where: { and: [{ tenant: { equals: tenant.id } }, { organisation: { equals: organisation.id } }] },
       })
@@ -365,6 +413,7 @@ export const accountJobsEndpoints = ({
         id: job.id as ID,
         planId: job.status === 'draft' ? tenantIDOf(job.plan) : null,
         publishedAt: str(job.publishedAt),
+        rejectionReason: job.status === 'draft' ? str(job.rejectionReason) : null,
         status: str(job.status),
         title: str(job.title),
       }))
@@ -375,13 +424,13 @@ export const accountJobsEndpoints = ({
     endpoint('jobs/:id', async ({ req, tenant, user }) => {
       const organisation = await ownOrganisation({ req, slugs, tenant, user })
 
-      return { job: formView(await ownJob(req, tenant, organisation.id, { editing: true })) }
+      return { job: formView(await ownJob(req, tenant, organisation.id, { editing: true }), tenant) }
     }),
     endpoint(
       'jobs',
       async ({ req, tenant, user }) => {
         const organisation = await ownOrganisation({ req, slugs, tenant, user })
-        const { input, problems } = parseJobForm(await readBody(req))
+        const { input, problems } = parseJobForm(await readBody(req), tenantJobFormSettings(tenant as never))
         if (problems.length > 0) return invalid(problems)
 
         return save({ existing: null, input, organisation, req, tenant, user })
@@ -393,7 +442,11 @@ export const accountJobsEndpoints = ({
       async ({ req, tenant, user }) => {
         const organisation = await ownOrganisation({ req, slugs, tenant, user })
         const existing = await ownJob(req, tenant, organisation.id, { editing: true })
-        const { input, problems } = parseJobForm(await readBody(req))
+        // A live job whose categories are frozen needs none posted (S-028).
+        const settings = tenantJobFormSettings(tenant as never)
+        const { input, problems } = parseJobForm(await readBody(req), {
+          requireCategory: settings.requireCategory && categoriesWritable(existing, tenant),
+        })
         if (problems.length > 0) return invalid(problems)
 
         return save({ existing, input, organisation, req, tenant, user })
@@ -503,7 +556,7 @@ export const accountJobsEndpoints = ({
             await req.payload.delete({ collection: documentsSlug as CollectionSlug, id: previous, overrideAccess: true, req: system }).catch(() => null)
           }
 
-          return { job: formView(updated as unknown as Record<string, unknown>) }
+          return { job: formView(updated as unknown as Record<string, unknown>, tenant) }
         } catch (error) {
           // Nothing half-stored: the file goes if the job could not be updated.
           await req.payload.delete({ collection: documentsSlug as CollectionSlug, id: document.id, overrideAccess: true, req: system }).catch(() => null)
@@ -535,7 +588,7 @@ export const accountJobsEndpoints = ({
           await req.payload.delete({ collection: documentsSlug as CollectionSlug, id: previous, overrideAccess: true, req: system }).catch(() => null)
         }
 
-        return { job: formView(updated as unknown as Record<string, unknown>) }
+        return { job: formView(updated as unknown as Record<string, unknown>, tenant) }
       },
       'delete',
     ),
@@ -617,6 +670,57 @@ export const accountJobsEndpoints = ({
       const organisation = await ownOrganisation({ req, slugs, tenant, user })
 
       return organisationHistory({ includeStaffFields: false, organisation: organisation.id, payload: req.payload, req, slugs })
+    }),
+    // One of the organisation's orders, which the history links to (S-069). The member's view: the
+    // money, the status and the jobs it pays for; never the staff log or the invoice-sync references.
+    endpoint('orders/:id', async ({ req, tenant, user }) => {
+      const organisation = await ownOrganisation({ req, slugs, tenant, user })
+      const id = req.routeParams?.id
+      if (typeof id !== 'string' && typeof id !== 'number') throw new AccountAuthError(NOT_FOUND)
+
+      const order = (await req.payload
+        .findByID({ collection: slugs.orders as CollectionSlug, depth: 0, disableErrors: true, id, overrideAccess: true, req })
+        .catch(() => null)) as null | Record<string, unknown>
+      if (
+        !order ||
+        String(tenantIDOf(order.tenant)) !== String(tenant.id) ||
+        String(tenantIDOf(order.organisation)) !== String(organisation.id)
+      ) {
+        throw new AccountAuthError(NOT_FOUND)
+      }
+
+      const jobIDs = (Array.isArray(order.jobs) ? order.jobs : []).flatMap((entry) => {
+        const jobID = tenantIDOf(entry)
+
+        return jobID === null ? [] : [jobID]
+      })
+      const jobs = jobIDs.length
+        ? ((
+            await req.payload.find({
+              collection: slugs.jobs as CollectionSlug,
+              depth: 0,
+              overrideAccess: true,
+              pagination: false,
+              req,
+              where: { and: [{ id: { in: jobIDs } }, { organisation: { equals: organisation.id } }] },
+            })
+          ).docs as unknown as Record<string, unknown>[])
+        : []
+      return {
+        order: {
+          couponCode: str(order.couponCode),
+          createdAt: str(order.createdAt),
+          currency: str(order.currency),
+          discount: amount(order.discount),
+          id: order.id as ID,
+          jobs: jobs.map((job) => ({ id: job.id as ID, status: str(job.status), title: str(job.title) })),
+          paymentMethod: str(order.paymentMethod),
+          status: str(order.status),
+          subtotal: amount(order.subtotal),
+          tax: amount(order.tax),
+          total: amount(order.total),
+        },
+      }
     }),
   ]
 }

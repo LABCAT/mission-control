@@ -2,6 +2,8 @@ import type { CollectionBeforeDeleteHook, CollectionConfig } from 'payload'
 
 import { authenticatedAccess, superAdminAccess } from '@mission-control/payload-jobs'
 
+import { sendTestEmailEndpoint } from './tenant-test-email'
+
 // Job-board settings (currency, timezone, locales, email sender) are added to this
 // collection by @mission-control/payload-jobs in multi-tenant mode.
 const HEX_COLOR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/
@@ -86,6 +88,8 @@ export const Tenants: CollectionConfig = {
     read: authenticatedAccess,
     update: superAdminAccess,
   },
+  // mission-control: PJ-131 "send a test" for the tenant's email transport.
+  endpoints: [sendTestEmailEndpoint],
   hooks: {
     beforeDelete: [removeTenantMemberships, removeTenantSiteKeys],
   },
