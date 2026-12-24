@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { decryptSecrets, encryptSecrets, resolveTenantTransport } from './transport'
 
-const SECRET = 'a-payload-secret-for-tests'
+const SECRET = 'dummy-key-1'
 
 const tenant = async (smtp: Record<string, unknown>, secrets: Record<string, string>) => ({
   emailTransport: { provider: 'smtp' as const, smtp: { ...smtp, encrypted: await encryptSecrets(secrets, SECRET, 1) } },
