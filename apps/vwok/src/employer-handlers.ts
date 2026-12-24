@@ -6,8 +6,14 @@ import {
   isJoinDecision,
   isOrganisationKind,
   JOIN_REQUEST_PATH,
+  REGISTER_PATH,
+  registerSeeker,
   requestEmployerSignup,
+  RESET_PASSWORD_PATH,
+  resetSeekerPassword,
   respondToJoinRequest,
+  VERIFY_EMAIL_PATH,
+  verifySeekerEmail,
 } from '@mission-control/launchpad/employer'
 import {
   ACCOUNT_PATH,
@@ -184,4 +190,75 @@ export const handleJoinRequest = async (request: Request, env: EmployerEnv): Pro
   if ('error' in result) return redirect(withQuery(JOIN_REQUEST_PATH, { error: result.error }))
 
   return redirect(withQuery(JOIN_REQUEST_PATH, { done: result.decision }))
+}
+
+/** A seeker creates an optional account with a password (S-074). The CMS emails a verification link. */
+export const handleRegister = async (request: Request, env: EmployerEnv): Promise<Response> => {
+  const opened = await open(request, env)
+  if ('response' in opened) return opened.response
+  const { client, form } = opened
+
+  const email = field(form, 'email', 254).toLowerCase()
+  const password = String(form.get('password') ?? '')
+  const back = (error: string) => redirect(withQuery(REGISTER_PATH, { error }))
+
+  if (!email) return back('invalid_request')
+  // Wrong on the page: nothing is sent.
+  if (password !== String(form.get('passwordAgain') ?? '')) return back('password_mismatch')
+
+  const result = await registerSeeker(client, {
+    email,
+    firstName: field(form, 'firstName', 100),
+    ip: visitorIP(request),
+    lastName: field(form, 'lastName', 100),
+    password,
+    turnstileToken: field(form, 'cf-turnstile-response', 2048),
+  })
+  if ('error' in result) return back(result.error)
+
+  return redirect(withQuery(REGISTER_PATH, { done: '1' }))
+}
+
+/** The verification page's button: spends the emailed token and sends the seeker to sign in. */
+export const handleVerifyEmail = async (request: Request, env: EmployerEnv): Promise<Response> => {
+  const opened = await open(request, env)
+  if ('response' in opened) return opened.response
+  const { client, form } = opened
+
+  const token = field(form, 'token', 200)
+  if (!token) return redirect(withQuery(VERIFY_EMAIL_PATH, { error: 'invalid_token' }))
+
+  const result = await verifySeekerEmail(client, { ip: visitorIP(request), token })
+  if ('error' in result) return redirect(withQuery(VERIFY_EMAIL_PATH, { error: result.error }))
+
+  return redirect(withQuery(VERIFY_EMAIL_PATH, { done: '1' }))
+}
+
+/**
+ * The reset page's form: the emailed token and the new password, twice. A typo or a weak password
+ * keeps the link so the person can try again; a token that is not valid drops it. The redirect is
+ * always one of this page's own addresses, whatever the form carries.
+ */
+export const handleResetPassword = async (request: Request, env: EmployerEnv): Promise<Response> => {
+  const opened = await open(request, env)
+  if ('response' in opened) return opened.response
+  const { client, form } = opened
+
+  const token = field(form, 'token', 200)
+  if (!token) return redirect(withQuery(RESET_PASSWORD_PATH, { error: 'invalid_token' }))
+
+  const retry = (error: string) => redirect(withQuery(RESET_PASSWORD_PATH, { error, token }))
+
+  const password = String(form.get('password') ?? '')
+  // Wrong on the page: nothing is sent, so the token is not spent on a typo.
+  if (password !== String(form.get('passwordAgain') ?? '')) return retry('password_mismatch')
+
+  const result = await resetSeekerPassword(client, { ip: visitorIP(request), password, token })
+  if ('error' in result) {
+    return result.error === 'invalid_password' || result.error === 'rate_limited'
+      ? retry(result.error)
+      : redirect(withQuery(RESET_PASSWORD_PATH, { error: result.error }))
+  }
+
+  return redirect(withQuery(RESET_PASSWORD_PATH, { done: '1' }))
 }

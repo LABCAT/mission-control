@@ -183,6 +183,104 @@ export const respondToJoinRequest = async (
   return { error: 'unavailable' }
 }
 
+/** Where the account emails land (the CMS `verifyEmailPath` default) and the seeker sign-up form. */
+export const REGISTER_PATH = '/account/register'
+export const VERIFY_EMAIL_PATH = '/account/verify-email'
+export const RESET_PASSWORD_PATH = '/account/reset-password'
+
+export type RegisterSeekerResult =
+  | { ok: true }
+  | {
+      error:
+        | 'disposable_email'
+        | 'invalid_password'
+        | 'invalid_request'
+        | 'rate_limited'
+        | 'turnstile_failed'
+        | 'unavailable'
+    }
+
+/** A seeker's optional account (S-074). The CMS answers 202 whether or not the address is new. */
+export const registerSeeker = async (
+  client: SignInClient,
+  input: {
+    email: string
+    firstName?: string
+    ip?: null | string
+    lastName?: string
+    password: string
+    turnstileToken: string
+  },
+): Promise<RegisterSeekerResult> => {
+  const { body, status } = await call(
+    client,
+    'account/register',
+    {
+      email: input.email,
+      firstName: input.firstName || undefined,
+      lastName: input.lastName || undefined,
+      password: input.password,
+      turnstileToken: input.turnstileToken,
+    },
+    input.ip,
+  )
+
+  if (status === 202) return { ok: true }
+  if (status === 429) return { error: 'rate_limited' }
+
+  const code = codeOf(body)
+  if (code === 'disposable_email' || code === 'invalid_password' || code === 'turnstile_failed') return { error: code }
+  if (status === 400) return { error: 'invalid_request' }
+
+  return { error: 'unavailable' }
+}
+
+export type VerifyEmailResult = { ok: true } | { error: 'invalid_token' | 'rate_limited' | 'unavailable' }
+
+/** Confirms the address with the emailed token (S-075). The CMS spends the token. */
+export const verifySeekerEmail = async (
+  client: SignInClient,
+  input: { ip?: null | string; token: string },
+): Promise<VerifyEmailResult> => {
+  const { body, status } = await call(client, 'account/verify-email', { token: input.token }, input.ip)
+
+  if (status === 200) return { ok: true }
+  if (status === 429) return { error: 'rate_limited' }
+  if (status === 400 || codeOf(body) === 'invalid_token') return { error: 'invalid_token' }
+
+  return { error: 'unavailable' }
+}
+
+export type ResetPasswordResult =
+  | { ok: true }
+  | { error: 'invalid_password' | 'invalid_token' | 'rate_limited' | 'unavailable' }
+
+/**
+ * Chooses a new password with the emailed token (S-077). The CMS spends the token and signs out
+ * every open session; it answers `invalid_token` for an expired, used or other-site token.
+ */
+export const resetSeekerPassword = async (
+  client: SignInClient,
+  input: { ip?: null | string; password: string; token: string },
+): Promise<ResetPasswordResult> => {
+  const { body, status } = await call(
+    client,
+    'account/reset-password',
+    { password: input.password, token: input.token },
+    input.ip,
+  )
+
+  if (status === 200) return { ok: true }
+  if (status === 429) return { error: 'rate_limited' }
+
+  const code = codeOf(body)
+  if (code === 'invalid_password') return { error: 'invalid_password' }
+  if (code === 'invalid_token') return { error: 'invalid_token' }
+  if (status === 400) return { error: 'invalid_token' }
+
+  return { error: 'unavailable' }
+}
+
 export * from './team'
 
 export * from './applications'
