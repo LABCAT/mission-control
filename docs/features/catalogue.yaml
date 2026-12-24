@@ -4693,6 +4693,20 @@ stories:
       - packages/payload-wp-import/src/verify/verify.test.ts
 
   - id: S-398
+    area: Security
+    role: employer
+    story: "An employer can change or delete only the logos and covers their own organisation uploaded."
+    steps:
+      - "Upload a logo as an employer, then try to replace and delete it as an employer of another organisation in the same site."
+      - "Do the same as a site editor and as a super admin, and try to hand the file to another organisation as the employer."
+    expected: "Anyone still reads the image. An employer's upload is owned by their organisation whatever the request says. Only that organisation's employers, the site's staff and super admins can update or delete it, and only staff can change the owner. Files with no owner (every file uploaded before this rule) are editable by staff only; nothing is deleted."
+    settings: []
+    mvp: true
+    status: built
+    tests:
+      - apps/cms/src/media.test.ts
+
+  - id: S-399
     area: Admin
     role: site manager
     story: "A site manager reads a short how-to inside the admin, written from the finished screens, covering jobs, organisation pages, orders and Xero invoices, credits, coupons, pages/blocks/menus, alerts, reports, the analytics panel, and privacy/deletion requests, with a screenshot of each finished screen."

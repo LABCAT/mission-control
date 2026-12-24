@@ -25,7 +25,7 @@ const configFor = (slugs: Record<string, string> = {}, admin = 'admin', reports 
   routes: { admin },
 })
 
-describe('site manager help @S-398', () => {
+describe('site manager help @S-399', () => {
   it('ships a real capture for every guide, in the screenshots folder and the view’s map', () => {
     const dir = resolve(dirname(fileURLToPath(import.meta.url)), 'screenshots')
     const names = helpSections(DEFAULT_PAYLOAD_JOBS_SLUGS).map((entry) => entry.screenshot?.src ?? '')

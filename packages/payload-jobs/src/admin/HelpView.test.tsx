@@ -51,7 +51,7 @@ const textOf = (node: ReactNode): string => {
   return [...own, textOf(props.children as ReactNode)].join(' ')
 }
 
-describe('site manager help view @S-398', () => {
+describe('site manager help view @S-399', () => {
   it('renders every guide, its contents links and a screenshot for each, for a site manager', async () => {
     const text = textOf(await render({ payload: payloadFor(), user: tenantAdmin }))
 

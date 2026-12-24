@@ -309,7 +309,7 @@ describe('payloadJobs', () => {
     )
   })
 
-  it('registers the help page and nav link for site managers only @S-398', async () => {
+  it('registers the help page and nav link for site managers only @S-399', async () => {
     const result = await payloadJobs({ accountAuth: false, tenancy: 'multi' })(multiConfig)
 
     expect(result.admin?.components?.afterNavLinks).toEqual([{ path: HELP_NAV_LINK_COMPONENT_PATH }])
@@ -329,7 +329,7 @@ describe('payloadJobs', () => {
     expect(off.admin?.components?.afterNavLinks).toBeUndefined()
   })
 
-  it('records the host collections the how-to links to, so renamed ones keep their links @S-398', async () => {
+  it('records the host collections the how-to links to, so renamed ones keep their links @S-399', async () => {
     const host = {
       collections: [
         { slug: 'members', fields: [] },
@@ -362,7 +362,7 @@ describe('payloadJobs', () => {
     expect(hrefs).not.toContain('/admin/collections/media')
   })
 
-  it('keeps a host’s own help view when one already exists @S-398', async () => {
+  it('keeps a host’s own help view when one already exists @S-399', async () => {
     const withHelp = {
       admin: { components: { views: { help: { Component: 'custom', path: '/help' } } } },
       collections: [

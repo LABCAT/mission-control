@@ -3,7 +3,7 @@ import type { ServerProps } from 'payload'
 import { canViewHelp, helpPath } from './help'
 
 /**
- * "Help" in the admin nav, after the collection links (PJ-113, S-398).
+ * "Help" in the admin nav, after the collection links (PJ-113, S-399).
  *
  * Server component reading the signed-in user: a site manager or super admin gets the link,
  * everyone else gets nothing — the help view refuses them too, so the link never promises a

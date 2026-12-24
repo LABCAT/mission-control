@@ -6,7 +6,7 @@ import { siteManagerVisibleCollections } from './nav'
 import { HELP_SCREENSHOTS } from './screenshots'
 
 /**
- * Site manager how-to (PJ-113, S-398): a custom admin view at `/admin/help`, written from the
+ * Site manager how-to (PJ-113, S-399): a custom admin view at `/admin/help`, written from the
  * finished screens and linked from the dashboard and the nav.
  *
  * Server component, no client JavaScript: Payload renders it inside the admin shell, so plain

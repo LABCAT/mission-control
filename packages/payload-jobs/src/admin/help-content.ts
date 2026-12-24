@@ -1,7 +1,7 @@
 import { DEFAULT_PAYLOAD_JOBS_SLUGS, type PayloadJobsCollectionSlugs } from '../slugs'
 
 /**
- * Site manager how-to content (PJ-113, S-398).
+ * Site manager how-to content (PJ-113, S-399).
  *
  * Pure data on purpose: the server view, the client view, the dashboard link and the tests all
  * read the same sections, so a renamed collection (PJ-80) changes every link at once and the
