@@ -82,8 +82,12 @@ test.describe('the main journey', () => {
     await form.locator('input[name="your-name"]').fill(seekerName)
     await form.locator('input[name="your-email"]').fill(seekerEmail)
     await form.locator('textarea[name="message"]').fill(message)
-    // The trap is hidden from people; the Turnstile widget fills its token before the post.
-    await expect(form.locator('input[name="rp-website"]')).toBeHidden()
+    // The trap is kept off-screen, not removed (a bot that ignores CSS still fills it): a 1px box
+    // that screen readers and the Tab key skip. The Turnstile widget fills its token before the post.
+    const trap = form.locator('.rp-form__honeypot')
+    await expect(trap).toHaveAttribute('aria-hidden', 'true')
+    await expect(form.locator('input[name="rp-website"]')).toHaveAttribute('tabindex', '-1')
+    expect((await trap.boundingBox())?.width ?? 0).toBeLessThanOrEqual(1)
     await turnstilePassed(page)
     await form.locator('button[type="submit"]').click()
 
