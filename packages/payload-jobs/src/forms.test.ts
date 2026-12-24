@@ -228,7 +228,7 @@ describe('the notification email @S-112 @S-324', () => {
   })
 
   it('keeps a real Reply-To and sends as the tenant to its admin when the form names no recipient', () => {
-    const [email] = withTenantSender([{ ...sent, replyTo: 'jo@example.com' }], tenant)
+    const [email] = withTenantSender([{ ...sent, replyTo: "jo@example.com" }], tenant)
 
     expect(email).toMatchObject({
       from: 'Site <hello@site.test>',

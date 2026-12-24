@@ -219,13 +219,23 @@ export const verifyTurnstileWithCloudflare: TurnstileVerifier = async ({
 
 /** A formatted form email, as the form builder hands it to `beforeEmail`. */
 export type FormEmail = {
-  bcc?: null | string
-  cc?: null | string
+  bcc?: string
+  cc?: string
   from: string
   html: string
-  replyTo?: null | string
+  replyTo: string
   subject: string
   to: string
+}
+
+/**
+ * What the form builder really hands the hook: its type says strings, but a form row with no
+ * Reply-To, Cc or Bcc gives null or ''.
+ */
+export type FormEmailInput = Omit<FormEmail, 'bcc' | 'cc' | 'replyTo'> & {
+  bcc?: null | string
+  cc?: null | string
+  replyTo?: null | string
 }
 
 /** The tenant fields the notification needs. */
@@ -247,7 +257,7 @@ const addressOf = ({ emailFromAddress, emailFromName }: FormEmailTenant): string
  * tenant's email settings, and an email with no recipient goes to the tenant's admin address.
  * An email that already names a From keeps it, so an editor who sets one in the form keeps it.
  */
-export const withTenantSender = (emails: FormEmail[], tenant: FormEmailTenant): FormEmail[] => {
+export const withTenantSender = (emails: FormEmailInput[], tenant: FormEmailTenant): FormEmail[] => {
   const from = addressOf(tenant)
   const adminEmail = tenant.adminEmail?.trim() ?? ''
 
@@ -264,7 +274,7 @@ export const withTenantSender = (emails: FormEmail[], tenant: FormEmailTenant): 
       ...(replyTo?.trim() ? { replyTo } : {}),
       ...(from ? { from } : {}),
       ...(email.to?.trim() || !adminEmail ? {} : { to: adminEmail }),
-    }
+    } as FormEmail // the plugin's type wants replyTo; leaving it out when empty is the point
   })
 }
 
