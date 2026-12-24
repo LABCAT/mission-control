@@ -25,6 +25,7 @@ const siblings = (dir: string): string[] =>
  * listed here with the reason it need not be. A new endpoint file fails until someone decides.
  */
 const NOT_LIMITED: Record<string, string> = {
+  'admin-posting.ts': 'site-manager action in the admin, behind the admin login',
   'anonymise-user.ts': 'super-admin action in the admin',
   'approval.ts': 'site-manager action in the admin',
   'job-actions.ts': 'signed-in employer ending or cancelling their own job',
