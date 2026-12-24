@@ -185,9 +185,9 @@ export const helpSections = (slugs: Partial<HelpSlugs>): HelpSection[] => {
       title: 'Job alerts',
       intro: 'Subscribers confirm by email; the digest sends itself. Your job is the exceptions.',
       steps: [
-        'When the alerts add-on is on for your site, open Alert subscriptions in the menu to see who receives digests and whether each one is confirmed.',
+        'When the alerts add-on is on for your site, open Alert subscriptions in the menu to see who receives digests and whether each one is confirmed. If it is not in your menu, your site has not added it for site managers: ask a super admin.',
         'An unconfirmed subscription has not clicked the email link yet. Do not confirm it for them — only the subscriber’s own click counts.',
-        'Check the digest run log (Alert runs) when employers report missing alerts: it shows when the last digest ran for this site.',
+        'Where Alert runs is in your menu, check the digest run log when employers report missing alerts: it shows when the last digest ran for this site.',
         'If a subscriber asks to stop, they can use the unsubscribe link in every alert email. Removing a person entirely (next guide) also deletes their subscriptions.',
         'A hard bounce or complaint suppresses the address for this site. It is listed with the email log; deleting that row lifts the block. Other sites are not affected.',
       ],
