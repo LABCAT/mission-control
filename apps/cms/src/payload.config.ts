@@ -157,6 +157,12 @@ export default buildConfig({
     }),
   ],
   plugins: [
+    // mission-control: the form builder's collections (PJ-102). First, so `forms` and
+    // `form-submissions` exist when payloadJobs() looks for them: it registers the public
+    // `forms/submit` endpoint and the retention purge only for collections it can see (PJ-139;
+    // after it, the endpoint was missing and /contact posts got a 404). Still before the
+    // multi-tenant plugin, which scopes them.
+    formBuilderPlugin(formBuilderOptions()),
     // mission-control: account auth endpoints (PJ-81) rate limit with the ACCOUNT_RATE_LIMIT
     // binding in Workers, and fall back to an in-memory limiter in dev.
     payloadJobs({
@@ -221,9 +227,6 @@ export default buildConfig({
         },
       },
     }),
-    // mission-control: the form builder's collections (PJ-102). Before the multi-tenant plugin,
-    // so `forms` and `form-submissions` are there for it to scope.
-    formBuilderPlugin(formBuilderOptions()),
     multiTenantPlugin(multiTenantOptionsFor(payloadJobsCollectionSlugs)),
     // mission-control: after the multi-tenant plugin. Its redirect to the one site settings
     // document compared the URL's string id with a numeric one and never settled (PJ-136).
