@@ -157,6 +157,42 @@ test.describe('the main journey', () => {
     expect((await page.request.get(`/jobs/${job.slug}`)).status()).toBe(404)
   })
 
+  test('a site manager rejects it with a reason, the employer sees why and submits it again @S-116', async ({ page, request }) => {
+    const reason = `Please add a salary range ${run}`
+    const headers = await staffHeaders(request)
+
+    // A reason is required.
+    const refused = await request.post(`${CMS_URL}/api/jobs/${state.jobId}/reject`, { data: { reason: '  ' }, headers })
+    expect(refused.status()).toBe(400)
+
+    // In the admin, the Reject button shows beside Approve on a pending job and takes the reason.
+    const seed = readSeed()
+    await page.goto(`${CMS_URL}/admin/login`)
+    await page.locator('input#field-email').fill(seed.staffEmail)
+    await page.locator('input#field-password').fill(seed.staffPassword)
+    await page.getByRole('button', { name: 'Login' }).click()
+    await page.goto(`${CMS_URL}/admin/collections/jobs/${state.jobId}`)
+    await expect(page.getByRole('button', { name: 'Approve and publish' })).toBeVisible()
+    await page.getByRole('button', { name: 'Reject', exact: true }).click()
+    await page.getByLabel('Reason shown to the employer').fill(reason)
+    await page.getByRole('button', { name: 'Reject job' }).click()
+    await expect.poll(async () => (await findJob(request))?.status, { timeout: 20_000 }).toBe('draft')
+    expect((await page.request.get(`/jobs/${state.jobSlug}`)).status()).toBe(404)
+
+    // The employer's dashboard shows the reason.
+    const employer = await (state.employer as BrowserContext).newPage()
+    await employer.goto('/account')
+    await expect(employer.getByText(reason)).toBeVisible()
+
+    // Submitting it again goes back to moderation and the reason is gone.
+    await employer.getByRole('link', { name: `Pay for: ${jobTitle}` }).or(employer.getByRole('button', { name: `Pay for: ${jobTitle}` })).first().click()
+    await employer.getByRole('button', { name: 'Place order' }).click()
+    await expect(employer).toHaveURL(/notice=checkout/)
+    await expect(employer.getByText(reason)).toHaveCount(0)
+    expect((await findJob(request))?.status).toBe('pending')
+    await employer.close()
+  })
+
   test('a site manager approves it and the job goes live @S-116 @S-015', async ({ page, request }) => {
     const headers = await staffHeaders(request)
     const approved = await request.post(`${CMS_URL}/api/jobs/${state.jobId}/approve`, { headers })
