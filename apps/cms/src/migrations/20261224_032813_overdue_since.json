@@ -28021,6 +28021,9 @@
         "organisation-invite",
         "organisation-join-request",
         "organisation-possible-duplicate",
+        "account-verify-email",
+        "account-password-reset",
+        "account-welcome",
         "alert-confirm",
         "alert-digest",
         "alert-manage-link"
@@ -28141,6 +28144,6 @@
     "tables": {},
     "columns": {}
   },
-  "id": "6ef71477-ea8b-4ff4-bbfd-d32023fd7d86",
+  "id": "cbbc2273-1882-472b-8d4d-c32b59831c7f",
   "prevId": "00000000-0000-0000-0000-000000000000"
 }

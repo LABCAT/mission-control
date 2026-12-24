@@ -2402,11 +2402,14 @@ export interface EmailTemplate {
     | 'organisation-invite'
     | 'organisation-join-request'
     | 'organisation-possible-duplicate'
+    | 'account-verify-email'
+    | 'account-password-reset'
+    | 'account-welcome'
     | 'alert-confirm'
     | 'alert-digest'
     | 'alert-manage-link';
   /**
-   * Untick to stop sending this email on this site. Skipped sends are logged.
+   * Untick to stop sending this email on this site. Skipped sends are logged. Verify and password reset cannot be switched off.
    */
   enabled?: boolean | null;
   /**
@@ -4770,6 +4773,9 @@ export interface Variable {
     | 'approveLink'
     | 'denyLink'
     | 'matchedName'
+    | 'verifyLink'
+    | 'resetLink'
+    | 'signInLink'
     | 'alertSummary'
     | 'frequency'
     | 'confirmUrl'

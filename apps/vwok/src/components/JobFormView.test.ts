@@ -122,6 +122,13 @@ describe('job form location chips @S-030', () => {
     expect(html).toContain('name="locationDetails"')
   })
 
+  it('keeps the chips in a real list, because role="group" on the <ul> orphans its <li> items @S-009 @S-030', async () => {
+    const html = await draw()
+
+    expect(html).toMatch(/<ul[^>]*class="location-chips__list[^"]*"[^>]*aria-label="Locations"/)
+    expect(html).not.toMatch(/<ul[^>]*location-chips__list[^>]*role=/)
+  })
+
   it('checks the places the job already has, and hides the type-ahead until JavaScript runs', async () => {
     const html = await draw({ ...EMPTY_JOB_FORM, location: [20, 30] })
 

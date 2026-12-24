@@ -44,7 +44,7 @@ for (const place of locations) walk(place, [])
   <span slot="legend">Location</span>
   <p class="location-chips__hint" id="job-location-hint">Choose every place the job is in. Start typing to narrow the list.</p>
   <Input aria-describedby="job-location-hint" aria-label="Find a location" autocomplete="off" data-chip-filter hidden type="search" />
-  <ul class="location-chips__list" role="group" aria-labelledby="job-location-hint">
+  <ul class="location-chips__list" aria-label="Locations">
     {
       chips.map((chip) => (
         <li data-chip data-chip-text={chip.label.toLowerCase()}>

@@ -17,4 +17,10 @@ import { VWOK_SHORTLINKS } from './legacy-shortlinks'
 const VWOK_OVERRIDES: ReadonlyMap<string, LegacyTarget> = new Map()
 
 export const vwokLegacyAnswer = (request: Pick<Request, 'method' | 'url'>): LegacyAnswer =>
-  answerLegacy(request, { shortlinks: VWOK_SHORTLINKS, table: VWOK_OVERRIDES })
+  answerLegacy(request, {
+    shortlinks: VWOK_SHORTLINKS,
+    table: VWOK_OVERRIDES,
+    // `/jobs/{location}/{category}` is a listing here (PJ-42); the route sends a legacy job child
+    // that names no listing to its job page.
+    twoSegmentJobPaths: 'route',
+  })

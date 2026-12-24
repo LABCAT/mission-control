@@ -112,7 +112,11 @@ const view = async ({
     request: new Request(`http://localhost/api/jobs/${id}/view`, { body: '{}', headers, method: 'POST' }),
   })
 
-  return { body: (await response.json()) as Record<string, unknown>, status: response.status }
+  return {
+    body: (await response.json()) as Record<string, unknown>,
+    retryAfter: response.headers.get('retry-after'),
+    status: response.status,
+  }
 }
 
 let orgCount = 0
@@ -256,7 +260,7 @@ describe('job view beacon @S-286', () => {
     expect((await view({ id: 999_999, key: tenantA.key })).status).toBe(404)
   })
 
-  it('stops counting once a visitor is over the limit, and keeps the counts', async () => {
+  it('stops counting once a visitor is over the limit, and keeps the counts @S-136', async () => {
     limiter = createMemoryRateLimiter({ limit: 2, windowMs: 60_000 })
     const id = await job({ status: 'published', tenant: tenantA.id })
 
@@ -266,6 +270,9 @@ describe('job view beacon @S-286', () => {
 
     expect([first.status, second.status, third.status]).toEqual([200, 200, 429])
     expect(third.body).toEqual({ today: 2, total: 2 })
+    // Like every other limited endpoint, it says when to come back.
+    expect(third.retryAfter).toBe('60')
+    expect(second.retryAfter).toBeNull()
     expect((await stored(id)).views).toBe(2)
 
     // Another visitor still counts.
