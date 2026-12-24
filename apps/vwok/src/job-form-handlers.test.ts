@@ -187,14 +187,28 @@ describe('job form page @S-026', () => {
 })
 
 describe('plan choice @S-026', () => {
-  it('lists the plans for a job, each leading to checkout', async () => {
-    mockCMS()
+  const STANDARD = { currency: 'VUV', description: 'Thirty days', durationDays: 30, id: 5, name: 'Standard', price: 10_000 }
+
+  it('lists the plans the CMS says this job may buy, each leading to checkout @S-036', async () => {
+    const spy = mockCMS({ body: { plans: [STANDARD] } })
     const page = await loadPlanChoice(get('/account/checkout/plan?job=12'), env)
 
     expect(page).toMatchObject({ jobId: '12', kind: 'ready' })
-    expect(page.kind === 'ready' && page.plans).toEqual([
-      { currency: 'VUV', description: 'Thirty days', durationDays: 30, id: 5, name: 'Standard', price: 10_000 },
-    ])
+    expect(page.kind === 'ready' && page.plans).toEqual([STANDARD])
+    const [url, init] = accountCalls(spy)[0]
+    expect(url).toContain('/account/checkout/plans')
+    expect(JSON.parse(String(init.body))).toMatchObject({ jobId: '12' })
+  })
+
+  it('offers no plan the CMS left out, and treats a job that is not the employer’s as not found @S-036', async () => {
+    mockCMS({ body: { plans: [] } })
+    expect(await loadPlanChoice(get('/account/checkout/plan?job=12'), env)).toEqual({ jobId: '12', kind: 'ready', plans: [] })
+
+    mockCMS({ body: { error: { code: 'not_found' } }, status: 404 })
+    expect((await loadPlanChoice(get('/account/checkout/plan?job=12'), env)).kind).toBe('invalid')
+
+    mockCMS({ body: {}, status: 500 })
+    expect((await loadPlanChoice(get('/account/checkout/plan?job=12'), env)).kind).toBe('unavailable')
   })
 
   it('needs a session and a safe job id', async () => {

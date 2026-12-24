@@ -143,10 +143,41 @@ const needsApproval = (tenant: AccountTenant): boolean =>
 export type AccountJobsEndpointOptions = Pick<AccountAuthOptions, 'tenantsSlug' | 'usersSlug'> & {
   /** The collection a job PDF is stored in (S-034). Null or unset: the PDF endpoints answer 404. */
   documentsSlug?: null | string
+  /** The collection an organisation's logo and cover are stored in (S-059). Null or unset: those endpoints answer 404. */
+  mediaSlug?: null | string
   slugs?: PayloadJobsCollectionSlugs
 }
 
 const JOBS_LIMIT = 200
+
+/** A logo or cover is at most this big, plus multipart overhead. */
+const IMAGE_MAX_BYTES = 5 * 1024 * 1024
+const IMAGE_BODY_MAX_BYTES = IMAGE_MAX_BYTES + 256 * 1024
+
+/** The image types an owner may upload. No SVG: it can carry script. The bytes are checked, not the name. */
+const IMAGE_TYPES: Record<string, { mime: string; matches: (head: Uint8Array) => boolean }> = {
+  jpeg: { mime: 'image/jpeg', matches: (head) => head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff },
+  jpg: { mime: 'image/jpeg', matches: (head) => head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff },
+  png: { mime: 'image/png', matches: (head) => [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((byte, index) => head[index] === byte) },
+  webp: {
+    mime: 'image/webp',
+    matches: (head) =>
+      [0x52, 0x49, 0x46, 0x46].every((byte, index) => head[index] === byte) &&
+      [0x57, 0x45, 0x42, 0x50].every((byte, index) => head[8 + index] === byte),
+  },
+}
+
+/** Why an uploaded logo or cover is refused, or `null` when it is fine. Reads only the first bytes. */
+export const imageProblem = async (file: File, label: string): Promise<null | string> => {
+  const extension = file.name.split('.').pop()?.toLowerCase() ?? ''
+  const type = IMAGE_TYPES[extension]
+  if (!type) return `${label} must be a PNG, JPEG or WebP image.`
+  if (file.size === 0) return `${label} is empty.`
+  if (file.size > IMAGE_MAX_BYTES) return `${label} can be at most 5 MB.`
+  if (!type.matches(new Uint8Array(await file.slice(0, 12).arrayBuffer()))) return `${label} is not a valid ${extension.toUpperCase()} image.`
+
+  return null
+}
 
 /** A job PDF is at most this big, as for every other document (`DOCUMENT_MAX_BYTES`), plus multipart overhead. */
 const PDF_MAX_BYTES = 10 * 1024 * 1024
@@ -154,6 +185,7 @@ const PDF_BODY_MAX_BYTES = PDF_MAX_BYTES + 256 * 1024
 
 export const accountJobsEndpoints = ({
   documentsSlug = null,
+  mediaSlug = null,
   slugs = DEFAULT_PAYLOAD_JOBS_SLUGS,
   tenantsSlug = 'tenants',
   usersSlug = 'users',
@@ -390,6 +422,138 @@ export const accountJobsEndpoints = ({
     }
   }
 
+  /** The organisation as the form shows it, with its logo and cover read so the page can show them. */
+  const viewOf = async (req: PayloadRequest, organisation: Record<string, unknown> & { id: ID }, tenant: AccountTenant) => {
+    const populated: Record<string, unknown> = { ...organisation }
+    for (const kind of ['logo', 'cover'] as const) {
+      const id = tenantIDOf(organisation[kind])
+      if (id === null || !mediaSlug || !req.payload.collections[mediaSlug as CollectionSlug]) {
+        populated[kind] = null
+        continue
+      }
+      populated[kind] = await req.payload
+        .findByID({ collection: mediaSlug as CollectionSlug, depth: 0, disableErrors: true, id, overrideAccess: true, req })
+        .catch(() => null)
+    }
+
+    return organisationView(populated, pageStateOf(organisation, { needsApproval: needsApproval(tenant) }))
+  }
+
+  /**
+   * The organisation's logo and cover (S-059). Only the owner, only their own organisation. The
+   * file is stored as the tenant's own media and owned by that organisation (PJ-135), so no other
+   * employer can replace or delete it; the owner is set here and again by the media collection's
+   * own hook. The request names no organisation, tenant or id.
+   */
+  const imageEndpoints = (['logo', 'cover'] as const).flatMap((kind): Endpoint[] => {
+    const label = kind === 'logo' ? 'The logo' : 'The cover image'
+    const mediaExists = (req: PayloadRequest): string => {
+      if (!mediaSlug || !req.payload.collections[mediaSlug as CollectionSlug]) throw new AccountAuthError(NOT_FOUND)
+
+      return mediaSlug
+    }
+
+    return [
+      endpoint(
+        `organisation/${kind}`,
+        async ({ req, tenant, user }) => {
+          const media = mediaExists(req)
+          const current = await ownOrganisationDoc({ req, slugs, tenant, user })
+          assertOwner(user)
+
+          const declared = req.headers.get('content-length')?.trim()
+          if (!declared || !/^\d+$/.test(declared) || Number(declared) > IMAGE_BODY_MAX_BYTES) {
+            return invalid([{ field: kind, message: `${label} can be at most 5 MB.` }], 'invalid_organisation')
+          }
+          let form: FormData
+          try {
+            form = await (req as unknown as Request).formData()
+          } catch {
+            throw new AccountAuthError(ERRORS.invalidBody)
+          }
+          const file = form.get(kind)
+          if (!(file instanceof File)) return invalid([{ field: kind, message: `Attach ${kind === 'logo' ? 'a logo' : 'a cover image'}.` }], 'invalid_organisation')
+          const problem = await imageProblem(file, label)
+          if (problem) return invalid([{ field: kind, message: problem }], 'invalid_organisation')
+
+          const system = await createPayloadRequest({ payload: req.payload, user: user as never })
+          const extension = file.name.split('.').pop()!.toLowerCase()
+          const name = file.name.replace(/[^\w.\- ]+/g, '_').slice(0, 120) || `${kind}.${extension}`
+          let image: { id: ID }
+          try {
+            image = (await req.payload.create({
+              collection: media as CollectionSlug,
+              data: { alt: `${str(current.name) ?? 'Organisation'} ${kind}`, organisation: current.id, tenant: tenant.id } as never,
+              depth: 0,
+              file: { data: Buffer.from(await file.arrayBuffer()), mimetype: IMAGE_TYPES[extension]!.mime, name, size: file.size },
+              overrideAccess: true,
+              req: system,
+              user: user as never,
+            })) as unknown as { id: ID }
+          } catch (error) {
+            if ((error as { name?: string })?.name === 'ValidationError') {
+              return invalid([{ field: kind, message: `${label} is not a valid image.` }], 'invalid_organisation')
+            }
+
+            throw error
+          }
+          try {
+            const updated = (await req.payload.update({
+              collection: slugs.organisations as CollectionSlug,
+              data: { [kind]: image.id } as never,
+              depth: 0,
+              id: current.id,
+              overrideAccess: true,
+              req: system,
+              user: user as never,
+            })) as unknown as Record<string, unknown> & { id: ID }
+            await dropOwnImage(req, system, media, tenantIDOf(current[kind]), current.id)
+
+            return { organisation: await viewOf(req, updated, tenant) }
+          } catch (error) {
+            // Nothing half-stored: the file goes if the organisation could not be updated.
+            await req.payload.delete({ collection: media as CollectionSlug, id: image.id, overrideAccess: true, req: system }).catch(() => null)
+            throw error
+          }
+        },
+        'post',
+      ),
+      endpoint(
+        `organisation/${kind}`,
+        async ({ req, tenant, user }) => {
+          const media = mediaExists(req)
+          const current = await ownOrganisationDoc({ req, slugs, tenant, user })
+          assertOwner(user)
+
+          const system = await createPayloadRequest({ payload: req.payload, user: user as never })
+          const updated = (await req.payload.update({
+            collection: slugs.organisations as CollectionSlug,
+            data: { [kind]: null } as never,
+            depth: 0,
+            id: current.id,
+            overrideAccess: true,
+            req: system,
+            user: user as never,
+          })) as unknown as Record<string, unknown> & { id: ID }
+          await dropOwnImage(req, system, media, tenantIDOf(current[kind]), current.id)
+
+          return { organisation: await viewOf(req, updated, tenant) }
+        },
+        'delete',
+      ),
+    ]
+  })
+
+  /** Delete a replaced image, but only a file this organisation owns: a staff or older file stays. */
+  const dropOwnImage = async (req: PayloadRequest, system: PayloadRequest, media: string, previous: ID | null, organisationID: ID): Promise<void> => {
+    if (previous === null) return
+    const file = (await req.payload
+      .findByID({ collection: media as CollectionSlug, depth: 0, disableErrors: true, id: previous, overrideAccess: true, req: system })
+      .catch(() => null)) as null | Record<string, unknown>
+    if (!file || String(tenantIDOf(file.organisation)) !== String(organisationID)) return
+    await req.payload.delete({ collection: media as CollectionSlug, id: previous, overrideAccess: true, req: system }).catch(() => null)
+  }
+
   return [
     endpoint('jobs', async ({ req, tenant, user }) => {
       const organisation = await ownOrganisation({ req, slugs, tenant, user })
@@ -600,7 +764,7 @@ export const accountJobsEndpoints = ({
 
       return {
         options: { sizes: organisationSizeOptions, types: organisationTypeOptions },
-        organisation: organisationView(organisation, pageStateOf(organisation, { needsApproval: needsApproval(tenant) })),
+        organisation: await viewOf(req, organisation, tenant),
       }
     }),
     endpoint(
@@ -649,7 +813,7 @@ export const accountJobsEndpoints = ({
           })) as unknown as Record<string, unknown> & { id: ID }
 
           return {
-            organisation: organisationView(updated, pageStateOf(updated, { needsApproval: needsApproval(tenant) })),
+            organisation: await viewOf(req, updated, tenant),
           }
         } catch (error) {
           const fields = (error as { data?: { errors?: { path?: string }[] } })?.data?.errors
@@ -665,6 +829,7 @@ export const accountJobsEndpoints = ({
       },
       'post',
     ),
+    ...imageEndpoints,
     // The history is the member's view: no staff-only fields, whoever asks.
     endpoint('history', async ({ req, tenant, user }) => {
       const organisation = await ownOrganisation({ req, slugs, tenant, user })

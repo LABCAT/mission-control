@@ -9,6 +9,7 @@ import {
   checkoutJob,
   CheckoutError,
   declinePurchase,
+  eligiblePlansForJob,
   previewCheckout,
   type CheckoutInput,
 } from './checkout'
@@ -617,6 +618,25 @@ describe('checkout integration', () => {
         (error) => error instanceof CheckoutError && error.detail?.pricing === 'plan_archived',
       )
       expect(await ordersOf(listing.id)).toHaveLength(0)
+    })
+
+    it('offers only the active plans the job’s category allows, and refuses a stranger @S-036', async () => {
+      const listing = await job(orgs.brew)
+      const offered = async (user: null | User, jobId: number) =>
+        (await eligiblePlansForJob({ jobId, options, payload, req: await reqFor(user), tenantID: harness.tenantA.id, user })).map((doc) => doc.id)
+
+      const ids = await offered(users.owner, listing.id)
+      expect(ids).toEqual(expect.arrayContaining([plans.regular.id, plans.pack.id, plans.free.id]))
+      expect(ids).not.toContain(plans.finance.id) // other category
+      expect(ids).not.toContain(plans.archived.id)
+      expect(ids).not.toContain(plans.b.id) // other tenant
+
+      const finance = await job(orgs.brew, { categories: [otherCategory.id] })
+      const financeIds = await offered(users.owner, finance.id)
+      expect(financeIds).toContain(plans.finance.id)
+      expect(financeIds).toContain(plans.regular.id)
+
+      await expect(offered(users.stranger, listing.id)).rejects.toSatisfy(refused('not_found'))
     })
 
     it('refuses a coupon that is unknown, inactive, used up or from another tenant, and charges nothing @S-037', async () => {

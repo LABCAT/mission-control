@@ -696,8 +696,10 @@ stories:
     settings:
       - plans.enabled
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - apps/vwok/src/job-form-handlers.test.ts
+      - packages/payload-jobs/src/checkout.integration.test.ts
 
   - id: S-037
     area: Job posting
@@ -885,7 +887,7 @@ stories:
     settings:
       - seo.structuredData
     mvp: true
-    status: planned
+    status: built
     tests:
       - apps/vwok/src/job-route.test.ts
       - packages/launchpad/src/jobs/detail.test.ts
@@ -1062,7 +1064,7 @@ stories:
     settings:
       - organisations.profile
     mvp: true
-    status: planned
+    status: built
     tests:
       - packages/payload-jobs/src/account-organisation.integration.test.ts
       - packages/payload-jobs/src/organisation-profile.test.ts

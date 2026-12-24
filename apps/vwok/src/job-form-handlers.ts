@@ -2,6 +2,7 @@ import {
   EMPTY_JOB_FORM,
   JOB_FORM_NOTICES,
   jobPreviewView,
+  loadEligiblePlans,
   loadJobForm,
   loadJobPreview,
   removeJobPdf,
@@ -285,9 +286,14 @@ export const loadPlanChoice = async (request: Request, env: JobFormEnv): Promise
   const token = readCookie(request.headers.get('cookie'), SESSION_COOKIE)
   if (!token) return { cookies: [], kind: 'redirect', location: signInUrl(planChoicePath(jobId)) }
 
-  const { plans } = await loadJobFormOptions(env, { plans: true })
+  // The CMS picks the plans: only those whose category, type and volunteer rules fit this job (S-036).
+  const client = clientFor(env)!
+  const result = await loadEligiblePlans(client, token, jobId)
+  if (result.ok) return { jobId, kind: 'ready', plans: result.plans }
+  if (result.code === 'not_authenticated') return { cookies: [], kind: 'redirect', location: signInUrl(planChoicePath(jobId)) }
+  if (result.code === 'not_found' || result.code === 'forbidden' || result.code === 'invalid_request') return { kind: 'invalid' }
 
-  return { jobId, kind: 'ready', plans }
+  return { kind: 'unavailable' }
 }
 
 
