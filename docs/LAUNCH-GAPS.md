@@ -72,6 +72,27 @@ Merged PRs flipped S-013..S-018, S-020, S-024, S-026, S-047, S-052, S-068 and S-
 
 PJ-127 flipped S-001, S-031, S-037, S-044, S-051, S-053, S-054, S-055, S-065, S-066, S-072, S-097, S-100, S-113, S-127, S-128, S-129, S-133, S-134 and S-143 to `built`, tagging the existing tests that prove them. The other `Built` rows stay `planned` until a test proves their expected text (S-048 because the JobPosting data carries no salary, S-059 because no test shows the organisation images served from R2, S-111 because no test shows the admin copy is on for vwok, S-098 because no test shows credits remain when expiry is off, S-107 because no test asserts the tenant logo and footer in the email, and S-002 because no test covers keyboard access to the menus; for example S-008 locale switcher, S-010 tenant isolation, S-021 alerts and sitemap, S-036, S-040/S-067, S-041 waiting message, S-056 reserved space, S-057 R2 cache, S-094 due date, S-099, S-103 invoice label, S-112 reply-to, S-125 OG tags, S-135 every form).
 
+## PJ-138: catalogue housekeeping
+
+PJ-138 tagged tests that prove each story's expected text and flipped these to `built`: **S-002, S-004, S-008, S-010, S-040, S-041, S-056, S-057, S-058, S-061, S-067, S-083, S-094, S-095, S-098, S-099, S-111, S-114, S-118, S-125, S-131, S-132**.
+
+Small fixes made on the way:
+
+- **S-067** The importer set `trusted` from nothing: the legacy `can_pay_by_bank_transfer` flag now sets `trusted` as well as `canPayByInvoice`, so imported organisations publish before payment. Organisations already imported need a re-import or a manual tick.
+- **S-041** After checkout of a job that waits for moderation the member now sees a "not live yet" notice (`checkout_pending`) instead of the generic one.
+- **S-099** The checkout page never offered "Use a job credit" on first load because the balance was only computed when the credit was already applied. `priceCheckout` now returns `creditBalance` and the page offers the credit.
+
+Real gaps found. These stories stay `planned`:
+
+- **S-048** JobPosting JSON-LD has no `baseSalary` (salary is free text or a band name, with no numeric data) and no `addressCountry`. Needs a salary data model, so a schema change.
+- **S-005, S-112, S-135 (contact form)** `apps/vwok` renders no `form` or `map` block (S-320/S-321) and no site route posts to the CMS `forms/submit` endpoint, so the contact form is not live. The CMS side is built and tested. The default notification has no reply-to for the visitor.
+- **S-036** The plan chooser lists every plan; only checkout refuses an ineligible plan. Needs a CMS eligibility endpoint.
+- **S-059** The public organisation page does not show the phone or socials an owner can edit, and the owner form has no logo or cover upload.
+- **S-103, S-121** Tenant business rules live on the `tenants` collection, whose `update` access is super admin only, so a site manager cannot change them. A role and permission decision for the founder.
+- **S-119** A site manager cannot change a member's role: the multi-tenant plugin only lets super admins write a user's `tenants`. Pinned by an `it.todo` in `apps/cms/src/personal-data-removal.test.ts`. A permission decision for the founder.
+- **S-107** Form-builder notifications and Payload verify and reset-password emails bypass the email engine, so they do not use the tenant layout.
+- **S-109** The expiring-soon email depends on open #154. **S-096, S-106** need configuration or secrets. Agencies, S-021, S-140, S-141, S-027..S-030 were skipped as instructed.
+
 ## Per-story findings
 
 Verdicts: **Built** = the code and a test exist; **Partly** = something real exists, the note says what is missing; **Missing** = nothing found.

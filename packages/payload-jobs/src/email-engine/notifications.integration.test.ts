@@ -216,6 +216,26 @@ describe.skipIf(!databaseUrl)('job, order and organisation emails @S-380 @S-381 
     expect(toList()).toEqual([owner.email])
   })
 
+  it('sends exactly one order-paid email, with the order number, when an order that pays for a job is marked paid @S-095', async () => {
+    const { organisation, owner } = await setup(harness.tenantA.id)
+    const job = await makeJob(organisation, owner, { status: 'pending' })
+    const order = await makeOrder(organisation, { jobs: [job.id], status: 'invoiced' })
+    sent = []
+
+    await payload.update({ collection: 'orders' as never, data: { status: 'paid' } as never, id: order.id, ...system })
+
+    const paid = sent.filter((entry) => entry.subject.includes(String(order.id)))
+    expect(paid).toHaveLength(1)
+    expect(paid[0]!.to).toBe(owner.email)
+    const logged = (await logRows(harness.tenantA.id)).filter((row) => row.event === 'order-paid')
+    expect(logged).toHaveLength(1)
+
+    // Saving the paid order again sends nothing more.
+    sent = []
+    await payload.update({ collection: 'orders' as never, data: { statusNote: 'again' } as never, id: order.id, ...system })
+    expect(sent).toEqual([])
+  })
+
   it('tells the admin of a page request and the owner of its approval @S-066', async () => {
     const { organisation, owner } = await setup(harness.tenantA.id)
 

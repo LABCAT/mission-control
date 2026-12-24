@@ -299,7 +299,7 @@ describe('Xero invoicing for orders', () => {
     expect(await syncRow(order.id)).toMatchObject({ attempts: 0, invoiceId: invoice!.InvoiceID, lastError: null, status: 'DRAFT' })
   })
 
-  it('authorises the invoice when the order is invoiced, with the due date and the online link @S-102', async () => {
+  it('authorises the invoice when the order is invoiced, with the due date and the online link @S-102 @S-094', async () => {
     const order = await createOrder(tenants.a, orgs.a)
     await setStatus(order.id, 'invoiced')
 

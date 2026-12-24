@@ -33,6 +33,16 @@ describe('checkout client @S-043', () => {
     expect(JSON.stringify(result)).not.toMatch(/internal|secret/)
   })
 
+  it('offers the credit balance the buyer may use, even before a credit is chosen @S-099', async () => {
+    const quote = { credits: { available: 0, used: 0 }, currency: 'VUV', lines: [], total: 3900 }
+    const offered = await previewCheckout(client({ body: { creditBalance: 3, quote } }), 'jwt', request)
+    expect(offered).toMatchObject({ ok: true, quote: { credits: { available: 3, used: 0 } } })
+
+    // An owner who switched credits off for this member sends no balance, so none is offered.
+    const none = await previewCheckout(client({ body: { creditBalance: 0, quote } }), 'jwt', request)
+    expect(none).toMatchObject({ ok: true, quote: { credits: { available: 0 } } })
+  })
+
   it('does not call the CMS for an id that could change the path', async () => {
     const spy = vi.fn()
     const guarded = { ...client({}), fetch: spy as unknown as typeof fetch }

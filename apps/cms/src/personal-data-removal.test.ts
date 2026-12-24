@@ -143,11 +143,59 @@ describe('personal data removal in the CMS config @S-311', () => {
     tenants: [{ role: 'tenant-admin', tenant: ids.a }],
   })
 
-  it('lets a site manager remove a member of their own site, despite the credential guard', async () => {
+  it('lets a site manager remove a member of their own site, despite the credential guard @S-119', async () => {
     const response = await call(managerCaller(), ids.member)
 
     expect(response.status).toBe(200)
     expect(await emailOf(ids.member)).toBe(removedUserEmail(ids.member))
+  })
+
+  describe('a site manager managing users @S-119', () => {
+    const asManager = () => ({ ...managerCaller(), collection: 'users' }) as never
+
+    it('lists only the site’s own users and keeps another site’s users out of reach', async () => {
+      const inside = await payload.create({
+        collection: 'users',
+        data: { email: email('inside'), password: 'test-password', role: 'user', tenants: [{ role: 'seeker', tenant: ids.a }] } as never,
+        overrideAccess: true,
+      })
+      const outside = await payload.create({
+        collection: 'users',
+        data: { email: email('outside'), password: 'test-password', role: 'user', tenants: [{ role: 'seeker', tenant: ids.b }] } as never,
+        overrideAccess: true,
+      })
+
+      const listed = await payload.find({ collection: 'users', limit: 100, overrideAccess: false, pagination: false, user: asManager() })
+      const listedIDs = listed.docs.map((doc) => Number(doc.id))
+      expect(listedIDs).toContain(Number(inside.id))
+      expect(listedIDs).not.toContain(Number(outside.id))
+      await expect(
+        payload.findByID({ collection: 'users', id: outside.id, overrideAccess: false, user: asManager() }),
+      ).rejects.toThrow()
+      await expect(
+        payload.update({ collection: 'users', data: { firstName: 'X' } as never, id: outside.id, overrideAccess: false, user: asManager() }),
+      ).rejects.toThrow()
+    })
+
+    // The multi-tenant plugin lets only a super admin write the `tenants` array, so a site
+    // manager cannot change a member's role in the admin today (see docs/LAUNCH-GAPS.md).
+    it.todo('lets a site manager change a member’s role, applied on their next request')
+
+    it('confirms a user’s address by hand, and cannot delete the user outright', async () => {
+      const waiting = await payload.create({
+        collection: 'users',
+        data: { email: email('waiting'), password: 'test-password', role: 'user', tenants: [{ role: 'employer', tenant: ids.a }] } as never,
+        overrideAccess: true,
+      })
+      await payload.update({ collection: 'users', data: { _verified: false } as never, id: waiting.id, overrideAccess: true })
+
+      await payload.update({ collection: 'users', data: { _verified: true } as never, id: waiting.id, overrideAccess: false, user: asManager() })
+      expect(((await payload.findByID({ collection: 'users', id: waiting.id, overrideAccess: true })) as { _verified?: boolean })._verified).toBe(true)
+
+      // Deleting would leave their orders pointing at nobody: removal anonymises instead.
+      await expect(payload.delete({ collection: 'users', id: waiting.id, overrideAccess: false, user: asManager() })).rejects.toThrow()
+      expect(await emailOf(Number(waiting.id))).toBe(email('waiting'))
+    })
   })
 
   it('refuses a site manager removing someone who also belongs to another site', async () => {

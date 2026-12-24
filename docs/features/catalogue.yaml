@@ -58,7 +58,7 @@ stories:
     settings:
       - site.menus
     mvp: true
-    status: planned
+    status: built
     tests:
       - packages/launchpad/src/components/PageView.test.ts
       - packages/launchpad/src/pages/menus.test.ts
@@ -90,8 +90,10 @@ stories:
     settings:
       - pages.system
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - apps/vwok/src/page-route.test.ts
+      - packages/payload-jobs/src/collections/pages.integration.test.ts
 
   - id: S-005
     area: Public site
@@ -236,8 +238,9 @@ stories:
     settings:
       - defaultLocale
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/launchpad/src/components/base-layout-tenant.test.ts
 
   - id: S-009
     area: Public site
@@ -264,8 +267,9 @@ stories:
     settings:
       - site.brand
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/launchpad/src/components/base-layout-tenant.test.ts
 
   - id: S-011
     area: Public site
@@ -757,8 +761,9 @@ stories:
     settings:
       - organisations.trustedSwitch
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/checkout.integration.test.ts
 
   - id: S-041
     area: Job posting
@@ -771,8 +776,11 @@ stories:
     settings:
       - jobs.moderation
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - apps/vwok/src/checkout-handlers.test.ts
+      - e2e/tests/journey.spec.ts
+      - packages/payload-jobs/src/checkout.integration.test.ts
 
   - id: S-042
     area: Job posting
@@ -1021,8 +1029,10 @@ stories:
     settings:
       - jobs.publicViewCounter
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/launchpad/src/components/components.test.ts
+      - packages/payload-jobs/src/views.integration.test.ts
 
   - id: S-057
     area: Job page
@@ -1034,8 +1044,11 @@ stories:
     settings:
       - seo.shareImages
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - apps/vwok/src/og-handler.test.ts
+      - packages/launchpad/src/components/components.test.ts
+      - packages/launchpad/src/og/card.test.ts
 
   - id: S-058
     area: Job page
@@ -1046,8 +1059,9 @@ stories:
     expected: "The print stylesheet removes navigation, filters and the apply form while keeping title, organisation, location and description."
     settings: []
     mvp: false
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/launchpad/src/components/components.test.ts
 
   # ---------------------------------------------------------------------------
   # Organisations and roles
@@ -1097,8 +1111,9 @@ stories:
     settings:
       - organisations.allowMembers
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/account-jobs.integration.test.ts
 
   - id: S-062
     area: Organisations
@@ -1188,8 +1203,11 @@ stories:
     settings:
       - organisations.trustedSwitch
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/checkout.integration.test.ts
+      - packages/payload-jobs/src/collections/organisations.integration.test.ts
+      - packages/payload-wp-import/src/importers/users.test.ts
 
   - id: S-068
     area: Organisations
@@ -1559,8 +1577,10 @@ stories:
     settings:
       - organisations.accountDeletion
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - apps/vwok/src/no-self-deletion.test.ts
+      - packages/payload-jobs/src/anonymise-user.test.ts
 
   # ---------------------------------------------------------------------------
   # Job alerts
@@ -1828,8 +1848,12 @@ stories:
     settings:
       - billing.invoiceOnly
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - apps/cms/src/seed/vwok-xero.test.ts
+      - e2e/tests/journey.spec.ts
+      - packages/payload-jobs-xero/src/xero-invoicing.integration.test.ts
+      - packages/payload-jobs/src/checkout.integration.test.ts
 
   - id: S-095
     area: Commerce
@@ -1841,8 +1865,10 @@ stories:
     settings:
       - billing.manualMarkPaid
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/checkout.integration.test.ts
+      - packages/payload-jobs/src/email-engine/notifications.integration.test.ts
 
   - id: S-096
     area: Commerce
@@ -1886,8 +1912,9 @@ stories:
     settings:
       - billing.creditsExpire
     mvp: true
-    status: planned
+    status: built
     tests:
+      - packages/payload-jobs/src/credits.test.ts
       - packages/payload-jobs/src/credits.integration.test.ts
 
   - id: S-099
@@ -1901,8 +1928,11 @@ stories:
       - billing.memberCanUseCredits
       - billing.memberCanBuy
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - apps/vwok/src/team-handlers.test.ts
+      - packages/launchpad/src/account/checkout.test.ts
+      - packages/payload-jobs/src/checkout.integration.test.ts
 
   - id: S-100
     area: Commerce
@@ -2163,7 +2193,7 @@ stories:
     settings:
       - applications.adminCopy
     mvp: true
-    status: planned
+    status: built
     tests:
       - packages/payload-jobs/src/apply.test.ts
 
@@ -2206,8 +2236,10 @@ stories:
     settings:
       - email.bounceSuppression
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs-alerts/src/digest.integration.test.ts
+      - packages/payload-jobs/src/email-engine/deliverability.integration.test.ts
 
   - id: S-115
     area: Emails
@@ -2378,8 +2410,10 @@ stories:
     settings:
       - plans.enabled
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/add-ons.test.ts
+      - packages/payload-jobs/src/plans.test.ts
 
   - id: S-119
     area: Admin
@@ -2487,8 +2521,9 @@ stories:
     settings:
       - seo.canonical
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/launchpad/src/components/base-layout-tenant.test.ts
 
   - id: S-126
     area: SEO and URLs
@@ -2745,8 +2780,9 @@ stories:
     settings:
       - import.jobs
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-wp-import/src/importers/jobs.test.ts
 
   - id: S-132
     area: Import and cutover
@@ -2758,8 +2794,9 @@ stories:
     settings:
       - import.orders
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-wp-import/src/importers/commerce.test.ts
 
   - id: S-133
     area: Import and cutover

@@ -445,6 +445,8 @@ export type CheckoutResult = {
 }
 
 export type CheckoutPreview = {
+  /** Job credits the buyer may use, whether or not this quote uses one; 0 when the owner has not allowed it. */
+  creditBalance: number
   /** What checkout would charge, and how. Nothing is written. */
   needsApproval: boolean
   paymentMethod: OrderPaymentMethod
@@ -531,7 +533,7 @@ const priceCheckout = async (
   prepared: Prepared,
   input: CheckoutInput,
   { lockCouponRow }: { lockCouponRow: boolean },
-): Promise<{ coupon: Doc | null; quoted: Quote }> => {
+): Promise<{ coupon: Doc | null; creditBalance: number; quoted: Quote }> => {
   const { job, organisationID, rights, tenant, tenantID } = prepared
   const inTenant = (doc: Doc | null): doc is Doc =>
     Boolean(doc) && (!options.tenantScoped || sameID(tenantIDOf(doc?.tenant), tenantID))
@@ -579,16 +581,18 @@ const priceCheckout = async (
   }
 
   let availableCredits = 0
-  if (input.useCredit) {
-    if (!rights.useCredits) {
-      throw new CheckoutError('forbidden', 'The organisation owner has not allowed you to use credits')
-    }
-    if (options.creditsEnabled && has(req, options.slugs.creditLedger)) {
-      availableCredits = Math.max(
-        0,
-        await balanceFor({ organisation: organisationID, payload: req.payload, req, slug: options.slugs.creditLedger }),
-      )
-    }
+  // What the buyer could use, whether or not they asked to: the page needs it to offer the choice
+  // (S-099). Zero when the owner has not let this member use credits.
+  let creditBalance = 0
+  if (input.useCredit && !rights.useCredits) {
+    throw new CheckoutError('forbidden', 'The organisation owner has not allowed you to use credits')
+  }
+  if (rights.useCredits && options.creditsEnabled && has(req, options.slugs.creditLedger)) {
+    creditBalance = Math.max(
+      0,
+      await balanceFor({ organisation: organisationID, payload: req.payload, req, slug: options.slugs.creditLedger }),
+    )
+    if (input.useCredit) availableCredits = creditBalance
   }
 
   const typeID = tenantIDOf(job.jobType)
@@ -649,7 +653,7 @@ const priceCheckout = async (
     throw new Error('payload-jobs: a checkout step changed the price; steps may only refuse a checkout')
   }
 
-  return { coupon, quoted }
+  return { coupon, creditBalance, quoted }
 }
 
 const runSteps = async (registry: PayloadJobsRegistry, context: CheckoutContext, tenant: TenantDoc): Promise<CheckoutContext> => {
@@ -717,8 +721,9 @@ export const previewCheckout = async (args: CheckoutJobArgs): Promise<CheckoutPr
   const user = args.user === undefined ? ((args.req.user as MissionControlUser | null) ?? null) : args.user
   const input = normaliseInput(args.input)
   const prepared = await prepare(args.req, options, input.jobId, args.tenantID, user)
-  const { quoted } = await priceCheckout(args.req, options, prepared, input, { lockCouponRow: false })
+  const { creditBalance, quoted } = await priceCheckout(args.req, options, prepared, input, { lockCouponRow: false })
   return {
+    creditBalance,
     needsApproval: needsBuyRight(quoted) && !prepared.rights.buy,
     paymentMethod: paymentMethodFor(quoted),
     quote: quoted,

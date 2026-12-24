@@ -84,7 +84,7 @@ describe.skipIf(!databaseUrl)('email deliverability @S-387 @S-388 @S-389', () =>
     expect(await row(result.logID!)).toMatchObject({ status: 'delivered' })
   })
 
-  it('a hard bounce suppresses the address for that tenant only, and sendTemplate then skips it', async () => {
+  it('a hard bounce suppresses the address for that tenant only, and sendTemplate then skips it @S-114', async () => {
     const { tenantA, tenantB } = harness
     const first = await send(tenantA.id)
     const outcome = await apply('bounced', 'msg-1@mail.example')

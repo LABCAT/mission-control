@@ -186,6 +186,20 @@ describe('credit ledger integration', () => {
       expect((await rows(organisation)).map((row) => [row.reason, row.delta, row.actor])).toEqual([['bought', 5, 'system']])
     })
 
+    it('keeps a credit however old it is, until a job uses it @S-098', async () => {
+      const organisation = await org(harness.tenantA.id, 'Ancient')
+      const order = await packOrder(organisation, 3)
+      await grantCredits({ order: order.id, payload })
+
+      // Age the row by ten years, as if the pack were bought long ago.
+      const db = payload.db as unknown as { pool: { query: (sql: string, values: unknown[]) => Promise<unknown> }; schemaName?: string }
+      const table = `${db.schemaName ? `"${db.schemaName}".` : ''}"credit_ledger"`
+      await db.pool.query(`UPDATE ${table} SET created_at = created_at - interval '10 years' WHERE organisation_id = $1`, [organisation.id])
+
+      expect(await balanceFor({ organisation: organisation.id, payload })).toBe(3)
+      expect((await rows(organisation)).map((row) => [row.reason, row.delta])).toEqual([['bought', 3]])
+    })
+
     it('refuses to grant from an order that was not sold, or a count that disagrees with its quote', async () => {
       const organisation = await org(harness.tenantA.id, 'Unsold')
       const pending = await packOrder(organisation, 5, 'pending')

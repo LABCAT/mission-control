@@ -44,6 +44,34 @@ describe('page route', () => {
     expect(route.menus[0]?.links).toEqual([{ href: '/about', label: 'About us', newTab: false }])
   })
 
+  it('renders each of the five content pages with its own CMS blocks @S-004', async () => {
+    const slugs = ['about', 'for-employers', 'organisations', 'volunteering', 'terms']
+    const content = [
+      { id: 1, layout: [{ blockType: 'hero', heading: 'Home' }], role: 'home', title: 'Home' },
+      ...slugs.map((slug, index) => ({
+        id: 10 + index,
+        layout: [{ blockType: 'rich-text', heading: `Heading of ${slug}` }],
+        slug,
+        title: `Title of ${slug}`,
+      })),
+    ]
+    const own = {
+      findAll: async (collection: string) => (collection === 'pages' ? content : []) as never,
+      find: async () => ({ docs: [], totalDocs: 0 }) as never,
+    } as unknown as CmsClient
+
+    for (const slug of slugs) {
+      const route = await pageRoute({ cms: own, pathname: `/${slug}` })
+
+      expect(route.kind).toBe('page')
+      if (route.kind !== 'page') return
+      expect(route.view.page.title).toBe(`Title of ${slug}`)
+      expect(route.view.segments).toEqual([
+        { blocks: [{ blockType: 'rich-text', heading: `Heading of ${slug}` }], kind: 'blocks' },
+      ])
+    }
+  })
+
   it('is a 404 for an unknown path, and still carries the menus @S-292', async () => {
     const route = await pageRoute({ cms, pathname: '/missing' })
 

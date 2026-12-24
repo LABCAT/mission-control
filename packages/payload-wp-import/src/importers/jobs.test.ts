@@ -131,7 +131,7 @@ describe('featured placements @S-155', () => {
     publishedAt: new Date('2026-11-01T00:00:00Z'),
   }
 
-  it('features a flagged job from its start date for the paid duration', () => {
+  it('features a flagged job from its start date for the paid duration @S-131', () => {
     const { placements } = placementsOf({
       ...args,
       meta: { '_jr_featured-listings': '1', '_jr_featured-listings_duration': '30', '_jr_featured-listings_start_date': '2026-11-10' },
@@ -169,7 +169,7 @@ describe('location chips @S-155', () => {
     expect(names('Anywhere/Work From Home, Other')).toEqual(['Anywhere/Work From Home'])
   })
 
-  it('splits several places on and, &, ; and commas, and keeps the original as details', () => {
+  it('splits several places on and, &, ; and commas, and keeps the original as details @S-131', () => {
     expect(names('Efate, Santo and Tanna')).toEqual(['Efate', 'Espiritu Santo', 'Tanna'])
     expect(names('Port Vila & Luganville')).toEqual(['Luganville', 'Port Vila'])
     expect(names('Luganville - SANTO')).toEqual(['Luganville'])
@@ -210,7 +210,7 @@ describe('the jobs importer @S-155', () => {
     expect(jobBy(store, 1004)).toBeUndefined()
   })
 
-  it('maps fields, organisation, taxonomies, placements and views of a published job', async () => {
+  it('maps fields, organisation, taxonomies, placements and views of a published job @S-131', async () => {
     const { store } = await run(false)
     const job = jobBy(store, 1001)!
     const org = store.organisations!.find((o) => o.legacyId === 2)!
@@ -286,7 +286,7 @@ describe('the jobs importer @S-155', () => {
     expect(job.locationDetails).toBe('Efate, Santo and Tanna')
   })
 
-  it('is idempotent and never lowers the view counter on a re-run', async () => {
+  it('is idempotent and never lowers the view counter on a re-run @S-131', async () => {
     const payload = createFakePayload(seed())
     await run(false, payload)
     const job = jobBy(payload.store, 1001)!

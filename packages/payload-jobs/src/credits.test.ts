@@ -1,7 +1,9 @@
 import fc from 'fast-check'
+import type { Config } from 'payload'
 import { describe, expect, it } from 'vitest'
 
 import {
+  CREDIT_REASONS as CREDIT_REASONS_FOR_TEST,
   buildOrganisationHistory,
   canReadOrganisationHistory,
   CREDIT_LEDGER_PURGE_CONTEXT,
@@ -18,6 +20,8 @@ import {
   refuseCreditLedgerDelete,
   sumCreditDeltas,
 } from './credits'
+import { payloadJobs } from './index'
+import { quote, type QuotablePlan } from './pricing'
 import { DEFAULT_PAYLOAD_JOBS_SLUGS, resolvePayloadJobsSlugs } from './slugs'
 
 const user = (tenants: { role: string; tenant: number }[], extra: Record<string, unknown> = {}) =>
@@ -285,5 +289,31 @@ describe('organisation history @S-149', () => {
         },
       ),
     )
+  })
+})
+
+describe('credits never expire by default @S-098', () => {
+  it('has no reason, no task and no default that takes a credit away with time', async () => {
+    // Nothing in the ledger vocabulary means "expired": a credit leaves only by being used.
+    expect(CREDIT_REASONS_FOR_TEST).not.toContain('expired')
+
+    const config = await payloadJobs({ accountAuth: false, tenancy: 'multi' })({
+      collections: [
+        { slug: 'users', fields: [] },
+        { slug: 'tenants', fields: [] },
+      ],
+      secret: 'test',
+    } as unknown as Config)
+    const slugs = (config.jobs?.tasks ?? []).map((task) => task.slug)
+    // The scheduled tasks the plugin registers: none of them touches the credit ledger.
+    expect(slugs.length).toBeGreaterThan(0)
+    expect(slugs.filter((slug) => /credit/i.test(slug))).toEqual([])
+
+    // A plan that sets no expiry grants credits that never run out.
+    const pack = quote({
+      plan: { currency: 'VUV', durationDays: 30, id: 1, jobCredits: 5, key: 'pack', name: 'Pack', price: 17500, status: 'active' } as unknown as QuotablePlan,
+    })
+    expect(pack.entitlements.creditExpiryDays).toBeNull()
+    expect(pack.entitlements.jobCreditsGranted).toBe(5)
   })
 })
