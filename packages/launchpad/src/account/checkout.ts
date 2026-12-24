@@ -139,7 +139,11 @@ export const previewCheckout = async (
   return {
     ok: true,
     quote: {
-      credits: { available: number(quote.credits?.available), used: number(quote.credits?.used) },
+      // The balance the buyer may use, even when this quote does not use one yet, so the page can offer it.
+      credits: {
+        available: Math.max(number(quote.credits?.available), number(result.body?.creditBalance)),
+        used: number(quote.credits?.used),
+      },
       currency: text(quote.currency),
       discount: number(quote.discount),
       lines: Array.isArray(quote.lines)

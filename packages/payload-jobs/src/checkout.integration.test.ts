@@ -673,6 +673,68 @@ describe('checkout integration', () => {
     })
   })
 
+  describe('what a member may do with credits and purchases @S-099', () => {
+    const preview = async (user: User, listing: Doc, useCredit = false) =>
+      previewCheckout({
+        input: { addOnIds: [], closeDate: null, couponCode: null, jobId: listing.id, planId: plans.regular.id, useCredit },
+        options,
+        payload,
+        req: await reqFor(user),
+        tenantID: harness.tenantA.id,
+        user,
+      })
+
+    it('offers the credit balance without being asked, only to someone the owner let use credits', async () => {
+      const organisation = await org(harness.tenantA.id, 'Offerco')
+      const listing = await job(organisation)
+      await giveCredits(organisation, 3)
+      const owner = await makeUser('offer-owner', [{ role: 'employer', tenant: harness.tenantA.id }], { organisation: organisation.id, organisationRole: 'owner' })
+      const member = await makeUser('offer-member', [{ role: 'employer', tenant: harness.tenantA.id }], { organisation: organisation.id, organisationRole: 'member' })
+      const blocked = await makeUser('offer-blocked', [{ role: 'employer', tenant: harness.tenantA.id }], { organisation: organisation.id, organisationRole: 'member', useCredits: false })
+
+      // Nobody asked to use a credit, so the price is the cash price; the page can still offer it.
+      for (const user of [owner, member]) {
+        const quoted = await preview(user, listing)
+        expect(quoted.creditBalance).toBe(3)
+        expect(quoted.quote.credits).toMatchObject({ available: 0, used: 0 })
+        expect(quoted.quote.total).toBe(3900)
+      }
+      // A member the owner switched off sees no credit to use.
+      expect((await preview(blocked, listing)).creditBalance).toBe(0)
+      await expect(preview(blocked, listing, true)).rejects.toSatisfy(refused('forbidden'))
+      // Asking for it uses one.
+      expect((await preview(member, listing, true)).quote.credits).toMatchObject({ available: 3, used: 1 })
+    })
+
+    it('lets each member do exactly what the owner allowed: use credits, buy, both or neither', async () => {
+      const organisation = await org(harness.tenantA.id, 'Rightsco')
+      await giveCredits(organisation, 5)
+      const make = (name: string, extra: Record<string, unknown>) =>
+        makeUser(name, [{ role: 'employer', tenant: harness.tenantA.id }], { organisation: organisation.id, organisationRole: 'member', ...extra })
+      const both = await make('rights-both', { canBuy: true })
+      const creditsOnly = await make('rights-credits', {})
+      const buyOnly = await make('rights-buy', { canBuy: true, useCredits: false })
+      const neither = await make('rights-neither', { useCredits: false })
+
+      // Credits only: a credit pays, but a cash purchase waits for the owner.
+      const withCredit = await checkout(creditsOnly, { jobId: (await job(organisation)).id, useCredit: true })
+      expect(withCredit.order).toMatchObject({ paymentMethod: 'credit', status: 'paid' })
+      expect((await checkout(creditsOnly, { jobId: (await job(organisation)).id })).waitingForPurchase).toBe(true)
+
+      // Buy only: invoiced at once, and no credit.
+      expect((await checkout(buyOnly, { jobId: (await job(organisation)).id })).order.status).toBe('invoiced')
+      await expect(checkout(buyOnly, { jobId: (await job(organisation)).id, useCredit: true })).rejects.toSatisfy(refused('forbidden'))
+
+      // Both: either way.
+      expect((await checkout(both, { jobId: (await job(organisation)).id, useCredit: true })).order.paymentMethod).toBe('credit')
+      expect((await checkout(both, { jobId: (await job(organisation)).id })).order.status).toBe('invoiced')
+
+      // Neither: can only ask the owner, and cannot use a credit.
+      expect((await checkout(neither, { jobId: (await job(organisation)).id })).waitingForPurchase).toBe(true)
+      await expect(checkout(neither, { jobId: (await job(organisation)).id, useCredit: true })).rejects.toSatisfy(refused('forbidden'))
+    })
+  })
+
   describe('close date', () => {
     it('stores the chosen close date and refuses one past the plan’s maximum @S-031', async () => {
       const listing = await job(orgs.brew)
