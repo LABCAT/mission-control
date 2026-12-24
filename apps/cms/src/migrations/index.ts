@@ -59,6 +59,7 @@ import * as migration_20261224_051327_tenant_alert_and_listing_settings from './
 import * as migration_20261224_053846_media_owner from './20261224_053846_media_owner';
 import * as migration_20261224_094720_form_purge_task_slug from './20261224_094720_form_purge_task_slug';
 import * as migration_20261224_185500_sign_in_email_event from './20261224_185500_sign_in_email_event';
+import * as migration_20261224_195908_job_rejected_email from './20261224_195908_job_rejected_email';
 
 export const migrations = [
   {
@@ -364,6 +365,11 @@ export const migrations = [
   {
     up: migration_20261224_185500_sign_in_email_event.up,
     down: migration_20261224_185500_sign_in_email_event.down,
-    name: '20261224_185500_sign_in_email_event'
+    name: '20261224_185500_sign_in_email_event',
+  },
+  {
+    up: migration_20261224_195908_job_rejected_email.up,
+    down: migration_20261224_195908_job_rejected_email.down,
+    name: '20261224_195908_job_rejected_email'
   },
 ];
