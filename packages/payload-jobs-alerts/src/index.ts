@@ -132,8 +132,22 @@ export const payloadJobsAlerts =
       tenantsSlug,
     })
 
+    const incomingCustom = incoming.custom as undefined | { payloadJobs?: { slugs?: Record<string, unknown> } }
+
     return {
       ...incoming,
+      // mission-control: the how-to (PJ-113) links to the alert collections by their resolved slugs.
+      custom: {
+        ...incoming.custom,
+        payloadJobs: {
+          ...incomingCustom?.payloadJobs,
+          slugs: {
+            ...incomingCustom?.payloadJobs?.slugs,
+            alertSubscriptionsSlug: slug,
+            ...(tenantScoped ? { alertRunsSlug: ALERT_RUNS_SLUG } : {}),
+          },
+        },
+      },
       collections: [
         ...(incoming.collections ?? []).map((existing) =>
           tenantScoped && existing.slug === tenantsSlug

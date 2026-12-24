@@ -55,7 +55,7 @@ describe('payloadJobs tenancy modes', () => {
       email: expect.any(Object),
       paymentProviders: ['invoice'],
       registry: expect.any(Object),
-      slugs: { ...DEFAULT_PAYLOAD_JOBS_SLUGS, tenants: 'tenants' },
+      slugs: { ...DEFAULT_PAYLOAD_JOBS_SLUGS, tenants: 'tenants', usersSlug: 'users' },
       tenancy: 'multi',
     })
   })
@@ -165,7 +165,7 @@ describe('payloadJobs tenancy modes', () => {
       email: expect.any(Object),
       paymentProviders: ['invoice'],
       registry: expect.any(Object),
-      slugs: { ...DEFAULT_PAYLOAD_JOBS_SLUGS, tenants: 'tenants' },
+      slugs: { ...DEFAULT_PAYLOAD_JOBS_SLUGS, tenants: 'tenants', usersSlug: 'users' },
       tenancy: 'single',
     })
 
