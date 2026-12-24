@@ -286,6 +286,32 @@ describe('site settings hooks @S-240', () => {
     expect(await read(store, 'vwok')).toBe('bumped')
   })
 
+  it('follows a renamed tenant: the next content write bumps the new slug, not the remembered old one', async () => {
+    const store = createMemoryContentVersionStore()
+    const options = optionsFor(store)
+    const rows: Record<string, Doc> = { 1: { id: 1, slug: 'vwok' } }
+    const req = requestWith(store, rows)
+    const hooks = contentVersionHooks(options)
+
+    await write(hooks.afterChange, req, { doc: { id: 9, tenant: 1 } })
+    expect(await read(store, 'vwok')).toBe('bumped')
+
+    rows['1'] = { id: 1, slug: 'vanuatu-wok' }
+    await tenantContentVersionHook(options)({
+      doc: rows['1'],
+      previousDoc: { id: 1, slug: 'vwok' },
+      req,
+    } as never)
+
+    const fresh = createMemoryContentVersionStore()
+    const freshOptions = optionsFor(fresh)
+    // The same request/payload, a different store, so only the new scope can show up here.
+    await write(contentVersionHooks(freshOptions).afterChange, req, { doc: { id: 9, tenant: 1 } })
+
+    expect(await read(fresh, 'vanuatu-wok')).toBe('bumped')
+    expect(await read(fresh, 'vwok')).toBeNull()
+  })
+
   it('bumps only the aggregate scope for the hub’s own row', async () => {
     const store = createMemoryContentVersionStore()
     const hook = tenantContentVersionHook(optionsFor(store))

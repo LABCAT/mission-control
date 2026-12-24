@@ -92,6 +92,22 @@ const tenantSlug = async (
   return tenant?.slug ?? null
 }
 
+/**
+ * Forget a tenant's remembered slug so the next write looks it up again. A renamed or deleted
+ * tenant must not keep answering with its old slug: later writes would bump only the old scope.
+ * It runs again after the commit, so a lookup made in between cannot re-cache a slug that rolled back.
+ */
+const forgetTenantSlug = async (req: PayloadRequest, doc: unknown): Promise<void> => {
+  const id = (doc as { id?: number | string } | null | undefined)?.id
+  if (id === undefined || id === null) return
+
+  const forget = async () => {
+    siteSlugs.get(req.payload)?.delete(String(id))
+  }
+  await forget()
+  await afterCommit(req, forget)
+}
+
 /** How many times a failed bump is tried, and the pause before each retry. */
 const BUMP_ATTEMPTS = 3
 const BUMP_RETRY_DELAY_MS = 50
@@ -241,6 +257,7 @@ export const withContentVersionHooks = (
 export const tenantContentVersionHook =
   (options: ContentVersionOptions): CollectionAfterChangeHook =>
   async ({ doc, previousDoc, req }) => {
+    await forgetTenantSlug(req, doc)
     await bumpScopes(req, options, tenantScopes(doc, previousDoc))
     return doc
   }
@@ -249,6 +266,7 @@ export const tenantContentVersionHook =
 export const tenantContentVersionDeleteHook =
   (options: ContentVersionOptions): CollectionAfterDeleteHook =>
   async ({ doc, req }) => {
+    await forgetTenantSlug(req, doc)
     await bumpScopes(req, options, tenantScopes(doc, null))
     return doc
   }
