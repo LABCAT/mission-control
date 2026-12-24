@@ -62,7 +62,6 @@ const {
 const meta = seoMeta({ description, noindex, path, siteUrl, title })
 const branding = brandingStyleAttribute(tenant.branding)
 const locale = resolveLocale(tenant)
-const logoSize = logoDisplaySize(tenant.branding?.logo ?? {})
 
 // The site settings (S-003, PJ-141): the header banner, the footer text, the tagline and the page
 // language a site manager sets in the admin. A site app puts a loader on `locals`; a theme page
@@ -73,6 +72,10 @@ const settings = locals.siteSettings ? await locals.siteSettings().catch(() => n
 const loadBanner = locals.headerBanner
 const headerBanner = settings ? settings.banner : loadBanner ? await loadBanner().catch(() => null) : null
 const pageLang = settings?.lang ?? locale
+// A logo and site name set in site settings win over the site's built-in branding.
+const siteName = settings?.siteName ?? tenant.name
+const logo = settings?.logo ?? tenant.branding?.logo ?? null
+const logoSize = logoDisplaySize(logo ?? {})
 
 // The site's menus (PJ-141). A page that draws its own hands them in through the `nav` and
 // `footer-nav` slots (the CMS pages, the alert pages, the 404). Every other page (a listing, a job,
@@ -107,7 +110,7 @@ const jsonLdText = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : un
       )
     }
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content={tenant.name} />
+    <meta property="og:site_name" content={siteName} />
     <meta property="og:title" content={meta.title} />
     <meta property="og:url" content={meta.canonical} />
     {meta.description && <meta property="og:description" content={meta.description} />}
@@ -133,15 +136,10 @@ const jsonLdText = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : un
           <Container size="wide">
             <div class="lp-header__bar">
               <a class="lp-brand" href="/">
-                {tenant.branding?.logo?.url ? (
-                  <img
-                    alt={tenant.branding.logo.alt ?? tenant.name}
-                    height={logoSize.height}
-                    src={tenant.branding.logo.url}
-                    width={logoSize.width}
-                  />
+                {logo?.url ? (
+                  <img alt={logo.alt ?? siteName} height={logoSize.height} src={logo.url} width={logoSize.width} />
                 ) : (
-                  tenant.name
+                  siteName
                 )}
               </a>
               {

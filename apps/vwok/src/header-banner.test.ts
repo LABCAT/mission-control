@@ -32,7 +32,7 @@ describe('headerBannerLoader @S-003', () => {
 
 describe('siteSettingsLoader @S-400', () => {
   it('has no settings for a deployment with no CMS', async () => {
-    expect(await siteSettingsLoader(async () => ({}))()).toEqual({ banner: null, footerText: null, lang: null, tagline: null })
+    expect(await siteSettingsLoader(async () => ({}))()).toEqual({ banner: null, footerText: null, lang: null, logo: null, siteName: null, tagline: null })
   })
 
   it('reads the footer text, tagline and language from the site settings document', async () => {

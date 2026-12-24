@@ -23,6 +23,8 @@ export type HeaderBannerLoader = () => Promise<BannerBlock | null>
 
 type SettingsDoc = {
   footerText?: null | string
+  logo?: unknown
+  siteName?: null | string
   headerBanner?: { blockType?: string }[] | null
   lang?: null | string
   tagline?: null | string
@@ -36,12 +38,39 @@ export type SiteSettingsView = {
   banner: BannerBlock | null
   footerText: null | string
   lang: null | string
+  /** The header logo a site manager uploaded; it replaces the one in the site's branding. */
+  logo: SiteLogo | null
+  /** The site name, for the share-card name and the header when there is no logo. */
+  siteName: null | string
   tagline: null | string
 }
 
+export type SiteLogo = { alt?: string; height?: number; url: string; width?: number }
+
 export type SiteSettingsLoader = () => Promise<SiteSettingsView>
 
-const NO_SETTINGS: SiteSettingsView = { banner: null, footerText: null, lang: null, tagline: null }
+const NO_SETTINGS: SiteSettingsView = {
+  banner: null,
+  footerText: null,
+  lang: null,
+  logo: null,
+  siteName: null,
+  tagline: null,
+}
+
+/** An uploaded logo, populated by `depth`. An id (not populated) or an upload with no url is none. */
+const logoOrNull = (value: unknown): null | SiteLogo => {
+  if (!value || typeof value !== 'object') return null
+  const { alt, height, url, width } = value as Record<string, unknown>
+  if (typeof url !== 'string' || !url) return null
+
+  return {
+    ...(typeof alt === 'string' && alt ? { alt } : {}),
+    ...(typeof height === 'number' && height > 0 ? { height } : {}),
+    url,
+    ...(typeof width === 'number' && width > 0 ? { width } : {}),
+  }
+}
 
 const textOrNull = (value: unknown): null | string => (typeof value === 'string' && value.trim() ? value.trim() : null)
 
@@ -76,6 +105,8 @@ export const loadSiteSettings = async ({
           banner: block ? ({ ...block, priority: true } satisfies BannerBlock) : null,
           footerText: textOrNull(doc?.footerText),
           lang: textOrNull(doc?.lang),
+          logo: logoOrNull(doc?.logo),
+          siteName: textOrNull(doc?.siteName),
           tagline: textOrNull(doc?.tagline),
         } satisfies SiteSettingsView
       },

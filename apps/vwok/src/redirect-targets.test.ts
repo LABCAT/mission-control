@@ -23,8 +23,8 @@ const routes = filesIn(pagesDir)
 /** True when a page or endpoint of this app serves the path (the catch-all CMS route aside). */
 const served = (path: string): boolean => routes.some((route) => route.test(path) && route.source !== '^/.*$')
 
-/** A seeker sign-up page does not exist yet (listed in PJ-141); every other account target must. */
-const KNOWN_MISSING = new Set(['/account/register'])
+/** Account targets known to have no page yet; empty now that /account/register exists. */
+const KNOWN_MISSING = new Set<string>()
 
 describe('legacy redirects land on pages the site serves @S-354 @S-357', () => {
   it('sends the legacy login and account pages to real routes (PJ-141: /account/login was a 404)', () => {

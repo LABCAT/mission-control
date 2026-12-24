@@ -237,11 +237,33 @@ describe('the footer text, tagline and language from site settings on every page
   })
 
   it('draws a page with none of them as before', async () => {
-    const html = await draw({ siteSettings: async () => ({ banner: null, footerText: null, lang: null, tagline: null }) })
+    const html = await draw({ siteSettings: async () => ({ banner: null, footerText: null, lang: null, logo: null, siteName: null, tagline: null }) })
 
     expect(html).toContain('<html lang="en"')
     expect(html).not.toContain('lp-footer__text')
     expect(html).not.toContain('lp-footer__tagline')
+  })
+
+  it('draws the logo and site name from site settings in place of the built-in ones (PJ-141)', async () => {
+    const html = await draw({
+      siteSettings: async () => ({
+        banner: null,
+        footerText: null,
+        lang: null,
+        logo: { alt: 'Uploaded logo', height: 100, url: '/media/uploaded-logo.png', width: 400 },
+        siteName: 'Settings Name',
+        tagline: null,
+      }),
+    })
+
+    expect(html).toContain('/media/uploaded-logo.png')
+    expect(html).toContain('alt="Uploaded logo"')
+    expect(html).toContain('<meta property="og:site_name" content="Settings Name"')
+
+    const noLogo = await draw({
+      siteSettings: async () => ({ banner: null, footerText: null, lang: null, logo: null, siteName: 'Settings Name', tagline: null }),
+    })
+    expect(noLogo).toContain('og:site_name" content="Settings Name"')
   })
 
   it('still draws the page when the settings cannot be read', async () => {

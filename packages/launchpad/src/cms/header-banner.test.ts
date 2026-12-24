@@ -76,11 +76,23 @@ describe('loadSiteSettings @S-400', () => {
     })
   })
 
+  it('returns the site name and a populated logo, and ignores a logo that is only an id (PJ-141)', async () => {
+    const logo = { alt: 'WOK', height: 100, id: 3, url: '/media/logo.png', width: 400 }
+
+    expect(await loadSiteSettings({ cms: cmsOf([{ logo, siteName: ' WOK Vanuatu ' }]).cms, site: 'logo' })).toMatchObject({
+      logo: { alt: 'WOK', height: 100, url: '/media/logo.png', width: 400 },
+      siteName: 'WOK Vanuatu',
+    })
+    expect((await loadSiteSettings({ cms: cmsOf([{ logo: 3 }]).cms, site: 'logo-id' })).logo).toBeNull()
+  })
+
   it('has nothing for blank fields, a site with no settings document and a failed read', async () => {
     expect(await loadSiteSettings({ cms: cmsOf([{ footerText: '  ', lang: '', tagline: null }]).cms, site: 'blank' })).toEqual({
       banner: null,
       footerText: null,
       lang: null,
+      logo: null,
+      siteName: null,
       tagline: null,
     })
     expect((await loadSiteSettings({ cms: cmsOf([]).cms, site: 'none' })).footerText).toBeNull()

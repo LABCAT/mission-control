@@ -24,7 +24,7 @@ export const headerBannerLoader =
     return cms ? loadHeaderBanner({ cms, locale: resolveLocale(siteTenant), site: siteTenant.slug ?? 'site' }) : null
   }
 
-const NONE: SiteSettingsView = { banner: null, footerText: null, lang: null, tagline: null }
+const NONE: SiteSettingsView = { banner: null, footerText: null, lang: null, logo: null, siteName: null, tagline: null }
 
 /**
  * The loader for everything a site manager sets in site settings that every page draws: banner,
