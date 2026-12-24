@@ -1,5 +1,6 @@
 import type { ServerProps } from 'payload'
 
+import { canViewHelp, helpPath } from './help'
 import { adminCollectionPath } from './links'
 import {
   activeTenantID,
@@ -54,6 +55,11 @@ export const SiteManagerDashboard = async ({ payload, server, user }: ServerProp
       <div>
         <h1 style={{ fontSize: '1.5rem', margin: '0 0 0.25rem' }}>{tenant.name}</h1>
         <p style={{ margin: 0, opacity: 0.7 }}>Site dashboard</p>
+        {canViewHelp(user as never) ? (
+          <p style={{ margin: '0.5rem 0 0' }}>
+            <a href={helpPath(adminRoute)}>New here? Read the site manager how-to</a>
+          </p>
+        ) : null}
       </div>
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1rem' }}>

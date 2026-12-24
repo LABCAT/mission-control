@@ -26,7 +26,13 @@ import {
   type FormsOptions,
 } from './forms'
 import { withViewAs } from './view-as'
-import { DASHBOARD_COMPONENT_PATH, type SiteManagerAdminOptions } from './admin'
+import {
+  DASHBOARD_COMPONENT_PATH,
+  HELP_NAV_LINK_COMPONENT_PATH,
+  HELP_VIEW_COMPONENT_PATH,
+  HELP_VIEW_PATH,
+  type SiteManagerAdminOptions,
+} from './admin'
 import { raiseJobOrderEndpoint } from './admin-posting'
 import { approveJobEndpoint, rejectJobEndpoint, releaseJobsOnSettle } from './approval'
 import {
@@ -1212,7 +1218,15 @@ const jobBoardPlugin =
           ...(emailEngine ? { email: emailEngine } : {}),
           // The dashboard and other admin code read the slugs back from here (PJ-80). Every
           // resolved slug travels, so renamed collections (orders, PJ-23) are found.
-          slugs: { ...slugs, tenants: tenantsSlug },
+          // mission-control: the host collections the how-to links to (PJ-113) travel too, so a
+          // renamed media, documents or users collection keeps its link; null means "none".
+          slugs: {
+            ...slugs,
+            ...(documentsSlug ? { documentsSlug } : {}),
+            ...(mediaSlug ? { mediaSlug } : {}),
+            tenants: tenantsSlug,
+            usersSlug,
+          },
           tenancy,
         },
       },
@@ -1240,10 +1254,24 @@ const jobBoardPlugin =
         ...jobBoardConfig.admin,
         components: {
           ...jobBoardConfig.admin?.components,
+          // The site manager dashboard (PJ-30) and the how-to (PJ-113): the Help page is a
+          // custom view at /admin/help, linked from the dashboard and after the nav links.
+          // No collections, so no schema change; resolved slugs come from config.custom.
+          afterNavLinks: [
+            ...(jobBoardConfig.admin?.components?.afterNavLinks ?? []),
+            { path: HELP_NAV_LINK_COMPONENT_PATH },
+          ],
           beforeDashboard: [
             ...(jobBoardConfig.admin?.components?.beforeDashboard ?? []),
             { path: DASHBOARD_COMPONENT_PATH },
           ],
+          views: {
+            ...jobBoardConfig.admin?.components?.views,
+            // A host's own `help` view wins: only claim the path when it is free.
+            ...(jobBoardConfig.admin?.components?.views?.help
+              ? {}
+              : { help: { Component: HELP_VIEW_COMPONENT_PATH, path: HELP_VIEW_PATH } }),
+          },
         },
       },
     }
