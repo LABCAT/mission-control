@@ -62,7 +62,7 @@ gh workflow run preview.yml --repo LABCAT/mission-control -f dry_run=false
 
 ## R2 (media and documents)
 
-The `media` and `documents` collections store files in the `mission-control-media` bucket through the `MEDIA` binding (`apps/cms/wrangler.jsonc`). Each upload gets its own folder, so keys look like `<uuid>/<filename>`. Documents are private (tenant members only); media is public-read.
+The `media` and `documents` collections store files in the `mission-control-media` bucket through the `MEDIA` binding (`apps/cms/wrangler.jsonc`). Each upload gets its own folder, so keys look like `<uuid>/<filename>`. Documents are private: tenant staff, an employer only for the PDFs of jobs it can read, and a site key only for a live job's PDF. Media is public-read.
 
 - **Local dev and tests:** wrangler's local R2 (miniflare), no Cloudflare account needed. Tests use `getPlatformProxy` with an in-memory bucket.
 - **Worker Previews** get no bindings, so previews have no `MEDIA` and uploads there are unavailable.

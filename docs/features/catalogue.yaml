@@ -3010,12 +3010,17 @@ stories:
     story: "Uploaded logos, covers, CVs and PDFs are only reachable by the right people."
     steps:
       - "Open an application CV as the employer, as another employer and anonymously."
-    expected: "The employer can read its CVs, another organisation cannot, and anonymous reads are refused."
+      - "Open another organisation's draft job PDF as an employer, and as a site manager of the tenant."
+      - "Open a logo or cover anonymously."
+    expected: "The employer can read its CVs, another organisation cannot, and anonymous reads are refused. An employer reads only the job PDFs of jobs it can see and cannot upload, replace or delete documents; site managers keep their tenant's documents; a site key reads only a live job's PDF. Logos and covers (media) stay public to read."
     settings:
       - security.uploadAccess
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - apps/cms/src/media.test.ts
+      - packages/payload-jobs/src/collections/applications.test.ts
+      - packages/payload-jobs/src/account-jobs.integration.test.ts
 
   - id: S-139
     area: Security

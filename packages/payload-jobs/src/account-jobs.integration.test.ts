@@ -758,13 +758,20 @@ describe('account jobs and history endpoints', () => {
       expect(await readable(keyB)).toEqual(['other-tenant-file'])
     })
 
-    it('leaves signed-in users and keyless requests to the plugin, and never lets a key write @S-034', async () => {
+    it('leaves keyless requests and staff to the plugin, narrows an employer, and never lets a key write @S-034 @S-138', async () => {
       const override = createPublicJobFilesOverride()
       const bare = await createPayloadRequest({ payload: harness.payload, req: { headers: new Headers() } as never, user: null as never })
       expect(await override({ accessKey: 'read', accessResult: false, req: bare })).toBe(false)
 
       const signedIn = await createPayloadRequest({ payload: harness.payload, req: { headers: new Headers({ 'x-site-key': keyA }) } as never, user: users.owner as never })
-      expect(await override({ accessKey: 'read', accessResult: { tenant: { equals: 1 } }, req: signedIn })).toEqual({ tenant: { equals: 1 } })
+      // An employer reads only the files of jobs it can see, and never writes (S-138).
+      const employerRead = (await override({ accessKey: 'read', accessResult: { tenant: { equals: 1 } }, req: signedIn })) as { and: unknown[] }
+      expect(employerRead.and[0]).toEqual({ tenant: { equals: 1 } })
+      for (const accessKey of ['create', 'update', 'delete']) {
+        expect(await override({ accessKey, accessResult: true, req: signedIn })).toBe(false)
+      }
+      const superAdmin = await createPayloadRequest({ payload: harness.payload, req: { headers: new Headers() } as never, user: { id: 99, role: 'super-admin' } as never })
+      expect(await override({ accessKey: 'update', accessResult: true, req: superAdmin })).toBe(true)
 
       const keyed = await createPayloadRequest({ payload: harness.payload, req: { headers: new Headers({ 'x-site-key': keyA }) } as never, user: null as never })
       for (const accessKey of ['create', 'update', 'delete']) {
