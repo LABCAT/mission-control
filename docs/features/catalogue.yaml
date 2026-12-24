@@ -859,7 +859,7 @@ stories:
     settings:
       - seo.structuredData
     mvp: true
-    status: built
+    status: planned
     tests:
       - apps/vwok/src/job-route.test.ts
       - packages/launchpad/src/jobs/detail.test.ts
