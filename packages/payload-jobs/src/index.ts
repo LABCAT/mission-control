@@ -28,6 +28,12 @@ import {
 import { withViewAs } from './view-as'
 import { DASHBOARD_COMPONENT_PATH, type SiteManagerAdminOptions } from './admin'
 import { approveJobEndpoint, rejectJobEndpoint, releaseJobsOnSettle } from './approval'
+import {
+  AUDIT_ACTIONS,
+  auditMarkPaid,
+  withAuditedDeletes,
+  withAuditedRoleChanges,
+} from './audit-actions'
 import { accountCheckoutEndpoints, jobCheckoutEndpoint, type PurchaseRightsCheck } from './checkout'
 import { jobActionEndpoints } from './job-actions'
 import type { LocationsOptions } from './collections/locations'
@@ -524,7 +530,7 @@ const jobBoardPlugin =
       ...config,
       collections: config.collections?.map((collection) =>
         collection.slug === usersSlug
-          ? withSavedJobsCleanup(
+          ? withAuditedRoleChanges(withSavedJobsCleanup(
               withPersonalDataRemoval(
                 withOrganisationField(
                   withLegacyPasswords(collection),
@@ -540,7 +546,7 @@ const jobBoardPlugin =
                 },
               ),
               { field: 'user', savedJobsSlug: slugs.savedJobs },
-            )
+            ))
           : collection,
       ),
     }
@@ -633,7 +639,7 @@ const jobBoardPlugin =
         // mission-control: "Merge organisations" for site managers (PJ-29).
         ...added.map((collection) =>
           collection.slug === slugs.organisations
-            ? withMergeOrganisations(collection, { slugs, usersSlug })
+            ? withAuditedDeletes(withMergeOrganisations(collection, { slugs, usersSlug }), AUDIT_ACTIONS.organisationDelete)
             : collection,
         ),
       ],
@@ -933,7 +939,7 @@ const jobBoardPlugin =
       : lifecycleJobs
     // The view beacon (PJ-37) lives on the jobs collection, so it is the same URL whoever hosts
     // the site: POST /api/<jobs>/:id/view.
-    const jobs: CollectionConfig = {
+    const jobs: CollectionConfig = withAuditedDeletes({
       ...creditedJobs,
       endpoints: [
         ...(Array.isArray(creditedJobs.endpoints) ? creditedJobs.endpoints : []),
@@ -960,7 +966,7 @@ const jobBoardPlugin =
               }),
             ]),
       ],
-    }
+    }, AUDIT_ACTIONS.jobDelete)
     // Invoice-sync adapters hear about new orders and status changes (PJ-115, PJ-57).
     const eventOrders: CollectionConfig = {
       ...baseOrders,
@@ -972,6 +978,8 @@ const jobBoardPlugin =
           ...(options.email === false ? [] : [orderNotificationHook(notificationOptions)]),
           // Release the jobs an order pays for once it is invoiced or paid (PJ-32).
           releaseJobsOnSettle(slugs),
+          // A site manager marking an order paid is audited (S-122).
+          auditMarkPaid,
         ],
       },
     }
