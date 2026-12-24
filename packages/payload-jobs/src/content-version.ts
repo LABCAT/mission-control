@@ -92,6 +92,10 @@ const tenantSlug = async (
   return tenant?.slug ?? null
 }
 
+/** How many times a failed bump is tried, and the pause before each retry. */
+const BUMP_ATTEMPTS = 3
+const BUMP_RETRY_DELAY_MS = 50
+
 /**
  * Bump each scope to a new version; the store is the only place a version lives. The bump waits for
  * the write's transaction to commit (see `afterCommit`): a version published before its rows are
@@ -105,7 +109,18 @@ const bumpScopes = async (
   try {
     await afterCommit(req, async () => {
       try {
-        await bumpContentVersions(await options.store(), scopes, { nextVersion: options.nextVersion })
+        const store = await options.store()
+        if (!store) return
+
+        // A scope whose KV write fails keeps its old version, and its pages stay cached for the
+        // full edge TTL. So each failed scope is tried again a few times, which bounds the
+        // staleness to the retries, not to seven days.
+        let remaining = [...new Set(scopes)]
+        for (let attempt = 1; attempt <= BUMP_ATTEMPTS && remaining.length > 0; attempt += 1) {
+          if (attempt > 1) await new Promise((resolve) => setTimeout(resolve, BUMP_RETRY_DELAY_MS * (attempt - 1)))
+          const bumped = await bumpContentVersions(store, remaining, { nextVersion: options.nextVersion })
+          remaining = remaining.filter((scope) => !(scope in bumped))
+        }
       } catch {
         // The binding getter threw: a missed bump is stale pages until the TTL, never a failed save.
       }

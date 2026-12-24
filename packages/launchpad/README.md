@@ -138,11 +138,14 @@ expiry job (PJ-52) must call `bumpContentVersions` when jobs expire or featured 
 never fail a save or a page. The CMS and every site must bind the **same** namespace: copy the id
 from `apps/cms/wrangler.jsonc` into each site's wrangler config after the first deploy.
 
-**Known limit: the bump runs inside the write transaction.** Payload 4.0.0-beta.7 has no
-post-commit hook (`afterOperation` also runs before the commit), so a request that lands between
-the bump and the commit can render the old content under the new version, and that entry is held
-for the full 7 days until the next write to that tenant. The window is short but the cost of
-hitting it is long. A post-commit bump is the follow-up. A single-tenant host must pass
+**The bump runs after the write commits.** Payload 4.0.0-beta.7 has no post-commit hook
+(`afterOperation` also runs before the commit), so `payload-jobs/src/after-commit.ts` queues the
+bump against the transaction and wraps the adapter's `commitTransaction` to run it once the commit
+has returned; a rollback drops it. A version is therefore never readable before the rows behind it,
+and a page rendered during the write is stored under the old version, which the bump then retires.
+A KV write that fails is tried up to three times, so a transient error costs seconds of staleness,
+not the seven day TTL. An outage that outlasts the retries leaves that tenant's pages until the next
+write or the TTL. A single-tenant host must pass
 `contentVersions.siteScope` equal to its site slug, because a site reads only its own scope.
 
 - `servePublicPage({ normalise, render, site, store, versionScope? })` (`tenant/page-cache`) redirects a
