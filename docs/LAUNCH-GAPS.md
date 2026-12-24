@@ -2,7 +2,7 @@
 
 Audit of `docs/features/catalogue.yaml`, first against `main` at `9999609` (22 Dec 2026) and refreshed on 23 Dec 2026 against `main` at `94d9b95`. Merged since the first pass: #166, #168..#175, #178, #179 and #182 (job form, listing and filters, applications screen, organisation account, disposable email, description search, featured/banner/recently viewed, job preview/edit/PDF). Open and counted as not done: #176 (e2e), #177 (alert form), #154 and #121 (expiry, cache). Read from the code and tests only; nothing was run, so every "built" below is a static finding, not a live check.
 
-No story status was changed in this PR.
+Story statuses below describe `main` at that audit, except S-122, which PJ-125 moved to `built`.
 
 ## Headline
 
