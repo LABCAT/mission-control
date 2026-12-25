@@ -1,7 +1,7 @@
 ---
 import './blocks.css'
 import { safeHref } from '../href'
-import { mediaFrom } from '../media'
+import { mediaFrom, pictureSources } from '../media'
 import type { BannerBlock } from '../types'
 
 type Props = {
@@ -12,6 +12,11 @@ const { block } = Astro.props
 const desktop = mediaFrom(block.desktopImage)
 const mobile = mediaFrom(block.mobileImage) ?? desktop
 const alt = block.alt ?? desktop?.alt ?? ''
+// mission-control: AVIF and WebP variants (PJ-85). The phone image's sources come first and carry
+// the media query; the browser takes the first source it can use.
+const mobileDistinct = Boolean(mobile?.url && mobile.url !== desktop?.url)
+const mobileSources = mobileDistinct ? pictureSources(mobile) : []
+const desktopSources = pictureSources(desktop)
 const href = safeHref(block.href)
 const desktopRatio =
   desktop?.width && desktop?.height ? `${desktop.width} / ${desktop.height}` : undefined
@@ -37,9 +42,15 @@ const style = [
           target={block.newTab ? '_blank' : undefined}
         >
           <picture class="rp-banner__picture">
+            {mobileSources.map((source) => (
+              <source media="(max-width: 47.99rem)" sizes="100vw" srcset={source.srcset} type={source.type} />
+            ))}
             {mobile?.url && mobile.url !== desktop.url && (
               <source media="(max-width: 47.99rem)" srcset={mobile.url} />
             )}
+            {desktopSources.map((source) => (
+              <source sizes="100vw" srcset={source.srcset} type={source.type} />
+            ))}
             <img
               alt={alt}
               class="rp-banner__img"
@@ -55,9 +66,15 @@ const style = [
       ) : (
         <div class="rp-banner" style={style || undefined}>
           <picture class="rp-banner__picture">
+            {mobileSources.map((source) => (
+              <source media="(max-width: 47.99rem)" sizes="100vw" srcset={source.srcset} type={source.type} />
+            ))}
             {mobile?.url && mobile.url !== desktop.url && (
               <source media="(max-width: 47.99rem)" srcset={mobile.url} />
             )}
+            {desktopSources.map((source) => (
+              <source sizes="100vw" srcset={source.srcset} type={source.type} />
+            ))}
             <img
               alt={alt}
               class="rp-banner__img"

@@ -1,7 +1,15 @@
+/** One resized copy of an upload, e.g. `w640-webp` (PJ-85). */
+export type MediaVariant = {
+  url?: null | string
+  width?: null | number
+}
+
 export type MediaImage = {
   alt?: null | string
   height?: null | number
   url?: null | string
+  /** The upload's variants by name (`w320-avif` ... `w1280-webp`); empty or absent when it has none. */
+  variants?: null | Record<string, MediaVariant | null | undefined>
   width?: null | number
 }
 

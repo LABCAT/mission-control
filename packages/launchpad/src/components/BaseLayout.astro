@@ -3,6 +3,7 @@ import '@labcat2020/rocketship/styles'
 
 import Container from '@labcat2020/rocketship/components/Container'
 import Banner from '@mission-control/rocketship-payload/astro/banner'
+import Picture from '@mission-control/rocketship-payload/astro/picture'
 
 import SiteFooter from './SiteFooter.astro'
 import SiteNav from './SiteNav.astro'
@@ -143,7 +144,7 @@ const jsonLdText = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : un
             <div class="lp-header__bar">
               <a class="lp-brand" href="/">
                 {logo?.url ? (
-                  <img alt={logo.alt ?? siteName} height={logoSize.height} src={logo.url} width={logoSize.width} />
+                  <Picture alt={logo.alt ?? siteName} height={logoSize.height} image={logo} sizes={`${logoSize.width ?? 200}px`} width={logoSize.width} />
                 ) : (
                   siteName
                 )}

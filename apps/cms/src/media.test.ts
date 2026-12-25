@@ -11,17 +11,19 @@ import { r2Storage } from '@payloadcms/storage-r2'
 import { buildConfig, getPayload, type Payload } from 'payload'
 import sharp from 'sharp'
 import { getPlatformProxy, type PlatformProxy } from 'wrangler'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { formBuilderOptions } from './forms'
 import { Documents, DOCUMENT_MAX_BYTES } from './collections/Documents'
 import { Folders } from './collections/Folders'
-import { Media } from './collections/Media'
 import { SiteKeys } from './collections/SiteKeys'
 import { Tags } from './collections/Tags'
 import { Tenants } from './collections/Tenants'
 import { Users } from './collections/Users'
 import { createMediaTransformers, mediaVariants } from './media'
+import { mediaCollection } from './media-collection'
+import { backfillMediaVariants, mediaBackfillEndpoint } from './media-backfill'
+import { resumeImages, type ImagesLike } from './media-images'
 import { multiTenantOptions } from './tenancy'
 
 const databaseUrl = process.env.TEST_DATABASE_URL
@@ -31,6 +33,8 @@ let platform: PlatformProxy<{ MEDIA: R2Bucket }>
 let bucket: R2Bucket
 let payload: Payload
 let workerPayload: Payload
+// The Worker config reads its Images binding through this, so a test can swap or remove it.
+let currentImages: ImagesLike | undefined
 
 type Actor = { collection: 'users'; id: number; role: 'super-admin' | 'user'; tenants: unknown[] }
 let tenantA: { id: number }
@@ -143,6 +147,54 @@ const uploadDocument = async (
     user: user as never,
   })
 
+
+/**
+ * A stand-in for the `IMAGES` binding, backed by sharp. It records what is asked of it so a test
+ * can count the unique transformations (a width; format is not part of what Cloudflare bills).
+ */
+const fakeImages = () => {
+  const mode = { fail: false, limitAfter: Infinity, rotate: false }
+  const calls = { info: 0, transforms: [] as { format: string; width: number }[] }
+  const read = async (stream: ReadableStream<Uint8Array>) => Buffer.from(await new Response(stream).arrayBuffer())
+  const images = {
+    info: async (stream: ReadableStream<Uint8Array>) => {
+      calls.info++
+      const meta = await sharp(await read(stream)).metadata()
+      return { fileSize: 0, format: `image/${meta.format}`, height: meta.height, width: meta.width }
+    },
+    input: (stream: ReadableStream<Uint8Array>) => {
+      let width = 0
+      const handle = {
+        output: async ({ format }: { format: string }) => {
+          if (calls.transforms.length >= mode.limitAfter) {
+            throw Object.assign(new Error('Images transformation limit reached'), { code: 9422 })
+          }
+          if (mode.fail) throw Object.assign(new Error('cannot decode'), { code: 9412 })
+          calls.transforms.push({ format, width })
+          // `rotate` stands in for a sideways phone photo: the binding applies the EXIF orientation,
+          // so the output has the source's width and height swapped.
+          const base = sharp(await read(stream))
+          const out = await (mode.rotate ? base.rotate(90) : base)
+            .resize({ width, withoutEnlargement: true })
+            .toFormat(format.slice('image/'.length) as 'avif' | 'webp')
+            .toBuffer()
+
+          return { contentType: () => format, response: () => new Response(new Uint8Array(out)) }
+        },
+        transform: (options: { width?: number }) => {
+          width = options.width ?? 0
+
+          return handle
+        },
+      }
+
+      return handle
+    },
+  }
+
+  return { calls, images: images as unknown as ImagesLike, mode }
+}
+
 // Unique per run so rows left by an aborted run can't match.
 const LEGACY_ID = Math.floor(Date.now() / 1000)
 
@@ -165,7 +217,15 @@ describe.skipIf(!databaseUrl)('media and documents (R2, tenant scoped)', () => {
       buildConfig({
         admin: { user: 'users' },
         auth: { passwordHashIterations: 100000 },
-        collections: [Users, Media, Folders, Tags, Tenants, SiteKeys, Documents],
+        collections: [
+          Users,
+          mediaCollection({ bucket: () => bucket, images: () => currentImages }),
+          Folders,
+          Tags,
+          Tenants,
+          SiteKeys,
+          Documents,
+        ],
         editor: lexicalEditor(), // the form builder's confirmation message is rich text
         // A private schema, so pushing these tables never races other suites on the shared database.
         db: postgresAdapter({
@@ -182,7 +242,7 @@ describe.skipIf(!databaseUrl)('media and documents (R2, tenant scoped)', () => {
         ],
         secret: 'test-secret',
         storage: [r2Storage({ bucket, collections: { documents: true, media: true } })],
-        upload: { transformers: await createMediaTransformers(isWorkers) },
+        upload: { transformers: await createMediaTransformers(isWorkers, () => currentImages) },
       })
     payload = await getPayload({ config: await makeConfig(false), key: 'media-test' })
 
@@ -574,6 +634,247 @@ describe.skipIf(!databaseUrl)('media and documents (R2, tenant scoped)', () => {
       const { docs } = await payload.find({ collection: 'media', overrideAccess: false })
 
       expect(docs.length).toBeGreaterThan(0)
+    })
+  })
+
+
+  describe('image variants from the Images binding (PJ-85)', () => {
+    const upload = (name: string, data: Buffer, p: Payload = workerPayload) =>
+      p.create({
+        collection: 'media',
+        data: { alt: name, tenant: tenantA.id },
+        file: file(data, name, 'image/png'),
+        overrideAccess: true,
+      }) as Promise<Record<string, any>>
+    const names = ['w320', 'w640', 'w960', 'w1280'].flatMap((w) => [`${w}-avif`, `${w}-webp`])
+
+    it('stores the original and 4 widths as AVIF and WebP in R2, never enlarging @S-405', async () => {
+      const fake = fakeImages()
+      currentImages = fake.images
+      const doc = await upload('wide.png', await png(2000, 1500))
+
+      const keys = await objectKeys()
+      expect(keys).toContain(keyOf(doc))
+      for (const name of names) {
+        const variant = doc.variants[name]
+        expect(variant.width).toBe(Number(name.slice(1, name.indexOf('-'))))
+        expect(variant.mimeType).toBe(`image/${name.slice(name.indexOf('-') + 1)}`)
+        expect(keys).toContain(keyOf(doc, variant.filename))
+      }
+      // Four unique transformations (a width each); AVIF and WebP of one width are one billed.
+      expect(new Set(fake.calls.transforms.map((t) => t.width)).size).toBe(4)
+
+      // A small image is converted once, at its own width, and its sizes share that file.
+      const small = fakeImages()
+      currentImages = small.images
+      const little = await upload('little.png', await png(500, 300))
+      // 320 is its own size, and every wider name is the image itself: two billed, not four.
+      expect(new Set(small.calls.transforms.map((t) => t.width))).toEqual(new Set([320, 500]))
+      expect(little.variants['w1280-webp'].width).toBe(500)
+      expect(little.variants['w640-webp'].filename).toBe(little.variants['w1280-webp'].filename)
+    })
+
+    it('records each variant’s real size when the binding turns a sideways photo upright @S-405', async () => {
+      const fake = fakeImages()
+      fake.mode.rotate = true
+      currentImages = fake.images
+      // 1600 wide, 800 tall as stored; the binding makes it 800 wide, 1600 tall.
+      const doc = await upload('sideways.png', await png(1600, 800))
+
+      const variant = doc.variants['w640-webp']
+      const real = await sharp(Buffer.from(await (await bucket.get(keyOf(doc, variant.filename)))!.arrayBuffer() as ArrayBuffer)).metadata()
+      expect({ height: variant.height, width: variant.width }).toEqual({ height: real.height, width: real.width })
+      expect(variant.height).toBeGreaterThan(variant.width)
+    })
+
+    it('keeps the original and succeeds when the binding is missing, fails or the limit is used up @S-405', async () => {
+      // Missing binding.
+      currentImages = undefined
+      const missing = await upload('missing.png', await png(900, 600))
+      expect(await objectKeys()).toContain(keyOf(missing))
+      expect(missing.width).toBe(900)
+      expect(missing.variants['w320-webp'].filename ?? null).toBeNull()
+
+      // A conversion that fails.
+      const broken = fakeImages()
+      broken.mode.fail = true
+      currentImages = broken.images
+      const failed = await upload('failed.png', await png(900, 600))
+      expect(await objectKeys()).toContain(keyOf(failed))
+      expect(failed.variants['w320-webp'].filename ?? null).toBeNull()
+
+      // The free limit: the upload still works, and later uploads stop calling the binding.
+      resumeImages()
+      const spent = fakeImages()
+      spent.mode.limitAfter = 0
+      currentImages = spent.images
+      const first = await upload('limit-1.png', await png(900, 600))
+      expect(await objectKeys()).toContain(keyOf(first))
+      expect(first.variants['w320-webp'].filename ?? null).toBeNull()
+      const infoCalls = spent.calls.info
+      await upload('limit-2.png', await png(900, 600))
+      expect(spent.calls.info).toBe(infoCalls)
+      resumeImages()
+    })
+
+    it('deletes the original and every variant with the document @S-405', async () => {
+      currentImages = fakeImages().images
+      const doc = await upload('goner.png', await png(1400, 900))
+      const owned = [keyOf(doc), ...names.map((name) => keyOf(doc, doc.variants[name].filename))]
+      expect(await objectKeys()).toEqual(expect.arrayContaining(owned))
+
+      await workerPayload.delete({ collection: 'media', id: doc.id, overrideAccess: true })
+
+      const left = await objectKeys()
+      for (const key of owned) expect(left).not.toContain(key)
+    })
+
+    it('removes the old original and variants when a file is replaced, with or without the binding @S-405', async () => {
+      currentImages = fakeImages().images
+      const doc = await upload('replace-me.png', await png(1400, 900))
+      const before = [keyOf(doc), ...names.map((name) => keyOf(doc, doc.variants[name].filename))]
+
+      const replaced = (await workerPayload.update({
+        collection: 'media',
+        data: {},
+        file: file(await png(1000, 700), 'replacement.png', 'image/png'),
+        id: doc.id,
+        overrideAccess: true,
+      })) as Record<string, any>
+      // Payload removes the replaced files once the update has committed.
+      await vi.waitFor(async () => {
+        const left = await objectKeys()
+        expect(before.map((key, i) => (left.includes(key) ? i : -1)).filter((i) => i >= 0)).toEqual([])
+      }, { timeout: 5000 })
+      const afterReplace = await objectKeys()
+      expect(afterReplace).toContain(keyOf(replaced))
+      expect(replaced.width).toBe(1000)
+      for (const name of names) expect(afterReplace).toContain(keyOf(replaced, replaced.variants[name].filename))
+
+      // Replaced while the binding is missing: the old variants must not linger or be listed.
+      currentImages = undefined
+      const plain = (await workerPayload.update({
+        collection: 'media',
+        data: {},
+        file: file(await png(800, 500), 'plain-again.png', 'image/png'),
+        id: doc.id,
+        overrideAccess: true,
+      })) as Record<string, any>
+      await vi.waitFor(async () => {
+        const now = await objectKeys()
+        for (const name of names) expect(now).not.toContain(keyOf(replaced, replaced.variants[name].filename))
+        expect(now).not.toContain(keyOf(replaced))
+      }, { timeout: 5000 })
+      for (const name of names) expect(plain.variants[name].filename ?? null).toBeNull()
+      expect(await objectKeys()).toContain(keyOf(plain))
+    })
+
+    describe('backfill', () => {
+      /** An imported file: the bytes are in R2 under the plain filename, with no `_objectKey`. */
+      const imported = async (name: string, data: Buffer) => {
+        await bucket.put(name, data, { httpMetadata: { contentType: 'image/png' } })
+
+        return (await payload.db.create({
+          collection: 'media',
+          data: { alt: name, filename: name, filesize: data.length, mimeType: 'image/png', tenant: tenantA.id },
+        })) as Record<string, any>
+      }
+      const run = (options: Partial<Parameters<typeof backfillMediaVariants>[0]> & { images: ImagesLike }) =>
+        backfillMediaVariants({ bucket, payload: workerPayload, ...options })
+
+      it('fills in variants for imported images in batches and is safe to re-run @S-406', async () => {
+        const wide = await imported(`backfill-a-${LEGACY_ID}.png`, await png(1500, 1000))
+        const narrow = await imported(`backfill-b-${LEGACY_ID}.png`, await png(400, 300))
+        const fake = fakeImages()
+
+        // Dry run: counts, no binding calls.
+        const dry = await run({ after: wide.id - 1, dryRun: true, images: fake.images })
+        expect(dry.pending!.images).toBeGreaterThanOrEqual(2)
+        expect(fake.calls.info).toBe(0)
+
+        // One image at a time, following the cursor.
+        const first = await run({ after: wide.id - 1, images: fake.images, limit: 1 })
+        expect(first.converted).toBe(1)
+        expect(first.nextCursor).toBe(wide.id)
+        const doc = (await payload.findByID({ collection: 'media', id: wide.id, overrideAccess: true })) as Record<string, any>
+        const keys = await objectKeys()
+        expect(doc.width).toBe(1500)
+        for (const name of names) {
+          expect(doc.variants[name].filename).toMatch(/-\d+x\d+\.(avif|webp)$/)
+          expect(keys).toContain(doc.variants[name].filename) // no _objectKey: the bare filename
+        }
+        expect(keys).toContain(wide.filename)
+
+        const second = await run({ after: first.nextCursor as number, images: fake.images, limit: 1 })
+        expect(second.converted).toBe(1)
+        const small = (await payload.findByID({ collection: 'media', id: narrow.id, overrideAccess: true })) as Record<string, any>
+        expect(small.variants['w1280-webp'].width).toBe(400) // never enlarged
+
+        // Re-run from the start: nothing left to convert for these, no new transformations.
+        const used = fake.calls.transforms.length
+        const again = await run({ after: wide.id - 1, images: fake.images, limit: 5 })
+        expect(again.converted).toBe(0)
+        expect(fake.calls.transforms.length).toBe(used)
+        expect(again.done).toBe(true)
+
+        // Deleting a backfilled image removes the variants the backfill wrote.
+        const owned = names.map((name) => doc.variants[name].filename as string)
+        await payload.delete({ collection: 'media', id: wide.id, overrideAccess: true })
+        const left = await objectKeys()
+        for (const key of [wide.filename, ...owned]) expect(left).not.toContain(key)
+      })
+
+      it('stops at the free limit without losing its place, then finishes later @S-406', async () => {
+        const one = await imported(`backfill-limit-${LEGACY_ID}.png`, await png(1500, 1000))
+        const fake = fakeImages()
+        fake.mode.limitAfter = 0
+
+        const stopped = await run({ after: one.id - 1, images: fake.images, limit: 1 })
+        expect(stopped.limitReached).toBe(true)
+        expect(stopped.done).toBe(false)
+        expect(stopped.nextCursor).toBe(one.id - 1)
+        expect(stopped.converted).toBe(0)
+
+        // Later (the limit reset): the same call finishes the image.
+        fake.mode.limitAfter = Infinity
+        resumeImages()
+        const finished = await run({ after: one.id - 1, images: fake.images, limit: 1 })
+        expect(finished.converted).toBe(1)
+        expect(finished.failed).toEqual([])
+      })
+
+      it('reports a missing original instead of failing the batch @S-406', async () => {
+        const ghost = (await payload.db.create({
+          collection: 'media',
+          data: {
+            alt: 'ghost',
+            filename: `ghost-${LEGACY_ID}.png`,
+            filesize: 10,
+            mimeType: 'image/png',
+            tenant: tenantA.id,
+          },
+        })) as Record<string, any>
+        const result = await run({ after: ghost.id - 1, images: fakeImages().images, limit: 1 })
+
+        expect(result.failed).toEqual([{ id: ghost.id, reason: 'original not found in R2' }])
+        expect(result.nextCursor).toBe(ghost.id)
+      })
+
+      it('is for super admins only @S-406', async () => {
+        const endpoint = mediaBackfillEndpoint({ bucket: () => bucket, images: () => fakeImages().images })
+        const call = (user: unknown) =>
+          endpoint.handler({
+            payload: workerPayload,
+            searchParams: new URLSearchParams('dryRun=1'),
+            user,
+          } as never) as Promise<Response>
+
+        expect((await call(adminA)).status).toBe(403)
+        expect((await call(undefined)).status).toBe(403)
+        const ok = await call(superAdmin)
+        expect(ok.status).toBe(200)
+        expect(await ok.json()).toMatchObject({ dryRun: true })
+      })
     })
   })
 

@@ -34,7 +34,7 @@ describe('page route', () => {
     expect(route.view.segments).toHaveLength(1)
   })
 
-  it('links the job feed from the latest-jobs block @S-407', async () => {
+  it('links the job feed from the latest-jobs block @S-408', async () => {
     const home = [{ id: 1, layout: [{ blockType: 'latest-jobs' }], role: 'home', title: 'Home' }]
     const own = {
       findAll: async (collection: string) => (collection === 'pages' ? home : []) as never,

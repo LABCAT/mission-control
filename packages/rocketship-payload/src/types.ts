@@ -3,11 +3,19 @@
  * never fetches, it only draws what it is given.
  */
 
+/** One resized copy of an upload, e.g. `w640-webp` (PJ-85). */
+export type BlockMediaVariant = {
+  url?: null | string
+  width?: null | number
+}
+
 export type BlockMedia = {
   alt?: null | string
   height?: null | number
   id?: number | string
   url?: null | string
+  /** The upload's variants by name (`w320-avif` ... `w1280-webp`); empty or absent when it has none. */
+  variants?: null | Record<string, BlockMediaVariant | null | undefined>
   width?: null | number
 }
 

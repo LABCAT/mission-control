@@ -76,7 +76,7 @@ const run = (cms: FeedCms, kind: 'jobs' | 'voluntary' = 'jobs', extra: Partial<P
     ...extra,
   })
 
-describe('job feed @S-407', () => {
+describe('job feed @S-408', () => {
   it('lists published, unexpired jobs as RSS with absolute links on the site origin', async () => {
     const cms = tenantCms([
       job('chef', { displayedSalary: 'VUV 100,000', categories: [{ id: 1, name: 'Hospitality' }] }),
@@ -116,7 +116,7 @@ describe('job feed @S-407', () => {
     expect(JSON.stringify(options.where)).toContain('"expiresAt":{"greater_than":"2026-06-01T00:00:00.000Z"}')
   })
 
-  it('never serves a draft or expired job even if the CMS ignores the filter @S-407', async () => {
+  it('never serves a draft or expired job even if the CMS ignores the filter @S-408', async () => {
     const cms: FeedCms = {
       find: async () => ({ docs: [job('draft', { status: 'draft' }), job('old', { expiresAt: '2020-01-01T00:00:00Z' }), job('ok')] }),
       findAll: async () => [],
@@ -236,7 +236,7 @@ describe('job feed @S-407', () => {
   })
 })
 
-describe('jobFeedItem @S-407', () => {
+describe('jobFeedItem @S-408', () => {
   it('leaves out noindex jobs and jobs without a title or slug', () => {
     expect(jobFeedItem(job('a', { seo: { noIndex: true } }), NOW)).toBeNull()
     expect(jobFeedItem(job('a', { title: ' ' }), NOW)).toBeNull()

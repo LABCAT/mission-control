@@ -36,7 +36,7 @@ describe('SiteLayout', () => {
     expect(html).not.toContain('aria-label="Main"')
   })
 
-  it('advertises both job feeds in the head of every page @S-407', async () => {
+  it('advertises both job feeds in the head of every page @S-408', async () => {
     const html = await container.renderToString(SiteLayout, {
       props: { path: '/', title: 'Vanuatu Wok' },
       slots: { default: '' },

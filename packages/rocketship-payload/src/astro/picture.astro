@@ -1,0 +1,36 @@
+---
+import { pictureSources } from '../media'
+import type { BlockMedia } from '../types'
+
+// mission-control: an uploaded image drawn as `<picture>` with its AVIF and WebP variants (PJ-85),
+// or as the plain `<img>` when it has none. Rocketship's components take no `srcset`, so the
+// platform's own images go through this until it does.
+type Props = {
+  alt?: string
+  class?: string
+  decoding?: 'async' | 'auto' | 'sync'
+  fetchpriority?: 'auto' | 'high' | 'low'
+  height?: number
+  image: BlockMedia
+  loading?: 'eager' | 'lazy'
+  /** The width the image is drawn at, as in `<img sizes>`; the browser picks the file from it. */
+  sizes: string
+  width?: number
+}
+
+const { alt = '', class: className, image, sizes, width, height, ...rest } = Astro.props as Props
+const sources = pictureSources(image)
+---
+
+{
+  sources.length > 0 ? (
+    <picture>
+      {sources.map((source) => (
+        <source srcset={source.srcset} sizes={sizes} type={source.type} />
+      ))}
+      <img alt={alt} class={className} height={height} src={image.url} width={width} {...rest} />
+    </picture>
+  ) : (
+    <img alt={alt} class={className} height={height} src={image.url} width={width} {...rest} />
+  )
+}

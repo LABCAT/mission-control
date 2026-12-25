@@ -4987,7 +4987,54 @@ stories:
     status: built
     tests:
       - packages/payload-backups/src/backup.integration.test.ts
+
+  - id: S-405
+    area: Media
+    role: site manager
+    story: "An uploaded image gets 320, 640, 960 and 1280 px copies in AVIF and WebP automatically, and the original is kept."
+    steps:
+      - "Upload a large logo or banner image in the media library."
+      - "Open the file and read its variants, then replace the file and delete another one."
+    expected: "In production the Cloudflare Images binding makes four widths as AVIF and WebP, never larger than the original, and they are stored in R2 beside the original and listed on the file. An image narrower than a width is converted once, at its own size. When the binding is missing, a conversion fails or the monthly free limit is used up, the upload still succeeds and keeps the original only; later uploads stop calling the binding for ten minutes after the limit. Replacing a file removes the old original and variants from R2, and deleting a file removes the original and every variant."
+    settings: []
+    mvp: true
+    status: built
+    tests:
+      - apps/cms/src/media.test.ts
+
+  - id: S-406
+    area: Media
+    role: super admin
+    story: "A super admin fills in the variants of images uploaded before they existed, and of imported images, in batches that are safe to repeat."
+    steps:
+      - "Call POST /api/media/backfill-variants?dryRun=1 and read how many images need variants."
+      - "Call POST /api/media/backfill-variants?limit=2&after=<nextCursor> until it answers done: true."
+      - "Run it again from the start."
+    expected: "Only super admins can call it. Each call converts at most the batch size (2 by default, 25 at most) and stops early on a time budget, so it stays inside Workers limits; it answers the number converted, skipped and failed (a missing original is reported, not fatal) and a cursor for the next call. Originals are never rewritten and imported files keep their names. A second run converts nothing and makes no new transformations; at the monthly free limit it stops without losing its place, and finishes after the limit resets."
+    settings: []
+    mvp: true
+    status: built
+    tests:
+      - apps/cms/src/media.test.ts
+
   - id: S-407
+    area: Media
+    role: seeker
+    story: "Logos, banners and block images load the smallest suitable AVIF or WebP copy."
+    steps:
+      - "Open a page with a header banner, a hero or card images, an organisation card and an organisation page."
+      - "Inspect the image markup."
+    expected: "An image that has variants is drawn as a picture with AVIF then WebP sources and the original as the fallback img, with its width and height kept so the layout does not shift; a phone banner image keeps its media query. An image with no variants is drawn exactly as before."
+    settings: []
+    mvp: true
+    status: built
+    tests:
+      - packages/rocketship-payload/src/astro/renderers.test.ts
+      - packages/launchpad/src/components/components.test.ts
+      - packages/launchpad/src/cms/header-banner.test.ts
+
+
+  - id: S-408
     area: SEO and URLs
     role: seeker
     story: "A reader subscribes to the site's job feed and sees only the jobs open on that site."
