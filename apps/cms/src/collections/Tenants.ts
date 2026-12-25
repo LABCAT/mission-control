@@ -24,15 +24,32 @@ const validateSlug = (value: null | string | undefined): string | true =>
  * site app names its own slug (`SITE_SLUG`). Renaming it here would leave the site reading the old
  * scope while every later write bumps the new one, so its pages would never refresh (PJ-154).
  */
-export const validateSlugUnchanged = (
+export const validateSlugUnchanged = async (
   value: null | string | undefined,
-  { operation, originalDoc }: { operation?: string; originalDoc?: { slug?: null | string } | null },
-): string | true => {
+  {
+    id,
+    operation,
+    req,
+  }: {
+    id?: number | string
+    operation?: string
+    req?: { payload?: { findByID: (args: Record<string, unknown>) => Promise<unknown> } }
+  },
+): Promise<string | true> => {
   const valid = validateSlug(value)
   if (valid !== true) return valid
+  // Payload hands a field validator the id and the request, not the stored document: read it.
+  if (operation !== 'update' || id === undefined || !req?.payload) return true
 
-  const before = originalDoc?.slug
-  return operation === 'update' && before && value !== before
+  const stored = (await req.payload.findByID({
+    id,
+    collection: 'tenants',
+    depth: 0,
+    overrideAccess: true,
+    req,
+  })) as { slug?: null | string } | null
+
+  return stored?.slug && value !== stored.slug
     ? 'The slug cannot change: the site and its cache are keyed by it. Change the site app and this slug together, in a release.'
     : true
 }
