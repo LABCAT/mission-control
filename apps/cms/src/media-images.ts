@@ -129,6 +129,24 @@ export const resizeVariants = async ({
         }
       }),
     )
+
+    // The size comes from what the binding made, not from arithmetic on the source: a photo
+    // stored sideways (EXIF orientation) comes out upright, so its width and height swap. The
+    // two formats of a width have the same size, so one free `info()` call covers both.
+    const made = names.map((name) => outcome.results.get(name)).find(Boolean)
+    if (made) {
+      try {
+        const real = await images.info(streamOf(made.bytes))
+        if ('width' in real && real.width && real.height) {
+          for (const name of names) {
+            const resized = outcome.results.get(name)
+            if (resized) Object.assign(resized, { height: real.height, width: real.width })
+          }
+        }
+      } catch {
+        // Keep the computed size: a wrong-by-rounding size is better than losing the variant.
+      }
+    }
   }
 
   if (outcome.limitReached) pauseImages()

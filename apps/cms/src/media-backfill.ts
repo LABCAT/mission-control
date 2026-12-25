@@ -23,7 +23,7 @@ import {
 // bills a source and its parameters once a month, so repeating a conversion costs nothing more.
 //
 // Workers limits: every call to R2 or the Images binding counts as a subrequest (50 on the free
-// plan, 1,000 on paid) and one image takes about 18 (read, info, 8 conversions, 8 writes), so the
+// plan, 1,000 on paid) and one image takes about 22 (read, info, 8 conversions, 4 size checks, 8 writes), so the
 // default batch is 2 images and the maximum 25. Each request also stops starting new images
 // after `budgetMs`, so it ends well inside the Worker's time limit.
 

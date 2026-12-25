@@ -153,7 +153,7 @@ const uploadDocument = async (
  * can count the unique transformations (a width; format is not part of what Cloudflare bills).
  */
 const fakeImages = () => {
-  const mode = { fail: false, limitAfter: Infinity }
+  const mode = { fail: false, limitAfter: Infinity, rotate: false }
   const calls = { info: 0, transforms: [] as { format: string; width: number }[] }
   const read = async (stream: ReadableStream<Uint8Array>) => Buffer.from(await new Response(stream).arrayBuffer())
   const images = {
@@ -171,7 +171,10 @@ const fakeImages = () => {
           }
           if (mode.fail) throw Object.assign(new Error('cannot decode'), { code: 9412 })
           calls.transforms.push({ format, width })
-          const out = await sharp(await read(stream))
+          // `rotate` stands in for a sideways phone photo: the binding applies the EXIF orientation,
+          // so the output has the source's width and height swapped.
+          const base = sharp(await read(stream))
+          const out = await (mode.rotate ? base.rotate(90) : base)
             .resize({ width, withoutEnlargement: true })
             .toFormat(format.slice('image/'.length) as 'avif' | 'webp')
             .toBuffer()
@@ -669,6 +672,19 @@ describe.skipIf(!databaseUrl)('media and documents (R2, tenant scoped)', () => {
       expect(new Set(small.calls.transforms.map((t) => t.width))).toEqual(new Set([320, 500]))
       expect(little.variants['w1280-webp'].width).toBe(500)
       expect(little.variants['w640-webp'].filename).toBe(little.variants['w1280-webp'].filename)
+    })
+
+    it('records each variant’s real size when the binding turns a sideways photo upright @S-405', async () => {
+      const fake = fakeImages()
+      fake.mode.rotate = true
+      currentImages = fake.images
+      // 1600 wide, 800 tall as stored; the binding makes it 800 wide, 1600 tall.
+      const doc = await upload('sideways.png', await png(1600, 800))
+
+      const variant = doc.variants['w640-webp']
+      const real = await sharp(Buffer.from(await bucket.get(keyOf(doc, variant.filename)).then((o) => o!.arrayBuffer()))).metadata()
+      expect({ height: variant.height, width: variant.width }).toEqual({ height: real.height, width: real.width })
+      expect(variant.height).toBeGreaterThan(variant.width)
     })
 
     it('keeps the original and succeeds when the binding is missing, fails or the limit is used up @S-405', async () => {
