@@ -1,0 +1,34 @@
+{
+  "name": "@mission-control/payload-backups",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./client": "./src/exports/client.ts",
+    "./restore": "./src/restore.ts",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "description": "Off-site backups for Payload: resumable encrypted NDJSON export of every collection and global, R2 file sync to an S3-compatible bucket on another provider, 7/4/12 retention, a super-admin status page and a restore routine. No payload-jobs dependency.",
+  "keywords": [
+    "payload",
+    "payload-plugin",
+    "backup"
+  ],
+  "peerDependencies": {
+    "payload": "4.0.0-beta.7",
+    "react": "19.3.1"
+  },
+  "devDependencies": {
+    "@payloadcms/db-postgres": "4.0.0-beta.7",
+    "@payloadcms/richtext-lexical": "4.0.0-beta.7",
+    "@types/react": "19.3.0",
+    "payload": "4.0.0-beta.7",
+    "react": "19.3.1",
+    "typescript": "6.0.3"
+  },
+  "sideEffects": false
+}
