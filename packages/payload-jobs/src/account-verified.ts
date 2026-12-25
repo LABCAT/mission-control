@@ -64,14 +64,45 @@ export const confirmUserAddress = async (
   return rows.length > 0
 }
 
+/** How long an emailed verification link works (PJ-149). */
+export const VERIFICATION_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000
+
+/** Issuing a new link inside this window sends nothing, so "resend" cannot be used to flood an inbox. */
+export const VERIFICATION_RESEND_INTERVAL_MS = 60 * 1000
+
+/** When the user's current verification link was issued, or null when it has no recorded time. */
+export const verificationIssuedAt = (user: { verificationSentAt?: unknown }): null | number => {
+  const value = user.verificationSentAt
+  if (typeof value !== 'string' && !(value instanceof Date)) return null
+
+  const time = new Date(value).getTime()
+
+  return Number.isNaN(time) ? null : time
+}
+
+/**
+ * True when the link was issued more than seven days ago. A token with no recorded time (made
+ * before PJ-149) counts as expired: the person asks for a new one.
+ */
+export const isVerificationTokenExpired = (
+  user: { verificationSentAt?: unknown },
+  now: number = Date.now(),
+): boolean => {
+  const issued = verificationIssuedAt(user)
+
+  return issued === null || now - issued > VERIFICATION_TOKEN_TTL_MS
+}
+
 /**
  * Spend an emailed verification token. Returns the user's id when this call used the token, or
- * null when it was already spent or never existed. The token works once.
+ * null when it was already spent, expired or never existed. The token works once, and only inside
+ * its seven days: the expiry is in the same statement, so a link cannot be spent at the edge.
  */
 export const spendVerificationToken = async (
   payload: Payload,
   usersSlug: string,
   token: string,
+  now: number = Date.now(),
 ): Promise<null | number | string> => {
   const sql = tableOf(payload, usersSlug)
   if (!sql) return null
@@ -80,8 +111,9 @@ export const spendVerificationToken = async (
     `UPDATE ${sql.table}
         SET _verified = true, _verificationtoken = NULL
       WHERE _verificationtoken = $1
+        AND verification_sent_at > $2
     RETURNING id`,
-    [token],
+    [token, new Date(now - VERIFICATION_TOKEN_TTL_MS).toISOString()],
   )
 
   return (rows[0]?.id as number | string | undefined) ?? null

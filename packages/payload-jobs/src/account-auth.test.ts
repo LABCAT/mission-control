@@ -23,6 +23,7 @@ import {
   END_USER_IP_HEADER,
   createMemoryRateLimiter,
   confirmUserAddress,
+  spendVerificationToken,
   defaultBodyState,
   issueSignInCode,
   resolveOptions,
@@ -715,10 +716,25 @@ describe('account auth endpoints', () => {
       const first = lastToken()
       sent.length = 0
 
+      // Inside the first minute nothing more is sent.
+      expect((await register(tenantA, email)).status).toBe(202)
+      expect(sent).toHaveLength(0)
+
+      const user = (await payload.db.findOne({ collection: 'users', where: { email: { equals: email } } })) as any
+      await payload.db.updateOne({
+        id: user.id,
+        collection: 'users',
+        data: { verificationSentAt: new Date(Date.now() - 120_000).toISOString() },
+        returning: false,
+      })
+
       expect((await register(tenantA, email)).status).toBe(202)
 
+      // The newest link works; the one before it was replaced.
       expect(sent).toHaveLength(1)
-      expect(lastToken()).toBe(first)
+      expect(lastToken()).not.toBe(first)
+      expect((await post(tenantA, 'verify-email', { password: PASSWORD, token: first })).status).toBe(400)
+      expect((await post(tenantA, 'verify-email', { password: PASSWORD, token: lastToken() })).status).toBe(200)
     })
 
     it('does not let a registration take over an account on another tenant', async () => {
@@ -1103,6 +1119,330 @@ describe('account auth endpoints', () => {
 
       expect((await login(tenantA, newEmail('x'), PASSWORD, { ip: '203.0.113.9' })).status).toBe(429)
       expect((await login(tenantB, newEmail('x'), PASSWORD, { ip: '203.0.113.9' })).status).toBe(401)
+    })
+  })
+
+  describe('verification links expire after seven days (PJ-149) @S-405', () => {
+    const DAY = 24 * 60 * 60 * 1000
+
+    const find = async (email: string) =>
+      (await payload.db.findOne({
+        collection: 'users',
+        where: { email: { equals: email } },
+      })) as any
+
+    /** Pretend the link in the last email was issued `ms` ago. */
+    const backdate = async (email: string, ms: null | number) => {
+      const user = await find(email)
+
+      await payload.db.updateOne({
+        id: user.id,
+        collection: 'users',
+        data: { verificationSentAt: ms === null ? null : new Date(Date.now() - ms).toISOString() },
+        returning: false,
+      })
+    }
+
+    const resend = (tenant: Tenant, email: string, extra: object = {}) =>
+      post(tenant, 'resend-verification', { email, 'cf-turnstile-response': 'ok', ...extra })
+
+    it('records when the link was issued and never shows it in an API response', async () => {
+      const email = newEmail('seeker')
+      await register(tenantA, email)
+
+      const user = await find(email)
+      expect(Math.abs(Date.now() - new Date(user.verificationSentAt).getTime())).toBeLessThan(60_000)
+
+      const found = await payload.find({
+        collection: 'users',
+        overrideAccess: false,
+        user: { ...user, collection: 'users' } as never,
+        where: { email: { equals: email } },
+      })
+      expect(JSON.stringify(found.docs)).not.toContain('verificationSentAt')
+    })
+
+    it('still verifies on day six', async () => {
+      const email = newEmail('seeker')
+      await register(tenantA, email)
+      const token = lastToken()
+      await backdate(email, 6 * DAY)
+
+      expect((await post(tenantA, 'verify-email', { password: PASSWORD, token })).status).toBe(200)
+      expect((await login(tenantA, email)).status).toBe(200)
+    })
+
+    it('refuses a link older than seven days with a clear code, and leaves the account unverified', async () => {
+      const email = newEmail('seeker')
+      await register(tenantA, email)
+      const token = lastToken()
+      await backdate(email, 7 * DAY + 60_000)
+
+      const result = await post(tenantA, 'verify-email', { password: PASSWORD, token })
+      expect(result.status).toBe(400)
+      expect(result.body.error.code).toBe('token_expired')
+      expect(result.body.error.message).toMatch(/expired/i)
+
+      expect((await find(email))._verified).toBe(false)
+      expect((await login(tenantA, email)).body.error.code).toBe('email_not_verified')
+    })
+
+    it('treats a link with no recorded time as expired', async () => {
+      const email = newEmail('seeker')
+      await register(tenantA, email)
+      const token = lastToken()
+      await backdate(email, null)
+
+      expect((await post(tenantA, 'verify-email', { password: PASSWORD, token })).body.error.code).toBe(
+        'token_expired',
+      )
+    })
+
+    it('cannot spend an expired token even when the check before it is skipped', async () => {
+      const email = newEmail('seeker')
+      await register(tenantA, email)
+      const token = lastToken()
+      await backdate(email, 8 * DAY)
+
+      expect(await spendVerificationToken(payload, 'users', token)).toBeNull()
+      expect((await find(email))._verified).toBe(false)
+      expect(await spendVerificationToken(payload, 'users', token, Date.now() - 2 * DAY)).not.toBeNull()
+    })
+
+    it('sends a new link on request: the old one stops, the new one works, and seven days start again', async () => {
+      const email = newEmail('seeker')
+      await register(tenantA, email)
+      const oldToken = lastToken()
+      await backdate(email, 8 * DAY)
+      sent.length = 0
+
+      const result = await resend(tenantA, email)
+      expect(result.status).toBe(202)
+      expect(result.body).toEqual({ ok: true })
+      expect(sent).toHaveLength(1)
+      expect(sent[0]!.to).toBe(email)
+      expect(sent[0]!.html).toContain('https://alpha.example.test/account/verify-email?token=')
+
+      const newToken = lastToken()
+      expect(newToken).not.toBe(oldToken)
+      expect((await post(tenantA, 'verify-email', { password: PASSWORD, token: oldToken })).body.error.code).toBe(
+        'invalid_token',
+      )
+      expect((await post(tenantA, 'verify-email', { password: PASSWORD, token: newToken })).status).toBe(200)
+    })
+
+    it('answers the same, and sends nothing, for an unknown, verified or other-tenant address', async () => {
+      const verified = await createUser({ tenant: tenantA })
+      const otherTenant = newEmail('seeker')
+      await register(tenantB, otherTenant)
+      sent.length = 0
+
+      const answers = [
+        await resend(tenantA, newEmail('nobody')),
+        await resend(tenantA, verified),
+        await resend(tenantA, otherTenant),
+      ]
+
+      expect(answers.map((answer) => [answer.status, answer.body])).toEqual([
+        [202, { ok: true }],
+        [202, { ok: true }],
+        [202, { ok: true }],
+      ])
+      expect(sent).toHaveLength(0)
+    })
+
+    it('does not send a second link within a minute', async () => {
+      const email = newEmail('seeker')
+      await register(tenantA, email)
+      sent.length = 0
+
+      expect((await resend(tenantA, email)).status).toBe(202)
+      expect(sent).toHaveLength(0)
+
+      await backdate(email, 2 * 60_000)
+      expect((await resend(tenantA, email)).status).toBe(202)
+      expect(sent).toHaveLength(1)
+    })
+
+    it('sends a new link when the address registers again after the old one expired', async () => {
+      const email = newEmail('seeker')
+      await register(tenantA, email)
+      await backdate(email, 9 * DAY)
+      sent.length = 0
+
+      expect((await register(tenantA, email)).status).toBe(202)
+      expect(sent).toHaveLength(1)
+      expect((await post(tenantA, 'verify-email', { password: PASSWORD, token: lastToken() })).status).toBe(200)
+    })
+
+    it('needs Turnstile, a site key, an email and the rate limit', async () => {
+      const email = newEmail('seeker')
+      await register(tenantA, email)
+      await backdate(email, 2 * DAY)
+      sent.length = 0
+
+      const bot = await resend(tenantA, email, { 'cf-turnstile-response': 'bad' })
+      expect(bot.status).toBe(400)
+      expect(bot.body.error.code).toBe('turnstile_failed')
+      expect((await post(tenantA, 'resend-verification', { 'cf-turnstile-response': 'ok' })).status).toBe(400)
+      const keyless = await call('POST', tenantA.slug, 'resend-verification', {
+        body: { email, 'cf-turnstile-response': 'ok' },
+      })
+      expect(keyless.status).toBe(401)
+      expect(sent).toHaveLength(0)
+
+      limiter = createMemoryRateLimiter({ limit: 2, windowMs: 60_000 })
+      const statuses: number[] = []
+      for (let attempt = 0; attempt < 4; attempt++) statuses.push((await resend(tenantA, email)).status)
+      expect(statuses).toEqual([202, 202, 429, 429])
+    })
+  })
+
+  describe("Payload's own auth routes are no way round the site endpoints (PJ-150) @S-406", () => {
+    const native = async (
+      method: 'GET' | 'POST',
+      path: string,
+      body?: unknown,
+      headers: Record<string, string> = {},
+    ) => {
+      const response = await handleEndpoints({
+        config,
+        payloadInstanceCacheKey: INSTANCE_KEY,
+        request: new Request(
+          `http://localhost/api/users/${path}`,
+          method === 'GET'
+            ? { headers, method }
+            : {
+                body: body === undefined ? undefined : JSON.stringify(body),
+                headers: { 'content-type': 'application/json', ...headers },
+                method,
+              },
+        ),
+      })
+
+      return { body: (await response.json().catch(() => ({}))) as Record<string, any>, status: response.status }
+    }
+
+    const nativeLogin = (email: string, password = PASSWORD, ip = '203.0.113.50') =>
+      native('POST', 'login', { email, password }, { [END_USER_IP_HEADER]: ip })
+
+    it('refuses a seeker and an employer, with the same answer as a wrong password', async () => {
+      const seeker = await createUser({ tenant: tenantA })
+      const employer = await createUser({ role: 'employer', tenant: tenantA })
+
+      // The site endpoint works for both, so the credentials are right.
+      expect((await login(tenantA, seeker)).status).toBe(200)
+      expect((await login(tenantA, employer)).status).toBe(200)
+
+      const wrong = await nativeLogin(seeker, 'not the password')
+      for (const email of [seeker, employer]) {
+        const result = await nativeLogin(email)
+        expect(result.status).toBe(401)
+        expect(result.body).toEqual(wrong.body)
+        expect(result.body.token).toBeUndefined()
+      }
+    })
+
+    it('keeps admin sign-in working for staff and super admins', async () => {
+      const staff = await createUser({ role: 'tenant-admin', tenant: tenantA })
+      const editor = await createUser({ role: 'editor', tenant: tenantA })
+      const boss = newEmail('boss')
+      await payload.create({
+        collection: 'users',
+        data: { email: boss, password: PASSWORD, role: 'super-admin' } as never,
+        overrideAccess: true,
+      })
+
+      for (const email of [staff, editor, boss]) {
+        const result = await nativeLogin(email)
+        expect(result.status, email).toBe(200)
+        expect(typeof result.body.token).toBe('string')
+        expect(result.body.user.email).toBe(email)
+      }
+
+      // A wrong password is still Payload's own refusal.
+      expect((await nativeLogin(staff, 'not the password')).status).toBe(401)
+    })
+
+    it('sends no reset email to a site account, and still sends the admin one', async () => {
+      const seeker = await createUser({ tenant: tenantA })
+      const staff = await createUser({ role: 'tenant-admin', tenant: tenantA })
+      sent.length = 0
+
+      const refused = await native('POST', 'forgot-password', { email: seeker })
+      expect(refused.status).toBe(200)
+      expect(sent).toHaveLength(0)
+
+      const allowed = await native('POST', 'forgot-password', { email: staff })
+      expect(allowed.status).toBe(200)
+      expect(sent).toHaveLength(1)
+      expect(sent[0]!.to).toBe(staff)
+    })
+
+    it("does not let Payload's reset route change a site account's password", async () => {
+      const seeker = await createUser({ tenant: tenantA })
+      await forgot(tenantA, seeker)
+      const token = lastToken()
+
+      const result = await native('POST', 'reset-password', { password: 'brand new password', token })
+      expect(result.status).toBe(403)
+      expect((await login(tenantA, seeker, 'brand new password')).status).toBe(401)
+
+      // The site's own flow still spends the token.
+      expect((await reset(tenantA, token, 'brand new password')).status).toBe(200)
+      expect((await login(tenantA, seeker, 'brand new password')).status).toBe(200)
+    })
+
+    it("does not let Payload's verify route confirm a site account, with or without a password", async () => {
+      const email = newEmail('seeker')
+      await register(tenantA, email)
+      const token = lastToken()
+
+      const result = await native('GET', `verify/${token}`)
+      expect(result.status).toBe(403)
+      expect((await payload.db.findOne({ collection: 'users', where: { email: { equals: email } } }) as any)._verified).toBe(false)
+
+      // Still usable, once, on the site, which asks for the password.
+      expect((await post(tenantA, 'verify-email', { password: PASSWORD, token })).status).toBe(200)
+    })
+
+    it('rate limits the routes per address and per visitor, for everyone', async () => {
+      const seeker = await createUser({ tenant: tenantA })
+      const staff = await createUser({ role: 'tenant-admin', tenant: tenantA })
+      limiter = createMemoryRateLimiter({ limit: 3, windowMs: 60_000 })
+
+      // One address from many visitors.
+      const byAddress: number[] = []
+      for (let attempt = 0; attempt < 5; attempt++) {
+        byAddress.push((await nativeLogin(staff, 'guess', `198.51.100.${attempt}`)).status)
+      }
+      expect(byAddress).toEqual([401, 401, 401, 429, 429])
+
+      // One visitor, many addresses.
+      limiter = createMemoryRateLimiter({ limit: 3, windowMs: 60_000 })
+      const byVisitor: number[] = []
+      for (let attempt = 0; attempt < 5; attempt++) {
+        byVisitor.push((await nativeLogin(attempt % 2 ? seeker : newEmail('x'), 'guess', '198.51.100.99')).status)
+      }
+      expect(byVisitor).toEqual([401, 401, 401, 429, 429])
+
+      limiter = createMemoryRateLimiter({ limit: 1, windowMs: 60_000 })
+      expect((await native('POST', 'forgot-password', { email: seeker })).status).toBe(200)
+      const limited = await native('POST', 'forgot-password', { email: seeker })
+      expect(limited.status).toBe(429)
+    })
+
+    it('does not share a budget with the site endpoints', async () => {
+      const seeker = await createUser({ tenant: tenantA })
+      limiter = createMemoryRateLimiter({ limit: 1, windowMs: 60_000 })
+
+      expect((await login(tenantA, seeker, PASSWORD, { ip: '203.0.113.77' })).status).toBe(200)
+      expect((await nativeLogin(seeker, PASSWORD, '203.0.113.77')).status).toBe(401)
+    })
+
+    it('still lets Payload create users only for a super admin', async () => {
+      const result = await native('POST', '', { email: newEmail('x'), password: PASSWORD })
+      expect([401, 403]).toContain(result.status)
     })
   })
 })

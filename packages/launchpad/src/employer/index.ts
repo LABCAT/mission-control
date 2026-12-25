@@ -237,7 +237,7 @@ export const registerSeeker = async (
 
 export type VerifyEmailResult =
   | { ok: true }
-  | { error: 'invalid_password' | 'invalid_token' | 'rate_limited' | 'unavailable' }
+  | { error: 'invalid_password' | 'invalid_token' | 'rate_limited' | 'token_expired' | 'unavailable' }
 
 /**
  * Confirms the address with the emailed token and the password the owner chooses (S-075, PJ-144).
@@ -252,7 +252,36 @@ export const verifySeekerEmail = async (
   if (status === 200) return { ok: true }
   if (status === 429) return { error: 'rate_limited' }
   if (codeOf(body) === 'invalid_password') return { error: 'invalid_password' }
+  // PJ-149: the link is older than seven days; the page offers a new one.
+  if (codeOf(body) === 'token_expired') return { error: 'token_expired' }
   if (status === 400 || codeOf(body) === 'invalid_token') return { error: 'invalid_token' }
+
+  return { error: 'unavailable' }
+}
+
+export type ResendVerificationResult =
+  | { ok: true }
+  | { error: 'invalid_request' | 'rate_limited' | 'turnstile_failed' | 'unavailable' }
+
+/**
+ * Asks for a new verification link (PJ-149). The CMS answers 202 whether or not the address has an
+ * account waiting to be confirmed, so nothing here can tell the two apart.
+ */
+export const resendVerificationEmail = async (
+  client: SignInClient,
+  input: { email: string; ip?: null | string; turnstileToken: string },
+): Promise<ResendVerificationResult> => {
+  const { body, status } = await call(
+    client,
+    'account/resend-verification',
+    { email: input.email, turnstileToken: input.turnstileToken },
+    input.ip,
+  )
+
+  if (status === 202) return { ok: true }
+  if (status === 429) return { error: 'rate_limited' }
+  if (codeOf(body) === 'turnstile_failed') return { error: 'turnstile_failed' }
+  if (status === 400) return { error: 'invalid_request' }
 
   return { error: 'unavailable' }
 }

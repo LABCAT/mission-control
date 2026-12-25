@@ -9,6 +9,7 @@ import {
   REGISTER_PATH,
   registerSeeker,
   requestEmployerSignup,
+  resendVerificationEmail,
   RESET_PASSWORD_PATH,
   resetSeekerPassword,
   respondToJoinRequest,
@@ -242,6 +243,29 @@ export const handleVerifyEmail = async (request: Request, env: EmployerEnv): Pro
   }
 
   return redirect(withQuery(VERIFY_EMAIL_PATH, { done: '1' }))
+}
+
+/**
+ * The verification page's "send me a new link" form (PJ-149). It posts the address and the
+ * Turnstile token; the page says the same thing whether or not the address has an account to
+ * confirm.
+ */
+export const handleResendVerification = async (request: Request, env: EmployerEnv): Promise<Response> => {
+  const opened = await open(request, env)
+  if ('response' in opened) return opened.response
+  const { client, form } = opened
+
+  const email = field(form, 'email', 254).toLowerCase()
+  if (!email) return redirect(withQuery(VERIFY_EMAIL_PATH, { error: 'resend_invalid_request' }))
+
+  const result = await resendVerificationEmail(client, {
+    email,
+    ip: visitorIP(request),
+    turnstileToken: field(form, 'cf-turnstile-response', 2048),
+  })
+  if ('error' in result) return redirect(withQuery(VERIFY_EMAIL_PATH, { error: `resend_${result.error}` }))
+
+  return redirect(withQuery(VERIFY_EMAIL_PATH, { resent: '1' }))
 }
 
 /**

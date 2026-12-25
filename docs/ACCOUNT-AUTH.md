@@ -27,12 +27,13 @@ content-type: application/json
 | `logout` | POST | – | `200 { ok: true }` |
 | `register` | POST | `email`, `password`, `cf-turnstile-response`, `firstName?`, `lastName?` | `202 { ok: true }` |
 | `verify-email` | POST | `token`, `password` | `200 { ok: true }` |
+| `resend-verification` | POST | `email`, `cf-turnstile-response` | `202 { ok: true }` |
 | `forgot-password` | POST | `email` | `200 { ok: true }` |
 | `reset-password` | POST | `token`, `password` | `200 { ok: true }` |
 
 `user` is `{ id, email, firstName, lastName, role }`, where `role` is the user's role on this tenant (`seeker` or `employer`).
 
-Errors are `{ error: { code, message } }`. Codes: `invalid_site_key` (401), `tenant_mismatch` (403), `tenant_not_found` (404), `invalid_credentials` (401), `invalid_code` (400), `turnstile_failed` (400), `email_not_verified` (403), `not_authenticated` (401), `invalid_token` (400), `invalid_password` (400), `invalid_request` (400), `too_many_requests` (429, with `Retry-After`).
+Errors are `{ error: { code, message } }`. Codes: `invalid_site_key` (401), `tenant_mismatch` (403), `tenant_not_found` (404), `invalid_credentials` (401), `invalid_code` (400), `turnstile_failed` (400), `email_not_verified` (403), `not_authenticated` (401), `invalid_token` (400), `token_expired` (400), `invalid_password` (400), `invalid_request` (400), `too_many_requests` (429, with `Retry-After`).
 
 Passwords are 8 to 128 characters.
 
@@ -57,9 +58,17 @@ The CMS never sets a cookie. The site does, from the `login` response:
 
 - **Tenant isolation.** A user can sign in only on a tenant they are a member of, in a role that may use the site (`seeker`, `employer`). Someone from tenant A who tries tenant B gets the same `invalid_credentials` as a wrong password, and their password is never checked there. A token from tenant A is rejected by `me` on tenant B. Super-admins, tenant-admins and editors use the admin, not the site. An email address is one account for the whole platform, so a person who has an account on one tenant cannot register on another tenant with it yet.
 - **Login is Payload's login.** `login` calls `payload.login`, so `beforeLogin` hooks (the WordPress legacy hash upgrade, PJ-34) and Payload's lockout (5 failed attempts) apply. There is no separate password check.
-- **Seekers.** `register` always creates a user with the `seeker` role on this tenant and nothing else, whatever else the body says. Users are created unverified and cannot sign in until `verify-email` succeeds (`403 email_not_verified`). `verify-email` takes a new password and sets it as the confirmation succeeds, replacing the one given at registration, so only the person who can read the inbox knows the password (a bad password is `400 invalid_password` and the token is not spent). Payload's verification token is single-use. Registering again with an address that is already in use answers `202` and creates nothing, so an address cannot be probed; if that account is an unverified seeker on this tenant, the verification email is sent again. Users created in the admin or by scripts are verified at creation.
+- **Seekers.** `register` always creates a user with the `seeker` role on this tenant and nothing else, whatever else the body says. Users are created unverified and cannot sign in until `verify-email` succeeds (`403 email_not_verified`). `verify-email` takes a new password and sets it as the confirmation succeeds, replacing the one given at registration, so only the person who can read the inbox knows the password (a bad password is `400 invalid_password` and the token is not spent). Payload's verification token is single-use, and it works for **7 days** from when it was sent (PJ-149): after that `verify-email` answers `400 token_expired`, the account stays unverified, and the page offers `resend-verification`. That endpoint checks Turnstile and the rate limit like `register`, answers `202` whether or not the address has an unverified account on this tenant, and sends a new link (a new token; the old one stops working) at most once a minute. The send time is `users.verificationSentAt`, never in an API response; a token with no recorded time counts as expired. Registering again with an address that is already in use answers `202` and creates nothing, so an address cannot be probed; if that account is an unverified seeker on this tenant, the verification email is sent again. Users created in the admin or by scripts are verified at creation.
 - **Seekers have no admin or content access.** A user whose only role is `seeker` cannot open the admin, can read only their own user, and has no access to tenant content (media, folders, tags).
 - **Forgot and reset.** `forgot-password` always answers `200` and only sends mail to a member of this tenant. The reset token lasts an hour and works once: using it also signs out every open session. A token from another tenant is `invalid_token`.
+
+## Payload's own auth routes (PJ-150)
+
+Payload mounts `/api/users/login`, `forgot-password`, `reset-password` and `verify/:token` itself. They need no site key and no Turnstile, so the plugin puts a guard in front of each (`account-security.ts`):
+
+- Every call is rate limited with the same limiter as the site endpoints (per visitor, and per address for login and forgot-password), under its own keys, so admin sign-in does not use up a visitor's site budget.
+- A user whose tenant memberships are all site roles (seeker, employer) gets the answer a wrong password, an unknown token or a sent email would get, and nothing happens. They use the site endpoints, so the password chosen at verification, the 7-day expiry and Turnstile cannot be skipped.
+- Everyone else (site managers, editors, super admins) goes straight on to Payload, so admin login and the admin's password reset still work. A view-as session still gets Payload's own 403.
 
 ## Sessions and Keep me signed in (PJ-109)
 

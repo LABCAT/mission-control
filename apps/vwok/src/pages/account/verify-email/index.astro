@@ -10,10 +10,12 @@ import Container from '@labcat2020/rocketship/components/Container'
 import Field from '@labcat2020/rocketship/components/Field'
 import Input from '@labcat2020/rocketship/components/Input'
 import Label from '@labcat2020/rocketship/components/Label'
+import Turnstile from '@mission-control/launchpad/components/Turnstile'
 import { SIGN_IN_PATH } from '@mission-control/launchpad/sign-in'
 
 import SiteLayout from '../../../layouts/SiteLayout.astro'
 import { siteTenant } from '../../../brand'
+import { siteEnv, turnstileSiteKey } from '../../../env'
 
 export const prerender = false
 
@@ -23,11 +25,22 @@ Astro.response.headers.set('referrer-policy', 'origin')
 // The token is only ever put back into the form, never printed.
 const token = (Astro.url.searchParams.get('token') ?? '').slice(0, 200)
 const error = Astro.url.searchParams.get('error')
+// Offer a new link whenever the old one cannot be used, and after a failed request for one.
+const offerResend = error === 'token_expired' || error === 'invalid_token' || (error?.startsWith('resend_') ?? false)
 const done = Astro.url.searchParams.get('done') === '1'
+const resent = Astro.url.searchParams.get('resent') === '1'
+// A Worker binding, not a build-time variable: read it the way the register page does.
+const siteKey = turnstileSiteKey(await siteEnv())
 const messages: Record<string, string> = {
   invalid_password: 'Use a password of 8 to 128 characters.',
   password_mismatch: 'The two passwords are not the same.',
-  invalid_token: 'This link is invalid, has expired or was already used. Create your account again to get a new one.',
+  invalid_token: 'This link is not valid or was already used. Ask for a new one below.',
+  // PJ-149: links work for seven days, then the person asks for another.
+  token_expired: 'This link has expired. Links work for 7 days. Enter your email address to get a new one.',
+  resend_invalid_request: 'Enter a valid email address.',
+  resend_rate_limited: 'Too many attempts. Wait a minute and try again.',
+  resend_turnstile_failed: 'Complete the verification and try again.',
+  resend_unavailable: 'Something went wrong. Try again in a few minutes.',
   rate_limited: 'Too many attempts. Wait a minute and try again.',
   unavailable: 'Something went wrong. Try again in a few minutes.',
 }
@@ -37,6 +50,14 @@ const messages: Record<string, string> = {
   <Container>
     <h1>Confirm your email</h1>
     {error && messages[error] && <p role="alert">{messages[error]}</p>}
+    {
+      resent ? (
+        <p role="status">
+          Check your email. If that address has an account waiting to be confirmed, we have sent a new link. It works for 7
+          days.
+        </p>
+      ) : null
+    }
     {
       done ? (
         <p role="status">
@@ -57,7 +78,19 @@ const messages: Record<string, string> = {
           <Button type="submit">Confirm my email</Button>
         </form>
       ) : (
-        !error && <p>Open the link in your verification email to confirm your address.</p>
+        !error && !resent && <p>Open the link in your verification email to confirm your address.</p>
+      )
+    }
+    {
+      offerResend && !resent && (
+        <form action="/account/verify-email/resend" method="post">
+          <Field>
+            <Label for="resend-email">Email address</Label>
+            <Input autocomplete="email" id="resend-email" inputmode="email" name="email" required type="email" />
+          </Field>
+          {siteKey && <Turnstile action="resend-verification" siteKey={siteKey} />}
+          <Button type="submit">Send me a new link</Button>
+        </form>
       )
     }
   </Container>
