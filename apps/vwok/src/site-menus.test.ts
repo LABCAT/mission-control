@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
+import { bumpContentVersions, createMemoryContentVersionStore } from '@mission-control/content-cache'
+
 import { siteLegal, siteMenus } from './site-menus'
 
 const docs = {
@@ -50,5 +52,53 @@ describe('siteLegal @S-310', () => {
   it('names none without a CMS, and when the read fails', async () => {
     expect(await siteLegal({ clientFor: () => null, read: async () => ({}) })).toEqual([])
     expect(await siteLegal({ clientFor: () => clientOf(async () => Promise.reject(new Error('down'))), read })).toEqual([])
+  })
+})
+
+describe('menus and legal links follow the content version @S-002 @S-240', () => {
+  const memoryCache = () => {
+    const entries = new Map<string, Response>()
+    return {
+      match: async (request: Request) => entries.get(request.url)?.clone(),
+      put: async (request: Request, response: Response) => void entries.set(request.url, response.clone()),
+    }
+  }
+  const read = async () => ({ CMS_URL: 'https://cms.example', SITE_KEY: 'key' })
+
+  it('reads the menus again after a content write bumps the version', async () => {
+    const cache = memoryCache()
+    const store = createMemoryContentVersionStore()
+    let label = 'Old'
+    const clientFor = () =>
+      clientOf(async (collection) =>
+        collection === 'menus' ? [{ id: 1, items: [{ label, linkType: 'custom', url: '/jobs' }], location: 'primary', name: 'Main' }] : [],
+      )
+
+    const first = await siteMenus({ cache, clientFor, read, store })
+    expect(first[0]?.links[0]?.label).toBe('Old')
+
+    label = 'New'
+    await bumpContentVersions(store, ['vwok'])
+
+    expect((await siteMenus({ cache, clientFor, read, store }))[0]?.links[0]?.label).toBe('New')
+  })
+
+  it('reads the legal pages again after a content write bumps the version', async () => {
+    const cache = memoryCache()
+    const store = createMemoryContentVersionStore()
+    let status = 'draft'
+    const clientFor = () =>
+      clientOf(async (collection) =>
+        collection === 'pages'
+          ? [{ id: 1, role: 'home', title: 'Home' }, { _status: status, id: 2, parent: 1, slug: 'terms', title: 'Terms' }]
+          : [],
+      )
+
+    expect(await siteLegal({ cache, clientFor, read, store })).toEqual([])
+
+    status = 'published'
+    await bumpContentVersions(store, ['vwok'])
+
+    expect(await siteLegal({ cache, clientFor, read, store })).toEqual(['terms'])
   })
 })
