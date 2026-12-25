@@ -4,6 +4,7 @@ import { resolveLocale } from '@mission-control/launchpad/tenant/locale'
 
 import { siteTenant } from './brand'
 import { SITE_COLLECTIONS } from './site'
+import { FEED_JOBS } from '@mission-control/launchpad/redirects/legacy-map'
 
 /**
  * What the request path asks for. Three answers, because the home page has a static shell for a
@@ -44,5 +45,5 @@ export const pageRoute = async ({
 
   if (content.kind !== 'page') return { kind: 'not-found', menus: content.menus }
 
-  return { kind: 'page', menus: content.menus, view: pageView(content, { tenant: siteTenant }) }
+  return { kind: 'page', menus: content.menus, view: pageView(content, { rssHref: FEED_JOBS, tenant: siteTenant }) }
 }

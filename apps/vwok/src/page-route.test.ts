@@ -34,6 +34,19 @@ describe('page route', () => {
     expect(route.view.segments).toHaveLength(1)
   })
 
+  it('links the job feed from the latest-jobs block @S-408', async () => {
+    const home = [{ id: 1, layout: [{ blockType: 'latest-jobs' }], role: 'home', title: 'Home' }]
+    const own = {
+      findAll: async (collection: string) => (collection === 'pages' ? home : []) as never,
+      find: async () => ({ docs: [], totalDocs: 0 }) as never,
+    } as unknown as CmsClient
+    const route = await pageRoute({ cms: own, pathname: '/' })
+
+    expect(route.kind).toBe('page')
+    if (route.kind !== 'page') return
+    expect(route.view.latestJobs?.rssHref).toBe('/feed/jobs.xml')
+  })
+
   it('renders a nested page at /<parent>/<slug> @S-291', async () => {
     const route = await pageRoute({ cms, pathname: '/about/team' })
 
