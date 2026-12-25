@@ -4901,6 +4901,33 @@ stories:
       - packages/payload-jobs/src/index.test.ts
 
   - id: S-401
+    area: Security
+    role: super admin
+    story: "A pre-launch security review closes the gaps found in tenant isolation, account sign-in and public forms."
+    steps:
+      - "As an employer or seeker, list the users of the site over the API."
+      - "Register an address you do not own with a password, then sign in to it by emailed code as the owner."
+      - "Post a contact form with a very long answer, or a very large body."
+      - "Request any page and read its headers."
+      - "Accept an organisation invite with an address someone else pre-registered; open a job's apply page signed out."
+      - "Sign up repeatedly naming one existing organisation."
+    expected: "A site account reads only its own user record, staff keep the tenant-scoped read. The password set before the address was proven stops working once the owner signs in by code. A form answer over 10,000 characters or a post over 100 KB is refused and nothing is stored. A list answer counts every part toward the cap, a nested answer is refused, and the post is measured in bytes. Confirming an address through an invite or the emailed verification link (which asks for a password) also replaces a password set before it was proven. Every page answer carries X-Frame-Options and X-Content-Type-Options. The apply page sends a signed-out visitor to sign in with returnTo, which the sign-in page reads back. An organisation owner is asked about a possible duplicate at most 3 times a day."
+    settings: []
+    mvp: true
+    status: built
+    tests:
+      - apps/cms/src/users-access.test.ts
+      - packages/payload-jobs/src/sign-in.test.ts
+      - packages/payload-jobs/src/forms.integration.test.ts
+      - apps/vwok/src/contact-form.test.ts
+      - apps/vwok/src/security-headers.test.ts
+      - packages/payload-jobs/src/security.integration.test.ts
+      - packages/payload-jobs/src/employer-signup.integration.test.ts
+      - packages/launchpad/src/jobs/apply.test.ts
+      - packages/payload-jobs/src/account-auth.test.ts
+      - apps/vwok/src/employer-handlers.test.ts
+
+  - id: S-402
     area: Platform
     role: super admin
     story: "The database and the uploaded files are copied every day to a bucket on another provider, encrypted, and old copies are pruned to 7 daily, 4 weekly and 12 monthly."
@@ -4929,7 +4956,7 @@ stories:
       - packages/payload-backups/src/backup.integration.test.ts
       - packages/payload-backups/src/plugin.integration.test.ts
 
-  - id: S-402
+  - id: S-403
     area: Admin
     role: super admin
     story: "A super admin sees the last backups, their sizes and any failure on one admin page, downloads a run's encrypted export, and can start a backup now."
@@ -4945,7 +4972,7 @@ stories:
       - packages/payload-backups/src/plugin.integration.test.ts
       - apps/cms/src/import-map.test.ts
 
-  - id: S-403
+  - id: S-404
     area: Platform
     role: super admin
     story: "A super admin restores the newest backup into an empty database and an empty bucket, and the site works as it did."

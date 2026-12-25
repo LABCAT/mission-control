@@ -51,7 +51,7 @@ describe('payloadBackups plugin', () => {
     await harness?.destroy()
   })
 
-  it('registers the run log, endpoints, admin page and hourly task, and the page is in the import map @S-402', async () => {
+  it('registers the run log, endpoints, admin page and hourly task, and the page is in the import map @S-403', async () => {
     expect(payload.config.collections.map((c) => c.slug)).toContain('backup-runs')
     expect(payload.config.endpoints!.map((e) => `${e.method} ${e.path}`)).toEqual(
       expect.arrayContaining(['get /backups/status', 'post /backups/run', 'get /backups/download']),
@@ -61,7 +61,7 @@ describe('payloadBackups plugin', () => {
     expect(task.schedule).toEqual([{ cron: '0 0 * * * *', queue: 'hourly' }])
   })
 
-  it('is off and harmless until configured: the hourly task writes nothing @S-401', async () => {
+  it('is off and harmless until configured: the hourly task writes nothing @S-402', async () => {
     env = {}
     const task = payload.config.jobs.tasks!.find((t) => t.slug === BACKUP_TASK_SLUG)!
     await expect((task.handler as (a: unknown) => Promise<unknown>)({ req: { payload } })).resolves.toEqual({ output: {} })
@@ -69,7 +69,7 @@ describe('payloadBackups plugin', () => {
     expect(fake.requests).toHaveLength(0)
   })
 
-  it('answers only super admins @S-402', async () => {
+  it('answers only super admins @S-403', async () => {
     expect((await call('/backups/status', 'get', null)).status).toBe(401)
     for (const [path, method] of [['/backups/status', 'get'], ['/backups/run', 'post'], ['/backups/download', 'get']] as const) {
       expect((await call(path, method, user('user'))).status, path).toBe(403)
@@ -78,7 +78,7 @@ describe('payloadBackups plugin', () => {
     expect((await payload.count({ collection: 'backup-runs', overrideAccess: true })).totalDocs).toBe(0)
   })
 
-  it('shows what is missing while unconfigured, and refuses to run @S-402', async () => {
+  it('shows what is missing while unconfigured, and refuses to run @S-403', async () => {
     const status = await call('/backups/status', 'get', user('super-admin'))
     expect(status.status).toBe(200)
     expect(status.body).toMatchObject({ configured: false, runs: [] })
@@ -86,7 +86,7 @@ describe('payloadBackups plugin', () => {
     expect((await call('/backups/run', 'post', user('super-admin'))).status).toBe(409)
   })
 
-  it('backs up now, lists the run with sizes and hands out time-limited download links @S-402', async () => {
+  it('backs up now, lists the run with sizes and hands out time-limited download links @S-403', async () => {
     env = {
       BACKUP_ENCRYPTION_KEY: generateBackupKey(),
       BACKUP_S3_ACCESS_KEY_ID: 'id',
@@ -120,7 +120,7 @@ describe('payloadBackups plugin', () => {
     expect((await call('/backups/download', 'get', user('user'), `run=${runId}`)).status).toBe(403)
   })
 
-  it('emails the configured address and the extra recipients when a run fails @S-402', async () => {
+  it('emails the configured address and the extra recipients when a run fails @S-403', async () => {
     env = { ...env, BACKUP_ALERT_EMAIL: 'founder@example.com' }
     fake.state.failAll = true
     for (let i = 0; i < 3; i++) await call('/backups/run', 'post', user('super-admin'))

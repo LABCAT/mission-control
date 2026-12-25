@@ -36,7 +36,7 @@ export const applyPath = (slug: string): string => `/jobs/${encodeURIComponent(s
 
 /** Where a guest signs in, with the page to come back to. Only a local path is ever returned to. */
 export const signInPath = (returnTo: string, signIn = '/account/sign-in'): string =>
-  `${signIn}?return=${encodeURIComponent(returnTo.startsWith('/') && !returnTo.startsWith('//') ? returnTo : '/')}`
+  `${signIn}?returnTo=${encodeURIComponent(returnTo.startsWith('/') && !returnTo.startsWith('//') && !returnTo.includes('\\') ? returnTo : '/')}`
 
 export type ApplyFieldError = { field: string; message: string }
 

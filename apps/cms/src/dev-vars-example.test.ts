@@ -12,7 +12,7 @@ describe('.dev.vars.example documents the secrets the config reads @S-324', () =
     expect(example).toMatch(/^# TURNSTILE_SECRET_KEY=$/m)
   })
 
-  it('lists every BACKUP_ variable the backups read, commented out so nothing is required @S-401', () => {
+  it('lists every BACKUP_ variable the backups read, commented out so nothing is required @S-402', () => {
     expect(config).toContain('BACKUP_ENV_NAMES')
     for (const name of [
       'BACKUP_S3_ENDPOINT',

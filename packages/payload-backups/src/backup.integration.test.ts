@@ -91,14 +91,14 @@ describe('backup run, resume, retention and restore', () => {
     await target?.destroy()
   })
 
-  it('does nothing, and writes nothing, until configured @S-401', async () => {
+  it('does nothing, and writes nothing, until configured @S-402', async () => {
     const outcome = await stepBackup(source.payload, runtime({ config: () => null }), { budgetMs: 5000, trigger: 'manual' })
     expect(outcome.state).toBe('unconfigured')
     expect((await source.payload.count({ collection: 'backup-runs' })).totalDocs).toBe(0)
     expect(fake.requests).toHaveLength(0)
   })
 
-  it('waits for the configured hour, then resumes across ticks until the manifest is written @S-401', async () => {
+  it('waits for the configured hour, then resumes across ticks until the manifest is written @S-402', async () => {
     clock = new Date('2027-01-10T09:00:00Z')
     fake.state.clock = () => clock
     expect((await stepBackup(source.payload, runtime(), { budgetMs: 5000, trigger: 'schedule' })).state).toBe('idle')
@@ -128,7 +128,7 @@ describe('backup run, resume, retention and restore', () => {
     expect((await stepBackup(source.payload, runtime(), { budgetMs: 5000, trigger: 'schedule' })).state).toBe('idle')
   }, 120_000)
 
-  it('encrypts everything it uploads: no personal data in any object @S-401', async () => {
+  it('encrypts everything it uploads: no personal data in any object @S-402', async () => {
     expect(fake.objects.size).toBeGreaterThan(5)
     for (const [key, object] of fake.objects) {
       const text = new TextDecoder('latin1').decode(object.body)
@@ -155,7 +155,7 @@ describe('backup run, resume, retention and restore', () => {
     await expect(readBackupPart(s3, await importBackupKey(generateBackupKey()), usersPart)).rejects.toThrow(/different/)
   })
 
-  it('syncs only new or changed files on the next run @S-401', async () => {
+  it('syncs only new or changed files on the next run @S-402', async () => {
     const encryptedPuts = () => fake.requests.filter((r) => r.method === 'PUT' && r.url.pathname.includes('/files/')).length
     const before = encryptedPuts()
     r2.put('logos/new.png', new Uint8Array([9, 9]), new Date('2027-01-11T00:00:00Z'))
@@ -169,7 +169,7 @@ describe('backup run, resume, retention and restore', () => {
     expect(latest).toMatchObject({ filesChecked: 3, filesCopied: 2, status: 'succeeded' })
   }, 60_000)
 
-  it('copies a large file in encrypted parts and aborts a half-done upload on failure @S-401', async () => {
+  it('copies a large file in encrypted parts and aborts a half-done upload on failure @S-402', async () => {
     const big = new Uint8Array(17 * 1024 * 1024).map((_, i) => i % 253)
     r2.put('zzz/big.bin', big, new Date('2027-01-12T00:00:00Z'))
     clock = new Date('2027-01-12T15:00:00Z')
@@ -181,7 +181,7 @@ describe('backup run, resume, retention and restore', () => {
     expect(fake.uploads.size).toBe(0)
   }, 120_000)
 
-  it('marks a run partial and emails when a file cannot be copied, and fails after repeated errors @S-401', async () => {
+  it('marks a run partial and emails when a file cannot be copied, and fails after repeated errors @S-402', async () => {
     mails.length = 0
     r2.put('zzz/zzz-too-big.bin', new Uint8Array(100), new Date('2027-01-13T00:00:00Z'))
     clock = new Date('2027-01-13T15:00:00Z')
@@ -213,7 +213,7 @@ describe('backup run, resume, retention and restore', () => {
     expect(JSON.stringify([failed.error, mails])).not.toContain(ENV.BACKUP_ENCRYPTION_KEY)
   }, 120_000)
 
-  it('purges what retention no longer keeps, only under its own run folders @S-401', async () => {
+  it('purges what retention no longer keeps, only under its own run folders @S-402', async () => {
     // Run a daily backup for 30 more days using the retention window of 3 days / 1 week / 1 month.
     const policy = { daily: 3, monthly: 1, weekly: 1 }
     fake.objects.set('mission-control/files/keep-me', { body: new Uint8Array(1), lastModified: clock, metadata: {} })
@@ -241,7 +241,7 @@ describe('backup run, resume, retention and restore', () => {
     expect(fake.objects.has('other-tenant/db/20270101T000000Z-aaaaaa/manifest.json')).toBe(true)
   }, 60_000)
 
-  it('restores the newest backup into an empty database and bucket, relationships and globals included @S-403', async () => {
+  it('restores the newest backup into an empty database and bucket, relationships and globals included @S-404', async () => {
     const s3 = createS3({ ...resolveBackupConfig(ENV).config!.s3, fetch: fake.fetch })
     const target$ = fakeS3('restored')
     const filesTarget = createS3({ accessKeyId: 'a', bucket: 'restored', endpoint: 'https://r2.example.com', fetch: target$.fetch, region: 'auto', secretAccessKey: 'b' })

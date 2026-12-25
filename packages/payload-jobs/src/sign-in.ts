@@ -1,4 +1,4 @@
-import type { Endpoint, Payload, PayloadRequest } from 'payload'
+import type { CollectionSlug, Endpoint, Payload, PayloadRequest } from 'payload'
 
 import {
   AccountAuthError,
@@ -514,6 +514,16 @@ const verifyCode: Handler = async ({ options, req, tenant }) => {
   // Receiving the code proves the address, so it also confirms an account that was never verified.
   if ((user as { _verified?: boolean })._verified === false) {
     if (await confirmUserAddress(req.payload, options.usersSlug, user.id)) {
+      // PJ-144: whoever created the account chose its password before the address was proven, and
+      // may not be the owner of the address (anyone can register an address they do not own). The
+      // person who just proved it by receiving the code has not seen that password, so it is
+      // replaced by one nobody knows; they set their own in "sign-in options" or "forgot password".
+      await req.payload.update({
+        id: user.id,
+        collection: options.usersSlug as CollectionSlug,
+        data: { password: generateToken() } as never,
+        overrideAccess: true,
+      })
       await sendWelcomeEmail(req.payload, options, tenant, user)
     }
   }

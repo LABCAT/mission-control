@@ -4,7 +4,7 @@ import { resolveBackupConfig } from './config'
 import { createS3, S3Error } from './s3'
 import { fakeS3 } from './test/fakes'
 
-describe('s3 client @S-401', () => {
+describe('s3 client @S-402', () => {
   it('signs a presigned GET exactly as the AWS documentation example does', async () => {
     const s3 = createS3({
       accessKeyId: `AKIA${'IOSFODNN7EXAMPLE'}`, // the AWS documentation's example key, split so the secret scan skips it
@@ -57,7 +57,7 @@ describe('s3 client @S-401', () => {
   }, 15_000)
 })
 
-describe('backup configuration @S-401', () => {
+describe('backup configuration @S-402', () => {
   const full = {
     BACKUP_ENCRYPTION_KEY: 'k',
     BACKUP_S3_ACCESS_KEY_ID: 'id',

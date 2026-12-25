@@ -14,7 +14,7 @@ import {
 
 const bytes = (n: number) => Uint8Array.from({ length: n }, (_, i) => (i * 31 + 7) % 251)
 
-describe('backup encryption @S-401', () => {
+describe('backup encryption @S-402', () => {
   it('round trips empty, small, exact-chunk and multi-chunk data and predicts the size', async () => {
     const key = await importBackupKey(generateBackupKey())
     for (const n of [0, 1, 100, CHUNK_SIZE - 1, CHUNK_SIZE, CHUNK_SIZE + 1, CHUNK_SIZE * 3, CHUNK_SIZE * 3 + 17]) {

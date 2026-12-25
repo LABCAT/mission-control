@@ -4,7 +4,7 @@ import { selectRetained } from './retention'
 
 const at = (iso: string, id = iso) => ({ at: new Date(iso), id })
 
-describe('backup retention @S-401', () => {
+describe('backup retention @S-402', () => {
   it('keeps the newest run of each of the last 7 days, 4 weeks and 12 months, and nothing else', () => {
     // One run a day for 400 days up to 2027-01-15.
     const runs = Array.from({ length: 400 }, (_, i) => {

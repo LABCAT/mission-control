@@ -9,6 +9,7 @@ import {
   type SanitizedConfig,
 } from 'payload'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { OWNER_ASKS_PER_DAY } from './employer-signup'
 
 import {
   accountUserHooks,
@@ -527,6 +528,19 @@ describe('employer sign-up (PJ-29)', () => {
       expect(codes.at(-1)!.to).toBe(email)
     })
 
+    it('asks one owner at most a few times a day, however many sign-ups name the organisation (PJ-144) @S-401', async () => {
+      const existing = await ownerOf(tenantA, { organisationName: 'Port Vila Bakery' })
+      mails.length = 0
+
+      for (let attempt = 0; attempt < OWNER_ASKS_PER_DAY + 2; attempt += 1) {
+        const result = await signUp(tenantA, { email: newEmail('copy'), organisationName: 'Port Vila Bakery' })
+        expect(result.status).toBe(202)
+      }
+
+      expect(mailsOf('organisation-join-request')).toHaveLength(OWNER_ASKS_PER_DAY)
+      expect(mailsOf('organisation-join-request').every((mail) => mail.to === existing.email)).toBe(true)
+    })
+
     it('only matches inside the tenant @S-062', async () => {
       await ownerOf(tenantB, { organisationName: 'Island Hotel' })
       mails.length = 0
@@ -737,6 +751,27 @@ describe('employer sign-up (PJ-29)', () => {
       // Spent once.
       const again = await post(tenantA, 'organisation/invites/accept', { token: tokenOf(mail.doc.inviteLink) })
       expect(again.status).toBe(400)
+    })
+
+    it('replaces a password chosen before the address was proven when the invite confirms it (PJ-144) @S-401', async () => {
+      const owner = await ownerOf(tenantA)
+      const email = newEmail('prechosen')
+      // An unverified employer with no organisation yet, whose password someone else chose.
+      await payload.create({
+        collection: 'users',
+        context: { missionControlAccountSignup: true },
+        data: { email, password: 'chosen by a stranger', role: 'user', tenants: [{ role: 'employer', tenant: tenantA.id }] } as never,
+        disableVerificationEmail: true,
+        ...system,
+      })
+
+      await invite(tenantA, owner.token, { email })
+      const accepted = await post(tenantA, 'organisation/invites/accept', { token: tokenOf(lastMail('organisation-invite').doc.inviteLink) })
+      expect(accepted.status).toBe(200)
+
+      await expect(
+        payload.login({ collection: 'users', data: { email, password: 'chosen by a stranger' }, overrideAccess: true }),
+      ).rejects.toThrow()
     })
 
     it('is for owners only, never for a member or a signed-out visitor @S-392', async () => {

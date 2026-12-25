@@ -22,7 +22,7 @@ describe('admin import map @S-116', () => {
     expect(map, 'run pnpm generate:importmap in apps/cms').toContain(`"${ALERT_RUNS_NOTICE_COMPONENT_PATH}"`)
   })
 
-  it('has an entry for the backups status page @S-402', () => {
+  it('has an entry for the backups status page @S-403', () => {
     const map = readFileSync(new URL('./app/_payload/importMap.js', import.meta.url), 'utf8')
 
     expect(map, 'run pnpm generate:importmap in apps/cms').toContain(`"${BACKUPS_VIEW_COMPONENT_PATH}"`)

@@ -235,17 +235,23 @@ export const registerSeeker = async (
   return { error: 'unavailable' }
 }
 
-export type VerifyEmailResult = { ok: true } | { error: 'invalid_token' | 'rate_limited' | 'unavailable' }
+export type VerifyEmailResult =
+  | { ok: true }
+  | { error: 'invalid_password' | 'invalid_token' | 'rate_limited' | 'unavailable' }
 
-/** Confirms the address with the emailed token (S-075). The CMS spends the token. */
+/**
+ * Confirms the address with the emailed token and the password the owner chooses (S-075, PJ-144).
+ * The CMS replaces the password set at registration and spends the token.
+ */
 export const verifySeekerEmail = async (
   client: SignInClient,
-  input: { ip?: null | string; token: string },
+  input: { ip?: null | string; password: string; token: string },
 ): Promise<VerifyEmailResult> => {
-  const { body, status } = await call(client, 'account/verify-email', { token: input.token }, input.ip)
+  const { body, status } = await call(client, 'account/verify-email', { password: input.password, token: input.token }, input.ip)
 
   if (status === 200) return { ok: true }
   if (status === 429) return { error: 'rate_limited' }
+  if (codeOf(body) === 'invalid_password') return { error: 'invalid_password' }
   if (status === 400 || codeOf(body) === 'invalid_token') return { error: 'invalid_token' }
 
   return { error: 'unavailable' }
