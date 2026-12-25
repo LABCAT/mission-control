@@ -649,3 +649,27 @@ describe('collection slug overrides', () => {
     )
   })
 })
+
+describe('content version hooks on the host collections @S-240', () => {
+  it('bumps the site when a form, a document or a media file is written', async () => {
+    const result = await payloadJobs({ accountAuth: false, contentVersions: { store: () => undefined }, tenancy: 'multi' })({
+      ...multiConfig,
+      collections: [
+        ...(multiConfig.collections ?? []),
+        { slug: 'media', fields: [] },
+        { slug: 'documents', fields: [] },
+        { slug: 'forms', fields: [] },
+        { slug: 'form-submissions', fields: [] },
+      ],
+    } as Config)
+
+    const hooked = (slug: string) =>
+      result.collections?.find((collection) => collection.slug === slug)?.hooks?.afterChange?.length ?? 0
+
+    expect(hooked('media')).toBeGreaterThan(0)
+    expect(hooked('documents')).toBeGreaterThan(0)
+    expect(hooked('forms')).toBeGreaterThan(0)
+    // Submissions are private and never on a page.
+    expect(hooked('form-submissions')).toBe(0)
+  })
+})

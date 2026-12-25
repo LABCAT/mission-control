@@ -1280,7 +1280,17 @@ const jobBoardPlugin =
         ...emailCollections,
         ],
         cacheInvalidation,
-        cachedContentSlugs,
+        new Set([
+          ...cachedContentSlugs,
+          // mission-control: what the host's own collections put on a page: the forms a Form block
+          // draws, the documents a job links, and the media a logo or banner shows (PJ-154).
+          // Submissions are private and stay out.
+          ...(formsOptions && hostSlugs.has(formsSlug) ? [formsSlug] : []),
+          ...(documentsSlug && hostSlugs.has(documentsSlug) ? [documentsSlug] : []),
+          ...(mediaSlug && hostSlugs.has(mediaSlug) ? [mediaSlug] : []),
+        ]),
+        // Media has no tenant field, so a write to it bumps every tenant's site.
+        new Set(mediaSlug && hostSlugs.has(mediaSlug) ? [mediaSlug] : []),
       ),
       jobs: tasksWithExpiry,
       custom: {

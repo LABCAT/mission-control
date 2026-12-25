@@ -155,9 +155,10 @@ const bumpDoc = async (
   options: ContentVersionOptions,
   doc: unknown,
   previous: unknown,
+  everyTenant = false,
 ): Promise<void> => {
   try {
-    await bumpDocScopes(req, options, doc, previous)
+    await bumpDocScopes(req, options, doc, previous, everyTenant)
   } catch {
     // A tenant lookup that fails must not fail the content write that triggered it.
   }
@@ -168,8 +169,26 @@ const bumpDocScopes = async (
   options: ContentVersionOptions,
   doc: unknown,
   previous: unknown,
+  everyTenant = false,
 ): Promise<void> => {
   const tenantsSlug = options.tenantsSlug ?? 'tenants'
+
+  if (everyTenant) {
+    // A document with no tenant field (an upload) can appear on any site, so every site drops its pages.
+    const { docs } = await req.payload.find({
+      collection: tenantsSlug as CollectionSlug,
+      depth: 0,
+      limit: 0,
+      overrideAccess: true,
+      pagination: false,
+      req,
+    })
+    const slugs = (docs as TenantDoc[]).map((tenant) => tenant.slug).filter((slug): slug is string => Boolean(slug))
+
+    await bumpScopes(req, options, [...slugs, ALL_CONTENT_SCOPE])
+    return
+  }
+
   const ids = [...new Set([docTenantID(doc), docTenantID(previous)].filter((id) => id !== null).map(String))]
   const slugs = await Promise.all(ids.map((id) => tenantSlug(req, tenantsSlug, id)))
 
@@ -197,7 +216,10 @@ const skipped = (options: ContentVersionOptions, write: ContentVersionWrite): bo
  * `afterChange` and `afterDelete` hooks for a tenant-scoped content collection. A tenant's own
  * site and every aggregate site drop their cached pages on any write.
  */
-export const contentVersionHooks = (options: ContentVersionOptions): {
+export const contentVersionHooks = (
+  options: ContentVersionOptions,
+  { everyTenant = false }: { everyTenant?: boolean } = {},
+): {
   afterChange: CollectionAfterChangeHook[]
   afterDelete: CollectionAfterDeleteHook[]
 } => ({
@@ -206,13 +228,13 @@ export const contentVersionHooks = (options: ContentVersionOptions): {
       // The view counter writes through here on every counted view and changes nothing a page shows
       // that is worth a version bump, so it never invalidates the tenant's cached pages.
       if (context?.[JOB_VIEWS_CONTEXT] === true) return doc
-      if (!skipped(options, { doc, operation, req })) await bumpDoc(req, options, doc, previousDoc)
+      if (!skipped(options, { doc, operation, req })) await bumpDoc(req, options, doc, previousDoc, everyTenant)
       return doc
     },
   ],
   afterDelete: [
     async ({ doc, req }) => {
-      await bumpDoc(req, options, doc, null)
+      await bumpDoc(req, options, doc, null, everyTenant)
       return doc
     },
   ],
@@ -222,8 +244,9 @@ export const contentVersionHooks = (options: ContentVersionOptions): {
 export const withContentVersions = (
   collection: CollectionConfig,
   options: ContentVersionOptions,
+  hookOptions: { everyTenant?: boolean } = {},
 ): CollectionConfig => {
-  const hooks = contentVersionHooks(options)
+  const hooks = contentVersionHooks(options, hookOptions)
 
   return {
     ...collection,
@@ -243,11 +266,15 @@ export const withContentVersionHooks = (
   collections: CollectionConfig[],
   options: ContentVersionOptions | undefined,
   slugs: ReadonlySet<string>,
+  /** Slugs with no tenant field (uploads): a write to one bumps every tenant's site. */
+  everyTenantSlugs: ReadonlySet<string> = new Set(),
 ): CollectionConfig[] =>
   options === undefined
     ? collections
     : collections.map((collection) =>
-        slugs.has(collection.slug) ? withContentVersions(collection, options) : collection,
+        slugs.has(collection.slug)
+          ? withContentVersions(collection, options, { everyTenant: everyTenantSlugs.has(collection.slug) })
+          : collection,
       )
 
 /**

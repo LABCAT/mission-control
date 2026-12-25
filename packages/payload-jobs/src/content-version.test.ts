@@ -293,6 +293,31 @@ describe('withContentVersionHooks @S-240', () => {
   })
 })
 
+describe('an upload with no tenant @S-240', () => {
+  it('bumps every tenant’s site, because the file may be on any of them', async () => {
+    const store = createMemoryContentVersionStore()
+    const req = {
+      payload: {
+        find: vi.fn(async () => ({ docs: Object.values(tenants) })),
+        findByID: vi.fn(async ({ id }: { id: number | string }) => tenants[String(id)] ?? null),
+      },
+    } as unknown as PayloadRequest
+    const [media] = withContentVersionHooks(
+      [{ slug: 'media' }] as unknown as CollectionConfig[],
+      optionsFor(store),
+      new Set(['media']),
+      new Set(['media']),
+    )
+    const [hook] = media?.hooks?.afterChange ?? []
+
+    await hook?.({ context: {}, doc: { id: 5 }, operation: 'update', previousDoc: { id: 5 }, req } as never)
+
+    expect(await read(store, 'vwok')).toBe('bumped')
+    expect(await read(store, 'hub')).toBe('bumped')
+    expect(await read(store, ALL_CONTENT_SCOPE)).toBe('bumped')
+  })
+})
+
 describe('site settings hooks @S-240', () => {
   it('bumps the tenant’s own slug and the aggregate scope when its row is saved', async () => {
     const store = createMemoryContentVersionStore()
