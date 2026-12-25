@@ -62,6 +62,7 @@ import * as migration_20261224_185500_sign_in_email_event from './20261224_18550
 import * as migration_20261224_195908_job_rejected_email from './20261224_195908_job_rejected_email';
 import * as migration_20261225_193908_job_expiry_reminders from './20261225_193908_job_expiry_reminders';
 import * as migration_20261225_200537_backup_runs from './20261225_200537_backup_runs';
+import * as migration_20261225_214209_account_verification_sent_at from './20261225_214209_account_verification_sent_at';
 
 export const migrations = [
   {
@@ -382,6 +383,11 @@ export const migrations = [
   {
     up: migration_20261225_200537_backup_runs.up,
     down: migration_20261225_200537_backup_runs.down,
-    name: '20261225_200537_backup_runs'
+    name: '20261225_200537_backup_runs',
+  },
+  {
+    up: migration_20261225_214209_account_verification_sent_at.up,
+    down: migration_20261225_214209_account_verification_sent_at.down,
+    name: '20261225_214209_account_verification_sent_at'
   },
 ];
