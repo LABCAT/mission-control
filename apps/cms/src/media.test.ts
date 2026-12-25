@@ -682,7 +682,7 @@ describe.skipIf(!databaseUrl)('media and documents (R2, tenant scoped)', () => {
       const doc = await upload('sideways.png', await png(1600, 800))
 
       const variant = doc.variants['w640-webp']
-      const real = await sharp(Buffer.from(await bucket.get(keyOf(doc, variant.filename)).then((o) => o!.arrayBuffer()))).metadata()
+      const real = await sharp(Buffer.from(await (await bucket.get(keyOf(doc, variant.filename)))!.arrayBuffer() as ArrayBuffer)).metadata()
       expect({ height: variant.height, width: variant.width }).toEqual({ height: real.height, width: real.width })
       expect(variant.height).toBeGreaterThan(variant.width)
     })
