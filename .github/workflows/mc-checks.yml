@@ -12,9 +12,45 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # PJ-146: decide from the changed files which heavy jobs a pull request needs, so a docs-only PR
+  # doesn't pay for ~17 billed minutes of runners. The heavy jobs below skip at job level (they
+  # report "skipped", not a silent absence). Pushes to main, a failed diff or any doubt run everything.
+  # See .github/scripts/ci-scope.mjs for the rules.
+  scope:
+    name: Scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.scope.outputs.docs_only }}
+      site: ${{ steps.scope.outputs.site }}
+    steps:
+      # The pull_request checkout is the merge commit, so two commits of history is enough to diff it
+      # against the base it will merge into.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          # Fail safe: these defaults stand unless the diff below succeeds on a pull request.
+          printf 'docs_only=false\nsite=true\n' > "$RUNNER_TEMP/scope.out"
+          if [ "$EVENT" = pull_request ]; then
+            # --no-renames lists both ends of a rename, so moving code into a .md can't hide.
+            if git diff --name-only --no-renames HEAD^1 HEAD > "$RUNNER_TEMP/changed.txt"; then
+              node .github/scripts/ci-scope.mjs < "$RUNNER_TEMP/changed.txt" > "$RUNNER_TEMP/scope.out" || printf 'docs_only=false\nsite=true\n' > "$RUNNER_TEMP/scope.out"
+              echo "Changed files: $(wc -l < "$RUNNER_TEMP/changed.txt")"
+            fi
+          fi
+          cat "$RUNNER_TEMP/scope.out" | tee -a "$GITHUB_OUTPUT"
+
   check:
     name: Typecheck, lint, test, build
     runs-on: ubuntu-latest
+    needs: scope
+    # Skipped on a docs-only PR; runs when the scope job failed (when unsure, run).
+    if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.docs_only != 'true') }}
+    timeout-minutes: 25
     services:
       postgres:
         image: postgres:18
@@ -61,6 +97,10 @@ jobs:
   lighthouse-vwok:
     name: Lighthouse (vwok)
     runs-on: ubuntu-latest
+    needs: scope
+    # Skipped unless the change can reach the public site (docs-only PRs included); runs when scope failed.
+    if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.site == 'true') }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -95,6 +135,10 @@ jobs:
   launchpad-smoke:
     name: Launchpad smoke
     runs-on: ubuntu-latest
+    needs: scope
+    # Skipped on a docs-only PR; runs when the scope job failed (when unsure, run).
+    if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.docs_only != 'true') }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -130,6 +174,10 @@ jobs:
   migrations:
     name: Migration round-trip
     runs-on: ubuntu-latest
+    needs: scope
+    # Skipped on a docs-only PR; runs when the scope job failed (when unsure, run).
+    if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.docs_only != 'true') }}
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:18
@@ -172,6 +220,9 @@ jobs:
   e2e-journey:
     name: E2E journey (Playwright)
     runs-on: ubuntu-latest
+    needs: scope
+    # Skipped on a docs-only PR; runs when the scope job failed (when unsure, run).
+    if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.docs_only != 'true') }}
     timeout-minutes: 30
     services:
       postgres:
