@@ -753,6 +753,27 @@ describe('employer sign-up (PJ-29)', () => {
       expect(again.status).toBe(400)
     })
 
+    it('replaces a password chosen before the address was proven when the invite confirms it (PJ-144) @S-401', async () => {
+      const owner = await ownerOf(tenantA)
+      const email = newEmail('prechosen')
+      // An unverified employer with no organisation yet, whose password someone else chose.
+      await payload.create({
+        collection: 'users',
+        context: { missionControlAccountSignup: true },
+        data: { email, password: 'chosen by a stranger', role: 'user', tenants: [{ role: 'employer', tenant: tenantA.id }] } as never,
+        disableVerificationEmail: true,
+        ...system,
+      })
+
+      await invite(tenantA, owner.token, { email })
+      const accepted = await post(tenantA, 'organisation/invites/accept', { token: tokenOf(lastMail('organisation-invite').doc.inviteLink) })
+      expect(accepted.status).toBe(200)
+
+      await expect(
+        payload.login({ collection: 'users', data: { email, password: 'chosen by a stranger' }, overrideAccess: true }),
+      ).rejects.toThrow()
+    })
+
     it('is for owners only, never for a member or a signed-out visitor @S-392', async () => {
       const owner = await ownerOf(tenantA)
       await invite(tenantA, owner.token, { email: newEmail('member') })

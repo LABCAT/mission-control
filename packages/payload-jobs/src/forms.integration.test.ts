@@ -433,6 +433,25 @@ describe('public form submissions @S-324', () => {
     expect((await submissions()).docs).toHaveLength(0)
   })
 
+  it('counts every part of a list answer, and refuses a nested one (PJ-144) @S-401', async () => {
+    const form = await createForm(tenantA)
+    const base = { email: 'ada@example.invalid', name: 'Ada' }
+
+    const long = await submit({ form: form.id, tenant: tenantA.slug, values: { ...base, message: ['x'.repeat(FORM_VALUE_MAX_LENGTH + 1)] } })
+    expect(long.status).toBe(400)
+    const nested = await submit({ form: form.id, tenant: tenantA.slug, values: { ...base, message: { a: 'b' } } })
+    expect(nested.status).toBe(400)
+    expect((await submissions()).docs).toHaveLength(0)
+  })
+
+  it('measures the body in bytes, so multibyte text cannot slip under the cap (PJ-144) @S-401', async () => {
+    const form = await createForm(tenantA)
+    // 40,000 three-byte characters: 40,000 UTF-16 units but about 120 KB on the wire.
+    const result = await submit({ form: form.id, tenant: tenantA.slug, values: { email: 'ada@example.invalid', message: 'x', name: 'Ada', padding: '語'.repeat(40_000) } })
+
+    expect(result.status).toBe(413)
+  })
+
   it('refuses a post larger than the cap before reading it (PJ-144) @S-401', async () => {
     const form = await createForm(tenantA)
     const result = await submit({

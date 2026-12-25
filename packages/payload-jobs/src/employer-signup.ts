@@ -1004,6 +1004,16 @@ const acceptInvite = async ({ options, req, tenant }: HandlerArgs): Promise<Resp
   // Holding the emailed token proves the address, as the sign-in code does. Done after the commit,
   // in one statement, so the welcome goes only to the request that confirmed it.
   if (await confirmUserAddress(req.payload, options.usersSlug, fresh.id)) {
+    // PJ-144: a password set before the address was proven is not the owner's to trust.
+    if (existing) {
+      await req.payload.update({
+        id: fresh.id,
+        collection: options.usersSlug as CollectionSlug,
+        data: { password: randomHex(24) } as never,
+        overrideAccess: true,
+        req,
+      })
+    }
     await sendWelcomeEmail(req.payload, options, tenant, fresh)
   }
 

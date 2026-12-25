@@ -134,7 +134,14 @@ export const formValueErrors = (
     const value = values[name]
     const label = field.label?.trim() || name
 
-    if (typeof value === 'string' && value.length > FORM_VALUE_MAX_LENGTH) {
+    // An answer is text, a number, a yes/no, or a list of those (a multiple choice). Anything
+    // nested is not an answer, and the size cap counts every part of a list (PJ-144).
+    const parts = Array.isArray(value) ? value : [value]
+    if (parts.some((part) => part !== null && typeof part === 'object')) {
+      errors.push({ message: `${label} is not valid`, path: name })
+      continue
+    }
+    if (parts.reduce((total, part) => total + String(part ?? '').length, 0) > FORM_VALUE_MAX_LENGTH) {
       errors.push({ message: `${label} is too long`, path: name })
       continue
     }
@@ -642,7 +649,7 @@ const submit: (
     if (Number.isFinite(declared) && declared > FORM_BODY_MAX_BYTES) throw new AccountAuthError(ERRORS.tooLarge)
 
     const raw = await req.text?.()
-    if ((raw?.length ?? 0) > FORM_BODY_MAX_BYTES) throw new AccountAuthError(ERRORS.tooLarge)
+    if (new TextEncoder().encode(raw ?? '').length > FORM_BODY_MAX_BYTES) throw new AccountAuthError(ERRORS.tooLarge)
 
     const body = parseFormSubmission(req.headers.get('content-type'), raw ?? '')
 
