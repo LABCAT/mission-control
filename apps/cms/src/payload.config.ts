@@ -66,6 +66,8 @@ const workerEnv =
   isWorkers
     ? ((await import('cloudflare:workers')).env as {
         ACCOUNT_RATE_LIMIT?: RateLimiter // mission-control: account auth rate limit (PJ-81)
+        // mission-control: tenant content versions for cache invalidation (PJ-41)
+        CONTENT_CACHE?: KVNamespace
         HYPERDRIVE?: { connectionString: string }
         JOB_VIEW_RATE_LIMIT?: RateLimiter // mission-control: job page view beacon (PJ-37)
         // mission-control: email safety (PJ-94). Redirect is ON unless ENVIRONMENT is 'production'.
@@ -174,6 +176,10 @@ export default buildConfig({
         // The code email is inline until the email core (PJ-50) is wired in through `sendEmail`.
         turnstile: { secret: () => workerEnv?.TURNSTILE_SECRET_KEY ?? process.env.TURNSTILE_SECRET_KEY },
       },
+      // mission-control: a content write bumps the tenant's KV content version, which every
+      // site's edge cache key includes (PJ-41). A getter: workerd forbids reading a binding at
+      // module scope. Without the binding (the Node CLI, a preview) the hooks are no-ops.
+      contentVersions: { store: () => workerEnv?.CONTENT_CACHE },
       // mission-control: the alert add-on's email events (PJ-47), editable per tenant (PJ-50).
       email: { events: ALERT_EMAIL_TEMPLATE_EVENTS },
       // mission-control: job page views (PJ-37) limit per visitor in Workers, per isolate in dev.

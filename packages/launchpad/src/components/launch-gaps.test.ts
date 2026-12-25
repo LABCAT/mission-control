@@ -266,6 +266,26 @@ describe('the footer text, tagline and language from site settings on every page
     expect(noLogo).toContain('og:site_name" content="Settings Name"')
   })
 
+  it('ends the page title and og:title with the site name from site settings (PJ-145)', async () => {
+    const settings = { banner: null, footerText: null, lang: null, logo: null, siteName: 'Settings Name', tagline: null }
+    const html = await container.renderToString(BaseLayout, {
+      locals: { siteSettings: async () => settings },
+      props: { path: '/contact', tenant, title: `Contact | ${tenant.name}` },
+      slots: { default: '<p>content</p>' },
+    })
+
+    expect(html).toContain('<title>Contact | Settings Name</title>')
+    expect(html).toContain('og:title" content="Contact | Settings Name"')
+    expect(html).not.toContain(`| ${tenant.name}`)
+
+    const none = await container.renderToString(BaseLayout, {
+      locals: { siteSettings: async () => ({ ...settings, siteName: null }) },
+      props: { path: '/contact', tenant, title: `Contact | ${tenant.name}` },
+      slots: { default: '<p>content</p>' },
+    })
+    expect(none).toContain(`<title>Contact | ${tenant.name}</title>`)
+  })
+
   it('still draws the page when the settings cannot be read', async () => {
     const html = await draw({ siteSettings: async () => Promise.reject(new Error('down')) })
 

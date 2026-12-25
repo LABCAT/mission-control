@@ -14,6 +14,7 @@
     "./jobs": "./src/jobs/listing.ts",
     "./organisations": "./src/organisations/index.ts",
     "./jobs/*": "./src/jobs/*.ts",
+    "./legal": "./src/legal/links.ts",
     "./pages": "./src/pages/index.ts",
     "./redirects": "./src/redirects/index.ts",
     "./redirects/*": "./src/redirects/*.ts",
@@ -36,6 +37,7 @@
   "dependencies": {
     "@fontsource/inter": "5.2.8",
     "@labcat2020/rocketship": "0.3.0",
+    "@mission-control/content-cache": "workspace:*",
     "@mission-control/rocketship-payload": "workspace:*",
     "@resvg/resvg-wasm": "2.6.2",
     "satori": "0.15.2",

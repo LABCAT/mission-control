@@ -1,4 +1,5 @@
 import { cacheTag, cached, type CacheLike, type CmsClient } from '@mission-control/launchpad/cms'
+import type { LegalLinkKind } from '@mission-control/launchpad/legal'
 import { loadSite, type MenuView } from '@mission-control/launchpad/pages'
 import { resolveLocale } from '@mission-control/launchpad/tenant/locale'
 
@@ -44,6 +45,45 @@ export const siteMenus = async ({
       SITE_MENUS_TTL_SECONDS,
       async () =>
         (await loadSite({ cms: client, collections: SITE_COLLECTIONS, locale, pathname: '/', tenant: siteTenant })).menus,
+      { cache, tags: [cacheTag('site', site)] },
+    )
+  } catch {
+    return []
+  }
+}
+
+/**
+ * Which of the privacy and terms pages are published (PJ-145). They are seeded as drafts, and the
+ * footer must not link a page that 404s. Held at the edge like the menus; a failed read is none,
+ * so a link is left out rather than risk a dead one.
+ */
+export const siteLegal = async ({
+  cache,
+  clientFor = cmsFromEnv,
+  read = siteEnv,
+}: {
+  cache?: CacheLike
+  clientFor?: typeof cmsFromEnv
+  read?: typeof siteEnv
+} = {}): Promise<LegalLinkKind[]> => {
+  let cms: CmsClient | null
+  try {
+    cms = clientFor(await read())
+  } catch {
+    return []
+  }
+  if (!cms) return []
+
+  const client = cms
+  const locale = resolveLocale(siteTenant)
+  const site = siteTenant.slug ?? 'site'
+
+  try {
+    return await cached(
+      `${site}:legal:${locale}`,
+      SITE_MENUS_TTL_SECONDS,
+      async () =>
+        (await loadSite({ cms: client, collections: SITE_COLLECTIONS, locale, pathname: '/', tenant: siteTenant })).legal,
       { cache, tags: [cacheTag('site', site)] },
     )
   } catch {

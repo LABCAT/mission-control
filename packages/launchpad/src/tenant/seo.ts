@@ -33,6 +33,22 @@ export const canonicalUrl = (
   return `${base}${trimmed === '' ? '/' : `${trimmed}/`}`
 }
 
+/**
+ * Pages compose their own title as `Page | <tenant name>`. The site name a manager sets in site
+ * settings wins over the tenant's name (PJ-145), so a title that ends in the tenant's name takes
+ * the setting's instead. A title that does not end that way (an editor's own SEO title) is kept.
+ */
+export const withSiteName = (title: string, tenantName: string, siteName: null | string | undefined): string => {
+  const site = siteName?.trim()
+  const tenant = tenantName.trim()
+  if (!site || !tenant || site === tenant) return title
+  if (title === tenant) return site
+
+  const suffix = ` | ${tenant}`
+
+  return title.endsWith(suffix) ? `${title.slice(0, -suffix.length)} | ${site}` : title
+}
+
 export const seoMeta = (input: SeoInput): SeoMeta => {
   const description = input.description?.trim()
 

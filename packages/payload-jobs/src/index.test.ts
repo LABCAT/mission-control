@@ -10,7 +10,7 @@ import {
 } from './admin'
 import { helpSectionsFor } from './admin/help'
 import { SITE_MANAGER_NAV_COLLECTIONS, siteManagerVisibleCollections } from './admin/nav'
-import { EXPIRE_PLACEMENTS_TASK, jobsTenantCollections, payloadJobs } from './index'
+import { EXPIRE_JOBS_TASK, EXPIRE_PLACEMENTS_TASK, jobsTenantCollections, payloadJobs } from './index'
 import { EMAIL_LOG_RETENTION_TASK } from './email-engine/log-jobs'
 import { DELETE_APPLICATIONS_TASK } from './retention'
 import { DEFAULT_PAYLOAD_JOBS_SLUGS } from './slugs'
@@ -270,10 +270,10 @@ describe('payloadJobs', () => {
     const jobs = result.collections?.find((collection) => collection.slug === 'jobs')
 
     expect(jobs?.fields.some((field) => 'name' in field && field.name === 'placements')).toBe(true)
-    expect(taskSlugs(result)).toEqual(['heartbeat', EXPIRE_PLACEMENTS_TASK, DELETE_APPLICATIONS_TASK, EMAIL_LOG_RETENTION_TASK])
+    expect(taskSlugs(result)).toEqual(['heartbeat', EXPIRE_PLACEMENTS_TASK, DELETE_APPLICATIONS_TASK, EMAIL_LOG_RETENTION_TASK, EXPIRE_JOBS_TASK])
     // The retention task goes quiet when a host turns applications off.
     const withoutApplications = await payloadJobs({ features: { applications: false } })(withHostTask)
-    expect(taskSlugs(withoutApplications)).toEqual(['heartbeat', EXPIRE_PLACEMENTS_TASK, EMAIL_LOG_RETENTION_TASK])
+    expect(taskSlugs(withoutApplications)).toEqual(['heartbeat', EXPIRE_PLACEMENTS_TASK, EMAIL_LOG_RETENTION_TASK, EXPIRE_JOBS_TASK])
   })
 
   it('gives a site manager a cut-down nav and a dashboard of their own @S-117', async () => {

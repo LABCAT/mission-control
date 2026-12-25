@@ -16,6 +16,10 @@ export type SiteEnv = {
   /** PJ-104 takes this over as a per-tenant setting; until then it is a deployment switch. */
   AI_CRAWLERS_ALLOWED?: string
   CMS_URL?: string
+  /** KV namespace of per-tenant content versions (PJ-41); absent in a preview or `astro dev`. */
+  CONTENT_CACHE?: unknown
+  /** Limits keyword searches that miss the edge cache (S-241). Absent in a preview or `astro dev`: no limit. */
+  SEARCH_RATE_LIMIT?: { limit: (options: { key: string }) => Promise<{ success: boolean }> }
   /**
    * Share images (PJ-105). Optional: without the binding an image is still generated and
    * edge-cached, it is just not kept in R2 between isolates.

@@ -243,6 +243,26 @@ export const planJobEmails = (
   return unique(out)
 }
 
+/** The "closes soon" email for a published job (PJ-52): the owner, and billing when it differs. */
+export const planExpiringSoonEmails = (doc: Doc, ctx: NotificationContext, daysLeft: number): NotificationEvent[] =>
+  unique(
+    ownerAddresses(ctx.employer ?? ctx.owner, ctx, true).map((to) => ({
+      doc: {
+        ...common(ctx),
+        daysLeft: String(daysLeft),
+        employerEmail: to,
+        firstName: ctx.employer?.firstName ?? '',
+        jobUrl: ctx.url ?? '',
+        tenant: doc.tenant,
+        title: str(doc.title),
+      },
+      event: 'job-expiring-soon',
+      key: `job-expiring-soon:${String(doc.id)}:${str(doc.expiresAt)}:${daysLeft}:${to}`,
+      linked: { collection: 'jobs', id: doc.id as number | string },
+      to,
+    })),
+  )
+
 export type OrderChange = { hasJobs: boolean }
 
 export const planOrderEmails = (
@@ -492,6 +512,33 @@ const guard = async (req: PayloadRequest, label: string, run: () => Promise<void
     req.payload.logger.error({ err: error }, `payload-jobs: ${label} email hook failed`)
   }
 }
+
+/** Send the "closes soon" email for a job. Used by the hourly expiry task; the email log records it. */
+export const expiringSoonNotifier =
+  (options: NotificationHookOptions) =>
+  async ({
+    daysLeft,
+    job,
+    req,
+    sentTo = [],
+  }: {
+    daysLeft: number
+    job: Doc
+    req: PayloadRequest
+    /** Recipients (lower case) whose reminder for this lead is already logged. */
+    sentTo?: readonly string[]
+  }): Promise<number> => {
+    const ctx = await loadContext(req, options, {
+      creatorID: creatorOf(job.createdBy),
+      orderID: idOf(job.order),
+      organisationID: idOf(job.organisation),
+      tenantID: tenantOf(options, job),
+    })
+    const fresh = planExpiringSoonEmails(job, ctx, daysLeft).filter((entry) => !sentTo.includes(entry.to.toLowerCase()))
+    await dispatchNotifications(req, fresh, tenantOf(options, job))
+
+    return fresh.length
+  }
 
 export const jobNotificationHook =
   (options: NotificationHookOptions): CollectionAfterChangeHook =>
