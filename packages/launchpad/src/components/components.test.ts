@@ -773,7 +773,7 @@ describe('apply section and page @S-049 @S-050', () => {
     const html = await renderJob({ accountRequiredToApply: true })
 
     expect(html).toContain('data-apply="sign-in"')
-    expect(html).toContain('href="/account/sign-in?return=%2Fjobs%2Fhead-chef%2Fapply"')
+    expect(html).toContain('href="/account/sign-in?returnTo=%2Fjobs%2Fhead-chef%2Fapply"')
     expect(html).toContain('Sign in to apply')
   })
 

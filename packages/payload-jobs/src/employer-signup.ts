@@ -632,6 +632,24 @@ const signUp = async ({ options, req, tenant }: HandlerArgs): Promise<Response> 
   return answer()
 }
 
+/** Join-request emails one owner gets in a day, however many sign-ups name their organisation. */
+export const OWNER_ASKS_PER_DAY = 3
+
+const mayAskOwner = async (req: PayloadRequest, tenant: AccountTenant, ownerEmail: string): Promise<boolean> => {
+  const key = `mc:org-ask:${await sha256Hex(`${tenant.id}:${ownerEmail.toLowerCase()}`)}`
+  const atomic = atomicKV(req.payload)
+
+  if (atomic) return (await atomic.countInWindow(key, DAY_MS, Date.now())) <= OWNER_ASKS_PER_DAY
+
+  // Without the Postgres pool: one-at-a-time read and write on the kv store.
+  const now = Date.now()
+  const current = await req.payload.kv.get<{ count: number; windowEnd: number }>(key)
+  const live = current && current.windowEnd > now ? current : { count: 0, windowEnd: now + DAY_MS }
+  await req.payload.kv.set(key, { count: live.count + 1, windowEnd: live.windowEnd })
+
+  return live.count + 1 <= OWNER_ASKS_PER_DAY
+}
+
 /** The existing organisation's owner gets one email with approve and deny links. */
 const askExistingOwner = async ({
   duplicate,
@@ -665,6 +683,11 @@ const askExistingOwner = async ({
   const base = tenantSiteURL(tenant)
   // An organisation with no owner has nobody to ask: the flag is for the site manager.
   if (!owner || !base) return
+
+  // PJ-144: sign-ups are open, so anyone could name an organisation and make this email go to its
+  // owner again and again. Each owner is asked at most a few times a day; the site manager still
+  // sees the flag on the sign-up either way.
+  if (!(await mayAskOwner(req, tenant, owner.email))) return
 
   const { record, token } = await createRecord(req.payload, {
     email: owner.email,

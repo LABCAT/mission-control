@@ -9,6 +9,7 @@ import {
   type SanitizedConfig,
 } from 'payload'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { OWNER_ASKS_PER_DAY } from './employer-signup'
 
 import {
   accountUserHooks,
@@ -525,6 +526,19 @@ describe('employer sign-up (PJ-29)', () => {
       expect(lastMail('organisation-possible-duplicate').to).toBe('admin@alpha.example.test')
       // The newcomer's own sign-in code still goes out.
       expect(codes.at(-1)!.to).toBe(email)
+    })
+
+    it('asks one owner at most a few times a day, however many sign-ups name the organisation (PJ-144) @S-401', async () => {
+      const existing = await ownerOf(tenantA, { organisationName: 'Port Vila Bakery' })
+      mails.length = 0
+
+      for (let attempt = 0; attempt < OWNER_ASKS_PER_DAY + 2; attempt += 1) {
+        const result = await signUp(tenantA, { email: newEmail('copy'), organisationName: 'Port Vila Bakery' })
+        expect(result.status).toBe(202)
+      }
+
+      expect(mailsOf('organisation-join-request')).toHaveLength(OWNER_ASKS_PER_DAY)
+      expect(mailsOf('organisation-join-request').every((mail) => mail.to === existing.email)).toBe(true)
     })
 
     it('only matches inside the tenant @S-062', async () => {

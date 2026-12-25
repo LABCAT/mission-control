@@ -61,7 +61,7 @@ describe('apply route (GET)', () => {
   it('sends a guest to sign in, with the return path, when the site requires an account @S-050', async () => {
     const route = await applyRoute({ cms: cmsWith(job(), { accountRequiredToApply: true }), cookie: null, now: new Date('2026-11-23T00:00:00Z'), slug: 'welder' })
 
-    expect(route).toEqual({ kind: 'redirect', location: '/account/sign-in?return=%2Fjobs%2Fwelder%2Fapply' })
+    expect(route).toEqual({ kind: 'redirect', location: '/account/sign-in?returnTo=%2Fjobs%2Fwelder%2Fapply' })
   })
 
   it('shows the form to a visitor holding a session when the site requires an account @S-050', async () => {
