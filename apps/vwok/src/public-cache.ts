@@ -60,6 +60,10 @@ export const servePublic = ({
 }): Promise<Response> | null => {
   const url = new URL(request.url)
   if (request.method !== 'GET' || !isCacheablePath(url.pathname)) return null
+  // A form's answer comes back as `?form=sent` or `?form=error&reason=...` on the page it was sent
+  // from (the contact form, S-005): that page shows the visitor's own result, so it is neither
+  // redirected to its bare URL nor stored.
+  if (url.searchParams.has('form')) return null
 
   return servePublicPage({
     normalise: { pathname: url.pathname, rules: cacheRulesFor(url.pathname), search: url.search },

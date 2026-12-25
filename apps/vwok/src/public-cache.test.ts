@@ -47,6 +47,13 @@ describe('servePublic @S-241', () => {
     expect(servePublic({ env, next: render, request: request('/jobs/chef-vila/apply?error=1') })).toBeNull()
   })
 
+  it('leaves a form result alone, so the contact page still says "sent" after the redirect @S-005 @S-241', () => {
+    const request = (path: string) => new Request(`https://vanuatuwok.vu${path}`)
+
+    expect(servePublic({ env, next: render, request: request('/contact?form=sent') })).toBeNull()
+    expect(servePublic({ env, next: render, request: request('/contact?form=error&reason=turnstile') })).toBeNull()
+  })
+
   it('301s a junk query to the canonical path before rendering', async () => {
     let rendered = false
     const response = await servePublic({
