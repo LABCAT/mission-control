@@ -6,11 +6,16 @@
  */
 import Container from '@labcat2020/rocketship/components/Container'
 
-import { legalFooterLinks, legalKindsInMenu, type LegalMenuItem } from '../legal/links'
+import { legalFooterLinks, legalKindsInMenu, type LegalLinkKind, type LegalMenuItem } from '../legal/links'
 
 type Props = {
   /** The site's footer menu items, when it has a footer menu. */
   items?: LegalMenuItem[]
+  /**
+   * The legal pages that are live. A page still in draft is a 404, so its link is left out
+   * (PJ-145). Not given, both links show.
+   */
+  live?: LegalLinkKind[]
   /** Tenant name, for the copyright line. */
   name: string
   /** Labels in the tenant's language. */
@@ -21,10 +26,10 @@ type Props = {
   text?: string
 }
 
-const { items = [], labels, name, tagline, text } = Astro.props as Props
+const { items = [], labels, live, name, tagline, text } = Astro.props as Props
 
 const covered = new Set(legalKindsInMenu(items))
-const legal = legalFooterLinks(items, labels ?? {}).filter((link) => !covered.has(link.kind))
+const legal = legalFooterLinks(items, labels ?? {}).filter((link) => !covered.has(link.kind) && (!live || live.includes(link.kind)))
 ---
 
 <Container size="wide">

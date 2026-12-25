@@ -255,13 +255,15 @@ stories:
     steps:
       - "Tab through the header, listings, job page and forms."
       - "Run Lighthouse accessibility on the key pages."
-    expected: "Focus order is logical, controls have names, contrast passes and Lighthouse accessibility is 100."
+    expected: "Focus order is logical, controls have names, contrast passes and Lighthouse accessibility is 100. The account page offers a seeker only the seeker pages and an employer only the organisation and job pages."
     settings: []
     mvp: true
     status: built
     tests:
       - e2e/tests/a11y.spec.ts
       - packages/launchpad/src/tenant/branding.test.ts
+      - packages/launchpad/src/account/index.test.ts
+      - packages/launchpad/src/components/PageView.test.ts
 
   - id: S-010
     area: Public site
@@ -3212,7 +3214,7 @@ stories:
     steps:
       - "Create a site, then open Pages in the admin."
       - "Read the privacy and terms drafts, then open any public page and use the footer links."
-    expected: "Both pages exist at /privacy and /terms as drafts whose body is clearly marked placeholder text; the footer links to both on every page, using a footer menu item's label when the site manager added one, and the pages stay editable and publishable."
+    expected: "Both pages exist at /privacy and /terms as drafts whose body is clearly marked placeholder text; the footer links to both on every page, using a footer menu item's label when the site manager added one, and the pages stay editable and publishable. While a page is still a draft its footer link is left out, so the footer never links a 404."
     settings:
       - site.menus
     mvp: true
@@ -3221,6 +3223,8 @@ stories:
       - packages/payload-jobs/src/legal-pages.test.ts
       - packages/launchpad/src/legal/links.test.ts
       - packages/launchpad/src/components/components.test.ts
+      - packages/launchpad/src/pages/view.test.ts
+      - apps/vwok/src/site-menus.test.ts
 
   - id: S-311
     area: Legal
@@ -3522,7 +3526,7 @@ stories:
     steps:
       - "Open /no-such-page on the site."
       - "Set a page's SEO title, description and 'do not index', then open the page."
-    expected: "An unknown path answers 404 with the not-found page and no menu links to it; the page head uses the page's SEO overrides and falls back to the page title."
+    expected: "An unknown path answers 404 with the not-found page and no menu links to it; the page head uses the page's SEO overrides and falls back to the page title. Every page has one h1: the hero's, or the page title (drawn for screen readers only) when the page has no hero."
     settings:
       - site.pages.seo
     mvp: true
@@ -4778,7 +4782,7 @@ stories:
     steps:
       - "Sign in as a site manager (tenant admin or editor) and choose Site settings in the menu."
       - "Open the list link, then the document link, then the other collections in the menu."
-    expected: "Site settings opens the one settings document of the site the manager has selected, in the list and by id; asking for another site's document brings them to their own, never to the other site's; no menu link sends them back to the dashboard. What they set there shows on the site: the header banner, the footer text and tagline, the page language, and the logo and site name in the header."
+    expected: "Site settings opens the one settings document of the site the manager has selected, in the list and by id; asking for another site's document brings them to their own, never to the other site's; no menu link sends them back to the dashboard. What they set there shows on the site: the header banner, the footer text and tagline, the page language, and the logo and site name in the header and at the end of every page title."
     settings:
       - site.headerBanner
       - site.footerText
@@ -4794,6 +4798,7 @@ stories:
       - packages/launchpad/src/cms/header-banner.test.ts
       - apps/vwok/src/header-banner.test.ts
       - packages/launchpad/src/components/launch-gaps.test.ts
+      - packages/launchpad/src/tenant/seo.test.ts
 
   - id: S-399
     area: Admin

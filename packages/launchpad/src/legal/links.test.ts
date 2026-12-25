@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 
 import ConsentLine from '../components/ConsentLine.astro'
 import SiteFooter from '../components/SiteFooter.astro'
-import { consentLine, legalFooterLinks, LEGAL_PAGE_PATHS } from './links'
+import { consentLine, legalFooterLinks, LEGAL_PAGE_PATHS, liveLegalKinds } from './links'
 
 let container: Awaited<ReturnType<typeof AstroContainer.create>>
 
@@ -98,6 +98,33 @@ describe('SiteFooter', () => {
     expect(html).toContain('>Privacy<')
     expect(html).not.toContain('Privacy policy')
     expect(html.match(/href="\/privacy"/g)).toHaveLength(1)
+  })
+})
+
+describe('footer links to unpublished legal pages (PJ-145)', () => {
+  const home = { id: 1, role: 'home', title: 'Home' }
+  const page = (slug: string, status: string) => ({ _status: status, id: slug, parent: 1, slug, title: slug })
+
+  it('counts a legal page only when it is live at its seeded path @S-310', () => {
+    expect(liveLegalKinds([home, page('privacy', 'draft'), page('terms', 'published')])).toEqual(['terms'])
+    expect(liveLegalKinds([home, page('privacy', 'published'), page('terms', 'published')])).toEqual(['privacy', 'terms'])
+    expect(liveLegalKinds([home, page('about', 'published')])).toEqual([])
+  })
+
+  it('leaves out the link to a page that is still a draft, and keeps the live one @S-310', async () => {
+    const html = await container.renderToString(SiteFooter, { props: { live: ['terms'], name: 'Vanuatu Wok' } })
+
+    expect(html).not.toContain('href="/privacy"')
+    expect(html).not.toContain('Privacy policy')
+    expect(html).toContain('href="/terms"')
+  })
+
+  it('shows no legal links when neither page is live, and still the site name @S-310', async () => {
+    const html = await container.renderToString(SiteFooter, { props: { live: [], name: 'Vanuatu Wok' } })
+
+    expect(html).not.toContain('/privacy')
+    expect(html).not.toContain('/terms')
+    expect(html).toContain('Vanuatu Wok')
   })
 })
 

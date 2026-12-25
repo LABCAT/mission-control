@@ -1,6 +1,17 @@
 import type { ViewAsClient } from '../view-as'
 
 /**
+ * What the account page offers a user (PJ-145). A seeker sees the seeker pages, an employer sees
+ * the organisation and job pages, and a user whose role is unknown or is staff (previewing, or a
+ * session the CMS gave no role) sees both, so nothing is hidden by a guess. This only chooses what
+ * to show: every page and endpoint keeps its own access check.
+ */
+export const accountSections = (role: null | string | undefined): { employer: boolean; seeker: boolean } => ({
+  employer: role !== 'seeker',
+  seeker: role !== 'employer',
+})
+
+/**
  * Job actions on the employer dashboard (PJ-82). The business rules (who may end, cancel or
  * relist a job, and from which status) live in the CMS (PJ-33); this only forwards the signed-in
  * session's request and turns the answer into something a page can show.

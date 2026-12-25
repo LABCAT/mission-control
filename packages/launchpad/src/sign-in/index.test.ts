@@ -142,7 +142,7 @@ describe('verifySignIn', () => {
 })
 
 describe('readSession', () => {
-  it('passes on a renewed token from the CMS and nothing but the name', async () => {
+  it('passes on a renewed token from the CMS, the name and the role, and nothing else', async () => {
     const me = await readSession(
       client({
         body: {
@@ -156,7 +156,7 @@ describe('readSession', () => {
     expect(me).toEqual({
       renewed: { expiresIn: 2_592_000, token: 'new' },
       status: 200,
-      user: { firstName: 'Ada', lastName: null },
+      user: { firstName: 'Ada', lastName: null, role: 'seeker' },
       viewAs: false,
     })
   })

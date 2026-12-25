@@ -177,7 +177,8 @@ links.forEach(function(a){a.setAttribute('href',a.getAttribute('data-mc-href'));
 export type MeSession = {
   renewed: null | { expiresIn: number; token: string }
   status: number
-  user: null | { firstName: null | string; lastName: null | string }
+  /** `role` is the user's role on this site (`seeker`, `employer`…), which decides what the account page offers. */
+  user: null | { firstName: null | string; lastName: null | string; role: null | string }
   viewAs: boolean
 }
 
@@ -187,7 +188,7 @@ export type MeSession = {
  */
 export const readSession = async (client: SignInClient, token: string): Promise<MeSession> => {
   const { body, status } = await call(client, 'GET', 'me', { token })
-  const user = body?.user as undefined | { firstName?: null | string; lastName?: null | string }
+  const user = body?.user as undefined | { firstName?: null | string; lastName?: null | string; role?: unknown }
   const session = body?.session as undefined | { expiresIn?: number; token?: string }
 
   return {
@@ -196,7 +197,10 @@ export const readSession = async (client: SignInClient, token: string): Promise<
         ? { expiresIn: session.expiresIn, token: session.token }
         : null,
     status,
-    user: status === 200 && user ? { firstName: user.firstName ?? null, lastName: user.lastName ?? null } : null,
+    user:
+      status === 200 && user
+        ? { firstName: user.firstName ?? null, lastName: user.lastName ?? null, role: typeof user.role === 'string' ? user.role : null }
+        : null,
     viewAs: status === 200 && Boolean(body?.viewAs),
   }
 }

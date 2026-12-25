@@ -6,6 +6,7 @@
  * the footer menu gets their own label; otherwise the default one is used. Nothing here ships
  * client JavaScript: the footer and the consent line are plain markup.
  */
+import { pagePath, type ContentPage } from '../pages/pathing'
 
 export const LEGAL_LINK_KINDS = ['privacy', 'terms'] as const
 
@@ -26,6 +27,20 @@ export const LEGAL_PAGE_PATHS: Record<LegalLinkKind, string> = {
 export const DEFAULT_LEGAL_LABELS: Record<LegalLinkKind, string> = {
   privacy: 'Privacy policy',
   terms: 'Terms of use',
+}
+
+/**
+ * Which of the legal pages are live among the site's pages (PJ-145). The pages are seeded as
+ * drafts, so until a manager publishes them a link to `/privacy` or `/terms` is a 404.
+ */
+export const liveLegalKinds = (pages: readonly ContentPage[]): LegalLinkKind[] => {
+  const live = new Set(
+    pages
+      .filter((page) => page._status !== 'draft')
+      .map((page) => pagePath(page, pages)?.replace(/\/+$/, '')),
+  )
+
+  return LEGAL_LINK_KINDS.filter((kind) => live.has(LEGAL_PAGE_PATHS[kind]))
 }
 
 /** The part of a CMS menu item this needs: a custom URL or a page relationship. */
