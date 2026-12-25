@@ -1,7 +1,9 @@
+import { readContentVersion, type ContentVersionStore } from '@mission-control/content-cache'
 import { cacheTag, cached, type CacheLike, type CmsClient } from '@mission-control/launchpad/cms'
 import type { LegalLinkKind } from '@mission-control/launchpad/legal'
 import { loadSite, type MenuView } from '@mission-control/launchpad/pages'
 import { resolveLocale } from '@mission-control/launchpad/tenant/locale'
+import { contentVersionStore } from '@mission-control/launchpad/tenant/store'
 
 import { siteTenant } from './brand'
 import { siteEnv } from './env'
@@ -22,14 +24,20 @@ export const siteMenus = async ({
   cache,
   clientFor = cmsFromEnv,
   read = siteEnv,
+  store,
 }: {
   cache?: CacheLike
   clientFor?: typeof cmsFromEnv
   read?: typeof siteEnv
+  /** The content version store; defaults to the one bound in the environment. */
+  store?: ContentVersionStore | undefined
 } = {}): Promise<MenuView[]> => {
   let cms: CmsClient | null
+  let versions: ContentVersionStore | undefined = store
   try {
-    cms = clientFor(await read())
+    const env = await read()
+    cms = clientFor(env)
+    versions ??= contentVersionStore(env)
   } catch {
     return []
   }
@@ -40,8 +48,10 @@ export const siteMenus = async ({
   const site = siteTenant.slug ?? 'site'
 
   try {
+    const version = await readContentVersion(versions, site)
+
     return await cached(
-      `${site}:menus:${locale}`,
+      `${site}:menus:${locale}:v${version}`,
       SITE_MENUS_TTL_SECONDS,
       async () =>
         (await loadSite({ cms: client, collections: SITE_COLLECTIONS, locale, pathname: '/', tenant: siteTenant })).menus,
@@ -61,14 +71,20 @@ export const siteLegal = async ({
   cache,
   clientFor = cmsFromEnv,
   read = siteEnv,
+  store,
 }: {
   cache?: CacheLike
   clientFor?: typeof cmsFromEnv
   read?: typeof siteEnv
+  /** The content version store; defaults to the one bound in the environment. */
+  store?: ContentVersionStore | undefined
 } = {}): Promise<LegalLinkKind[]> => {
   let cms: CmsClient | null
+  let versions: ContentVersionStore | undefined = store
   try {
-    cms = clientFor(await read())
+    const env = await read()
+    cms = clientFor(env)
+    versions ??= contentVersionStore(env)
   } catch {
     return []
   }
@@ -79,8 +95,10 @@ export const siteLegal = async ({
   const site = siteTenant.slug ?? 'site'
 
   try {
+    const version = await readContentVersion(versions, site)
+
     return await cached(
-      `${site}:legal:${locale}`,
+      `${site}:legal:${locale}:v${version}`,
       SITE_MENUS_TTL_SECONDS,
       async () =>
         (await loadSite({ cms: client, collections: SITE_COLLECTIONS, locale, pathname: '/', tenant: siteTenant })).legal,

@@ -106,3 +106,21 @@ describe('cache parameter rules by path @S-241', () => {
     expect(response?.headers.get('location')).toBe('/about')
   })
 })
+
+describe('a taxonomy listing under /jobs keeps its own query @S-024 @S-241', () => {
+  const env = { CONTENT_CACHE: createMemoryContentVersionStore() }
+
+  it.each(['/jobs/trades?page=2', '/jobs/vila?q=welder', '/jobs/vila/trades?page=3', '/jobs/trades?type=full-time&posted=week'])(
+    'does not 301 %s to its bare path',
+    (path) => {
+      expect(servePublic({ env, next: render, request: request(path) })).toBeNull()
+    },
+  )
+
+  it('still drops a junk query on a job page', async () => {
+    const response = await servePublic({ env, next: render, request: request('/jobs/chef-vila?junk=1') })
+
+    expect(response?.status).toBe(301)
+    expect(response?.headers.get('location')).toBe('/jobs/chef-vila')
+  })
+})

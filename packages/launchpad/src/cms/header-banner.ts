@@ -6,6 +6,7 @@
  * for the same five minutes as a listing, under the site's purge tag, so a page costs no CMS
  * request for it once warm.
  */
+import { readContentVersion, type ContentVersionStore } from '@mission-control/content-cache'
 import type { BannerBlock } from '@mission-control/rocketship-payload/types'
 
 import { cacheTag, cached, type CacheLike } from './cache'
@@ -86,16 +87,25 @@ export const loadSiteSettings = async ({
   cms,
   locale,
   site,
+  store,
 }: {
   cache?: CacheLike
   cms: Pick<CmsClient, 'find'>
   /** The tenant's language: the banner's alt text is a localized field. */
   locale?: string
   site: string
+  /**
+   * The tenant's content version store. The version goes into the cache key, so a settings write
+   * (which bumps it) cannot be answered by the copy cached before it, and a page cached under the
+   * new version cannot be built from the old settings.
+   */
+  store?: ContentVersionStore | undefined
 }): Promise<SiteSettingsView> => {
   try {
+    const version = await readContentVersion(store, site)
+
     return await cached(
-      `${site}:site-settings:${locale ?? ''}`,
+      `${site}:site-settings:${locale ?? ''}:v${version}`,
       HEADER_BANNER_TTL_SECONDS,
       async () => {
         // depth 2: the banner's images are uploads, and the block needs their url and size.
