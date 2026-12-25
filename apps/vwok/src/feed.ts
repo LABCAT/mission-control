@@ -65,7 +65,7 @@ export const jobFeedItem = (job: FeedJob, now: Date): FeedItem | null => {
   const slug = job.slug?.trim()
   if (!title || !slug) return null
   // The query already asks for live jobs; checking again means a backend that ignored the filter
-  // still cannot put a draft or an expired job in a feed (S-402).
+  // still cannot put a draft or an expired job in a feed (S-405).
   if (job.status !== 'published') return null
   if (job.expiresAt && new Date(job.expiresAt).getTime() <= now.getTime()) return null
   if (job.seo?.noIndex === true) return null

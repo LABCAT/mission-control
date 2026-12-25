@@ -20,7 +20,7 @@ const request = (find: ReturnType<typeof vi.fn>): PayloadRequest => {
   return req
 }
 
-describe('rssPlugin @S-402', () => {
+describe('rssPlugin @S-405', () => {
   it('adds one GET endpoint per feed and keeps the rest of the config', () => {
     const config = rssPlugin({ feeds: [feed] })(cfg({ endpoints: [{ handler: () => new Response(), method: 'get', path: '/x' }] }))
     expect(config.endpoints?.map((endpoint) => endpoint.path)).toEqual(['/x', '/feeds/news.xml'])

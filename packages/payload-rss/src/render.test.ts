@@ -5,7 +5,7 @@ import { escapeXml } from './xml'
 
 const channel = { description: 'Latest', link: 'https://a.example/', title: 'A & B' }
 
-describe('escapeXml @S-402', () => {
+describe('escapeXml @S-405', () => {
   it('escapes the five XML special characters', () => {
     expect(escapeXml(`R&D <Lead> "x" 'y'`)).toBe('R&amp;D &lt;Lead&gt; &quot;x&quot; &apos;y&apos;')
   })
@@ -18,7 +18,7 @@ describe('escapeXml @S-402', () => {
   })
 })
 
-describe('renderFeed @S-402', () => {
+describe('renderFeed @S-405', () => {
   it('writes a well-formed RSS 2.0 document with escaped text in every field', () => {
     const xml = renderFeed({
       channel: { ...channel, language: 'en', selfUrl: 'https://a.example/feed?x=1&y=2' },

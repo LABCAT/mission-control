@@ -25,7 +25,7 @@ const makeHandler = (overrides: Partial<Parameters<typeof createFeedHandler<Doc,
 const ask = (handler: ReturnType<typeof makeHandler>, ctx: Ctx, init: RequestInit = {}) =>
   handler(new Request(`https://${ctx.host}/feed.xml?utm=1`, init), ctx)
 
-describe('createFeedHandler @S-402', () => {
+describe('createFeedHandler @S-405', () => {
   it('serves XML with absolute links on the host the context names, and nothing from another tenant', async () => {
     const handler = makeHandler()
     const a = await ask(handler, { host: 'a.example', tenant: 'a' })
@@ -105,7 +105,7 @@ describe('createFeedHandler @S-402', () => {
   })
 })
 
-describe('absoluteOnOrigin @S-402', () => {
+describe('absoluteOnOrigin @S-405', () => {
   it('joins paths and refuses other hosts, schemes and protocol-relative URLs', () => {
     const origin = 'https://a.example'
     expect(absoluteOnOrigin('/jobs/x y', origin)).toBe('https://a.example/jobs/x%20y')

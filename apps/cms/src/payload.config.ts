@@ -10,7 +10,9 @@ import { Folders } from './collections/Folders'
 import { Tags } from './collections/Tags'
 
 // mission-control: job board plugins. Keep this block small so orbit merges stay clean.
-import { payloadJobs, withGlobalViewRedirectFix, type RateLimiter } from '@mission-control/payload-jobs'
+import { isSuperAdmin, payloadJobs, withGlobalViewRedirectFix, type RateLimiter } from '@mission-control/payload-jobs'
+// mission-control: off-site backups (PJ-114), a generic package; off until BACKUP_* are set.
+import { BACKUP_ENV_NAMES, payloadBackups, type R2Like } from '@mission-control/payload-backups'
 import {
   alertMailRateLimiter,
   ALERT_EMAIL_TEMPLATE_EVENTS,
@@ -81,7 +83,7 @@ const workerEnv =
         XERO_TOKEN_ENCRYPTION_KEY?: string
         // mission-control: Turnstile secret for public form submissions (PJ-102).
         TURNSTILE_SECRET_KEY?: string
-      })
+      } & Partial<Record<(typeof BACKUP_ENV_NAMES)[number], string>>) // mission-control: optional BACKUP_* settings (PJ-114), docs/BACKUPS.md
     : undefined
 
 export default buildConfig({
@@ -220,6 +222,25 @@ export default buildConfig({
       turnstile: { secret: () => workerEnv?.TURNSTILE_SECRET_KEY ?? process.env.TURNSTILE_SECRET_KEY },
     }),
     payloadJobsReports(),
+    // mission-control: off-site backups (PJ-114). Nothing happens until the BACKUP_* secrets are
+    // set (docs/BACKUPS.md). The hourly cron drives it; the files mirrored are the MEDIA bucket.
+    payloadBackups({
+      access: (user) => isSuperAdmin(user as Parameters<typeof isSuperAdmin>[0]),
+      alertRecipients: async (payload) =>
+        (
+          await payload.find({
+            collection: 'users',
+            depth: 0,
+            limit: 20,
+            overrideAccess: true,
+            pagination: false,
+            where: { role: { equals: 'super-admin' } },
+          })
+        ).docs.map((user) => user.email),
+      bucket: () => workerEnv?.MEDIA as R2Like | undefined,
+      env: () =>
+        Object.fromEntries(BACKUP_ENV_NAMES.map((name) => [name, workerEnv?.[name] ?? process.env[name]])),
+    }),
     // mission-control: Xero add-on (PJ-57): settings, OAuth, order invoices and their retry task.
     // Secrets are read per request in Workers; the Node CLI falls back to the XERO_* env vars.
     payloadJobsXero({

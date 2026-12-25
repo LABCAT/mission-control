@@ -113,6 +113,7 @@ export type LexicalNodes_9DC5A45B =
       | 'audit-log'
       | 'alert-subscriptions'
       | 'alert-runs'
+      | 'backup-runs'
       | 'xero-settings'
       | 'xero-invoices'
       | 'payload-kv'
@@ -205,6 +206,7 @@ export interface Config {
     'audit-log': AuditLog;
     'alert-subscriptions': AlertSubscription;
     'alert-runs': AlertRun;
+    'backup-runs': BackupRun;
     'xero-settings': XeroSetting;
     'xero-invoices': XeroInvoice;
     'payload-kv': PayloadKv;
@@ -248,6 +250,7 @@ export interface Config {
     'audit-log': AuditLogSelect<false> | AuditLogSelect<true>;
     'alert-subscriptions': AlertSubscriptionsSelect<false> | AlertSubscriptionsSelect<true>;
     'alert-runs': AlertRunsSelect<false> | AlertRunsSelect<true>;
+    'backup-runs': BackupRunsSelect<false> | BackupRunsSelect<true>;
     'xero-settings': XeroSettingsSelect<false> | XeroSettingsSelect<true>;
     'xero-invoices': XeroInvoicesSelect<false> | XeroInvoicesSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
@@ -288,6 +291,7 @@ export interface Config {
       'expire-jobs': TaskExpireJobs;
       'purge-unconfirmed-alerts': TaskPurgeUnconfirmedAlerts;
       'run-alert-digest': TaskRunAlertDigest;
+      'backup-tick': TaskBackupTick;
       'xero-invoice-sync': TaskXeroInvoiceSync;
       inline: {
         input: unknown;
@@ -2733,6 +2737,48 @@ export interface AlertRun {
   createdAt: string;
 }
 /**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "backup-runs".
+ */
+export interface BackupRun {
+  id: number;
+  runId: string;
+  status: 'running' | 'succeeded' | 'partial' | 'failed';
+  trigger: 'schedule' | 'manual';
+  phase?: string | null;
+  startedAt: string;
+  finishedAt?: string | null;
+  lastStepAt?: string | null;
+  error?: string | null;
+  dbDocs?: number | null;
+  dbBytes?: number | null;
+  filesChecked?: number | null;
+  filesCopied?: number | null;
+  filesBytes?: number | null;
+  filesFailed?: number | null;
+  alertedAt?: string | null;
+  purgedAt?: string | null;
+  state?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  createdBy?: {
+    relationTo: 'users';
+    value: number | User;
+  } | null;
+  updatedBy?: {
+    relationTo: 'users';
+    value: number | User;
+  } | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * Xero accounting settings. Tokens are stored encrypted, never here in plain text.
  *
  * This interface was referenced by `Config`'s JSON-Schema
@@ -2944,6 +2990,7 @@ export interface PayloadJob {
           | 'expire-jobs'
           | 'purge-unconfirmed-alerts'
           | 'run-alert-digest'
+          | 'backup-tick'
           | 'xero-invoice-sync';
         taskID: string;
         input:
@@ -2986,6 +3033,7 @@ export interface PayloadJob {
                 | 'expire-jobs'
                 | 'purge-unconfirmed-alerts'
                 | 'run-alert-digest'
+                | 'backup-tick'
                 | 'xero-invoice-sync'
               )
             | null;
@@ -3005,6 +3053,7 @@ export interface PayloadJob {
         | 'expire-jobs'
         | 'purge-unconfirmed-alerts'
         | 'run-alert-digest'
+        | 'backup-tick'
         | 'xero-invoice-sync'
       )
     | null;
@@ -3153,6 +3202,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'alert-runs';
         value: number | AlertRun;
+      } | null)
+    | ({
+        relationTo: 'backup-runs';
+        value: number | BackupRun;
       } | null)
     | ({
         relationTo: 'xero-settings';
@@ -4414,6 +4467,33 @@ export interface AlertRunsSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "backup-runs_select".
+ */
+export interface BackupRunsSelect<T extends boolean = true> {
+  runId?: T;
+  status?: T;
+  trigger?: T;
+  phase?: T;
+  startedAt?: T;
+  finishedAt?: T;
+  lastStepAt?: T;
+  error?: T;
+  dbDocs?: T;
+  dbBytes?: T;
+  filesChecked?: T;
+  filesCopied?: T;
+  filesBytes?: T;
+  filesFailed?: T;
+  alertedAt?: T;
+  purgedAt?: T;
+  state?: T;
+  createdBy?: T;
+  updatedBy?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "xero-settings_select".
  */
 export interface XeroSettingsSelect<T extends boolean = true> {
@@ -4861,6 +4941,14 @@ export interface TaskRunAlertDigest {
     emailsSkipped?: number | null;
     missedRuns?: number | null;
   };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskBackup-tick".
+ */
+export interface TaskBackupTick {
+  input?: unknown;
+  output?: unknown;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

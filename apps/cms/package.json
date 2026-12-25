@@ -21,10 +21,12 @@
     "wp-import": "cross-env NODE_OPTIONS=--no-deprecation payload run src/wp-import.ts",
     "wp-import-media": "cross-env NODE_OPTIONS=--no-deprecation payload run src/wp-import-media.ts",
     "wp-verify": "cross-env NODE_OPTIONS=--no-deprecation payload run src/wp-verify.ts",
+    "restore:backup": "cross-env NODE_OPTIONS=--no-deprecation payload run src/restore-backup.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@labcat2020/payload-email-cloudflare": "workspace:*",
+    "@mission-control/payload-backups": "workspace:*",
     "@mission-control/payload-email-smtp": "workspace:*",
     "@mission-control/payload-jobs": "workspace:*",
     "@mission-control/payload-jobs-alerts": "workspace:*",
