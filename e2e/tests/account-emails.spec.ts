@@ -67,7 +67,9 @@ test.describe('account emails lead somewhere @S-074 @S-075 @S-078', () => {
     await page.getByLabel('Password (8 to 128 characters)').fill(chosen)
     await page.getByLabel('Password again').fill(chosen)
     await page.getByRole('button', { name: 'Confirm my email' }).click()
-    await expect(page.getByRole('alert')).toContainText('invalid')
+    await expect(page.getByRole('alert')).toContainText('not valid')
+    // PJ-149: a link that cannot be used offers a new one.
+    await expect(page.getByRole('button', { name: 'Send me a new link' })).toBeVisible()
   })
 
   test('registering the same address again looks the same and sends no second account', async ({ page }) => {

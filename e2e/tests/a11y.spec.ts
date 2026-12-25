@@ -1,7 +1,7 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 
 import { expectAccessible, expectKeyboardOrder } from '../support/a11y'
-import { CMS_URL, readSeed } from '../support/stack'
+import { CMS_URL, TENANT, readSeed } from '../support/stack'
 
 /**
  * S-009: the pages a visitor, a seeker and an employer use after Lighthouse's public pages
@@ -72,7 +72,12 @@ test.describe('accessibility of account, employer and alert pages @S-009', () =>
     })
     expect(user.ok(), 'employer user').toBe(true)
 
-    const session = await request.post(`${CMS_URL}/api/users/login`, { data: { email, password } })
+    // The site's own login (Payload's /api/users/login refuses site accounts, PJ-150), which also
+    // gives the tenant-scoped session the cookie carries.
+    const session = await request.post(`${CMS_URL}/api/tenants/${TENANT}/account/login`, {
+      data: { email, password },
+      headers: { 'x-site-key': seed.siteKey },
+    })
     expect(session.ok(), 'employer login').toBe(true)
     const { token } = (await session.json()) as { token: string }
 
