@@ -154,6 +154,15 @@ describe('which legal pages are live (PJ-145)', () => {
     ]
 
     expect((await loadSite({ cms: withPages(draft), pathname: '/', tenant })).legal).toEqual(['terms'])
+    const typed = {
+      findAll: async (collection: string) =>
+        collection === 'pages'
+          ? [...pages, ...draft]
+          : [{ id: 5, items: [{ label: 'Privacy', linkType: 'custom', url: '/privacy' }, { label: 'Terms', linkType: 'custom', url: '/terms' }], location: 'footer', name: 'Footer' }],
+      find: async () => ({ docs: [], totalDocs: 0 }),
+    } as unknown as Pick<CmsClient, 'find' | 'findAll'>
+    const footer = (await loadSite({ cms: typed, pathname: '/', tenant })).menus.find((menu) => menu.location === 'footer')
+    expect(footer?.links.map((link) => link.href)).toEqual(['/terms'])
     expect((await loadSite({ cms: withPages(draft), pathname: '/nope', tenant })).legal).toEqual(['terms'])
     expect((await loadSite({ cms: withPages([]), pathname: '/', tenant })).legal).toEqual([])
   })

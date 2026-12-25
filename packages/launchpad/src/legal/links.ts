@@ -43,6 +43,24 @@ export const liveLegalKinds = (pages: readonly ContentPage[]): LegalLinkKind[] =
   return LEGAL_LINK_KINDS.filter((kind) => live.has(LEGAL_PAGE_PATHS[kind]))
 }
 
+/**
+ * A menu without the links that point at a legal page that is not live. A page item for a draft
+ * is already dropped; this catches a custom URL a manager typed (`/privacy`) for the same page.
+ */
+export const withoutDeadLegalLinks = <Menu extends { links: { href: string }[] }>(
+  menus: readonly Menu[],
+  live: readonly LegalLinkKind[],
+): Menu[] =>
+  menus.map((menu) => ({
+    ...menu,
+    links: menu.links.filter((link) => {
+      const path = link.href.split(/[?#]/)[0]?.trim().replace(/\/+$/, '')
+      const kind = LEGAL_LINK_KINDS.find((candidate) => LEGAL_PAGE_PATHS[candidate] === path)
+
+      return !kind || live.includes(kind)
+    }),
+  }))
+
 /** The part of a CMS menu item this needs: a custom URL or a page relationship. */
 export type LegalMenuItem = {
   label?: null | string

@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 
 import ConsentLine from '../components/ConsentLine.astro'
 import SiteFooter from '../components/SiteFooter.astro'
-import { consentLine, legalFooterLinks, LEGAL_PAGE_PATHS, liveLegalKinds } from './links'
+import { consentLine, legalFooterLinks, LEGAL_PAGE_PATHS, liveLegalKinds, withoutDeadLegalLinks } from './links'
 
 let container: Awaited<ReturnType<typeof AstroContainer.create>>
 
@@ -109,6 +109,24 @@ describe('footer links to unpublished legal pages (PJ-145)', () => {
     expect(liveLegalKinds([home, page('privacy', 'draft'), page('terms', 'published')])).toEqual(['terms'])
     expect(liveLegalKinds([home, page('privacy', 'published'), page('terms', 'published')])).toEqual(['privacy', 'terms'])
     expect(liveLegalKinds([home, page('about', 'published')])).toEqual([])
+  })
+
+  it('drops a menu link typed as /privacy while that page is a draft, and keeps the rest @S-310', () => {
+    const menus = [
+      {
+        label: 'Footer',
+        links: [
+          { href: '/privacy/', label: 'Privacy' },
+          { href: '/terms', label: 'Terms' },
+          { href: '/about', label: 'About' },
+          { href: 'https://other.example/privacy', label: 'Elsewhere' },
+        ],
+        location: 'footer',
+      },
+    ]
+
+    expect(withoutDeadLegalLinks(menus, ['terms'])[0]?.links.map((link) => link.label)).toEqual(['Terms', 'About', 'Elsewhere'])
+    expect(withoutDeadLegalLinks(menus, [])[0]?.links.map((link) => link.label)).toEqual(['About', 'Elsewhere'])
   })
 
   it('leaves out the link to a page that is still a draft, and keeps the live one @S-310', async () => {

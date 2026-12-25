@@ -5,7 +5,7 @@
  * Nothing here fetches in a template: `loadSite` returns the page (and the jobs, when the layout
  * asks for them) and `pageView` turns that into the plain data a page template draws.
  */
-import { liveLegalKinds, type LegalLinkKind } from '../legal/links'
+import { liveLegalKinds, withoutDeadLegalLinks, type LegalLinkKind } from '../legal/links'
 import type { CmsClient } from '../cms/client'
 import type { CmsCollectionSlug } from '../cms/types'
 import type { SiteTenant } from '../tenant/types'
@@ -114,9 +114,9 @@ export const loadSite = async ({
   ])
 
   const pages = pageDocs as unknown as ContentPage[]
-  const menus = menuViews(menuDocs as unknown as ContentMenu[], pages)
-  const route = resolveContentRoute(pages, pathname)
   const legal = liveLegalKinds(pages)
+  const menus = withoutDeadLegalLinks(menuViews(menuDocs as unknown as ContentMenu[], pages), legal)
+  const route = resolveContentRoute(pages, pathname)
   if (route.kind !== 'page') return { kind: 'not-found', legal, menus }
 
   const { page, path } = route
