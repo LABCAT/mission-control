@@ -214,16 +214,32 @@ describe('seeker sign-up, email verification and password reset (PJ-143) @S-074 
 
   it('spends the emailed token on the verify-email endpoint and says when it is not valid', async () => {
     const spy = mockCMS({ status: 200 })
-    const ok = await handleVerifyEmail(post('/account/verify-email/submit', { token: 'tok123' }), env)
+    const ok = await handleVerifyEmail(
+      post('/account/verify-email/submit', { password: 'a-long-password', passwordAgain: 'a-long-password', token: 'tok123' }),
+      env,
+    )
 
     expect(String(spy.mock.calls[0]![0])).toMatch(/\/account\/verify-email$/)
-    expect(sentBody(spy)).toEqual({ token: 'tok123' })
+    expect(sentBody(spy)).toEqual({ password: 'a-long-password', token: 'tok123' })
     expect(ok.headers.get('location')).toBe('/account/verify-email?done=1')
 
     mockCMS({ body: { error: { code: 'invalid_token' } }, status: 400 })
-    expect((await handleVerifyEmail(post('/x', { token: 'bad' }), env)).headers.get('location')).toBe(
-      '/account/verify-email?error=invalid_token',
+    expect(
+      (await handleVerifyEmail(post('/x', { password: 'a-long-password', passwordAgain: 'a-long-password', token: 'bad' }), env)).headers.get(
+        'location',
+      ),
+    ).toBe('/account/verify-email?error=invalid_token')
+  })
+
+  it('asks again, keeping the token, when the two passwords differ, and sends nothing @S-401', async () => {
+    const spy = mockCMS({ status: 200 })
+    const response = await handleVerifyEmail(
+      post('/x', { password: 'a-long-password', passwordAgain: 'another-password', token: 'tok123' }),
+      env,
     )
+
+    expect(response.headers.get('location')).toBe('/account/verify-email?error=password_mismatch&token=tok123')
+    expect(spy).not.toHaveBeenCalled()
   })
 
   it('refuses a cross-site post', async () => {
@@ -284,7 +300,7 @@ describe('seeker sign-up, email verification and password reset (PJ-143) @S-074 
   describe('no open redirect', () => {
     it.each([
       ['register', handleRegister, { 'cf-turnstile-response': 'tok', email: 'a@example.test', password: 'a-long-password', passwordAgain: 'a-long-password' }, '/account/register'],
-      ['verify-email', handleVerifyEmail, { token: 'tok' }, '/account/verify-email'],
+      ['verify-email', handleVerifyEmail, { password: 'a-long-password', passwordAgain: 'a-long-password', token: 'tok' }, '/account/verify-email'],
       ['reset-password', handleResetPassword, { password: 'a-long-password', passwordAgain: 'a-long-password', token: 'tok' }, '/account/reset-password'],
     ] as const)('%s only ever redirects to its own page, whatever the form says', async (_name, handler, fields, path) => {
       for (const evil of ['https://evil.example/', '//evil.example', '/\\evil.example', 'javascript:alert(1)']) {

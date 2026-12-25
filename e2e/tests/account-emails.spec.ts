@@ -52,12 +52,19 @@ test.describe('account emails lead somewhere @S-074 @S-075 @S-078', () => {
     await expect(page.getByRole('heading', { name: 'Confirm your email' })).toBeVisible()
     expect((await cmsLogin(request, password)).status()).toBe(403)
 
+    // The password chosen with the link is the one that counts.
+    const chosen = `${password}-chosen`
+    await page.getByLabel('Password (8 to 128 characters)').fill(chosen)
+    await page.getByLabel('Password again').fill(chosen)
     await page.getByRole('button', { name: 'Confirm my email' }).click()
     await expect(page.getByRole('status')).toContainText('Your email address is confirmed')
-    expect((await cmsLogin(request, password)).status()).toBe(200)
+    expect((await cmsLogin(request, password)).status()).toBe(401)
+    expect((await cmsLogin(request, chosen)).status()).toBe(200)
 
     // The link works once.
     await page.goto(link)
+    await page.getByLabel('Password (8 to 128 characters)').fill(chosen)
+    await page.getByLabel('Password again').fill(chosen)
     await page.getByRole('button', { name: 'Confirm my email' }).click()
     await expect(page.getByRole('alert')).toContainText('invalid')
   })

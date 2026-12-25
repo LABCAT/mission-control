@@ -626,7 +626,7 @@ describe('account auth endpoints', () => {
       expect(blocked.body.error.code).toBe('email_not_verified')
       expect(blocked.body.token).toBeUndefined()
 
-      const verified = await post(tenantA, 'verify-email', { token: lastToken() })
+      const verified = await post(tenantA, 'verify-email', { password: PASSWORD, token: lastToken() })
       expect(verified.status).toBe(200)
 
       const result = await login(tenantA, email)
@@ -639,18 +639,46 @@ describe('account auth endpoints', () => {
       await register(tenantA, email)
       const token = lastToken()
 
-      expect((await post(tenantA, 'verify-email', { token })).status).toBe(200)
+      expect((await post(tenantA, 'verify-email', { password: PASSWORD, token })).status).toBe(200)
 
-      const again = await post(tenantA, 'verify-email', { token })
+      const again = await post(tenantA, 'verify-email', { password: PASSWORD, token })
       expect(again.status).toBe(400)
       expect(again.body.error.code).toBe('invalid_token')
+    })
+
+    it('makes the password chosen with the emailed token the one that counts (PJ-144) @S-401', async () => {
+      const email = newEmail('seeker')
+      // Whoever registered the address chose PASSWORD; the inbox owner chooses another.
+      await register(tenantA, email)
+      const token = lastToken()
+
+      const verified = await post(tenantA, 'verify-email', { password: 'the owner chose this', token })
+      expect(verified.status).toBe(200)
+
+      expect((await login(tenantA, email)).status).toBe(401)
+      const owner = await post(tenantA, 'login', { email, password: 'the owner chose this' })
+      expect(owner.status).toBe(200)
+    })
+
+    it('needs a valid password with the token, and does not spend the token without one (PJ-144) @S-401', async () => {
+      const email = newEmail('seeker')
+      await register(tenantA, email)
+      const token = lastToken()
+
+      for (const body of [{ token }, { password: 'short', token }, { password: 'x'.repeat(200), token }]) {
+        const refused = await post(tenantA, 'verify-email', body)
+        expect(refused.status).toBe(400)
+        expect(refused.body.error.code).toBe('invalid_password')
+      }
+
+      expect((await post(tenantA, 'verify-email', { password: PASSWORD, token })).status).toBe(200)
     })
 
     it("does not verify through another tenant's site", async () => {
       const email = newEmail('seeker')
       await register(tenantA, email)
 
-      const result = await post(tenantB, 'verify-email', { token: lastToken() })
+      const result = await post(tenantB, 'verify-email', { password: PASSWORD, token: lastToken() })
       expect(result.status).toBe(400)
 
       // Still unverified on its own tenant.
@@ -658,8 +686,8 @@ describe('account auth endpoints', () => {
     })
 
     it('rejects an invalid token', async () => {
-      expect((await post(tenantA, 'verify-email', { token: 'nope' })).status).toBe(400)
-      expect((await post(tenantA, 'verify-email', {})).status).toBe(400)
+      expect((await post(tenantA, 'verify-email', { password: PASSWORD, token: 'nope' })).status).toBe(400)
+      expect((await post(tenantA, 'verify-email', { password: PASSWORD })).status).toBe(400)
     })
 
     it('answers the same for an address that is already registered', async () => {
@@ -867,8 +895,8 @@ describe('account auth endpoints', () => {
       expect(mailTo(email)[0]!.subject).toBe('Verify your email for alpha')
 
       const token = lastToken()
-      expect((await post(tenantA, 'verify-email', { token })).status).toBe(200)
-      expect((await post(tenantA, 'verify-email', { token })).status).toBe(400)
+      expect((await post(tenantA, 'verify-email', { password: PASSWORD, token })).status).toBe(200)
+      expect((await post(tenantA, 'verify-email', { password: PASSWORD, token })).status).toBe(400)
 
       const welcome = mailTo(email).filter((message) => /welcome/i.test(message.subject))
       expect(welcome).toHaveLength(1)
@@ -880,7 +908,7 @@ describe('account auth endpoints', () => {
     it('never puts the password in any account email', async () => {
       const email = newEmail('nopass')
       await register(tenantA, email)
-      await post(tenantA, 'verify-email', { token: lastToken() })
+      await post(tenantA, 'verify-email', { password: PASSWORD, token: lastToken() })
       await forgot(tenantA, email)
 
       expect(mailTo(email).length).toBeGreaterThanOrEqual(3)
@@ -907,14 +935,14 @@ describe('account auth endpoints', () => {
       expect(message!.html).toContain('Welcome aboard')
       expect(message!.html).toContain('https://bravo.example.test/account/verify-email?token=')
 
-      await post(tenantB, 'verify-email', { token: lastToken() })
+      await post(tenantB, 'verify-email', { password: PASSWORD, token: lastToken() })
       expect(mailTo(other).filter((mail) => /welcome/i.test(mail.subject))).toHaveLength(0)
     })
 
     it('does not put a name from the sign-up form into the verification or reset email', async () => {
       const email = newEmail('injected')
       await register(tenantA, email, { firstName: 'Click here to claim your prize' })
-      await post(tenantA, 'verify-email', { token: lastToken() })
+      await post(tenantA, 'verify-email', { password: PASSWORD, token: lastToken() })
       await forgot(tenantA, email)
 
       const mails = mailTo(email).filter((mail) => !/welcome/i.test(mail.subject))
@@ -927,7 +955,7 @@ describe('account auth endpoints', () => {
       await register(tenantA, email)
       const token = lastToken()
 
-      const results = await Promise.all([1, 2, 3].map(() => post(tenantA, 'verify-email', { token })))
+      const results = await Promise.all([1, 2, 3].map(() => post(tenantA, 'verify-email', { password: PASSWORD, token })))
 
       expect(results.filter((result) => result.status === 200)).toHaveLength(1)
       expect(mailTo(email).filter((mail) => /welcome/i.test(mail.subject))).toHaveLength(1)

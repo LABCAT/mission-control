@@ -989,6 +989,10 @@ const verifyWithPayload = async (
 const verifyEmail: Handler = async ({ options, req, tenant }) => {
   await assertNotViewingAs(req, 'account.verify-email')
   const body = await readBody(req)
+  // PJ-144: whoever registered the address chose its first password, and may not own the inbox.
+  // The person who holds the emailed token chooses the password that counts, so it is part of the
+  // request and replaces the first one. A bad password is refused before the token is touched.
+  const password = readPassword(body)
 
   await enforceRateLimit({ action: 'verify-email', options, req, tenant })
 
@@ -997,6 +1001,15 @@ const verifyEmail: Handler = async ({ options, req, tenant }) => {
   if (!owner || !canSignInOn(owner, tenant.id, options)) {
     throw new AccountAuthError(ERRORS.invalidToken)
   }
+
+  // Before the token is spent, so a failure here leaves the link usable rather than an account
+  // that is confirmed with the old password.
+  await req.payload.update({
+    id: owner.id,
+    collection: options.usersSlug as CollectionSlug,
+    data: { password } as never,
+    overrideAccess: true,
+  })
 
   // One statement spends the token and confirms the address, so it works once and only the
   // request that did it sends the welcome email.
