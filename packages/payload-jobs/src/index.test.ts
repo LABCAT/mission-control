@@ -146,7 +146,7 @@ describe('payloadJobs', () => {
     ).rejects.toThrow(/registered twice/)
   })
 
-  it('lets an organisation owner (organisationRole) update its orders by default @S-146', async () => {
+  it('keeps an organisation owner (organisationRole) from updating its orders @S-146', async () => {
     const result = await payloadJobs({ tenancy: 'multi' })({
       ...baseConfig,
       collections: [
@@ -159,9 +159,8 @@ describe('payloadJobs', () => {
       orders?.access?.update?.({ data: {}, req: { context: {}, user } } as never)
     const employer = { id: 3, organisation: 9, role: 'user', tenants: [{ role: 'employer', tenant: 1 }] }
 
-    expect(await update({ ...employer, organisationRole: 'owner' })).toEqual({
-      and: [{ organisation: { equals: 9 } }, { tenant: { in: [1] } }],
-    })
+    // Owners read their orders; a purchase request is answered through checkout, not a write.
+    expect(await update({ ...employer, organisationRole: 'owner' })).toBe(false)
     expect(await update({ ...employer, organisationRole: 'member' })).toBe(false)
   })
 

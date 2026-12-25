@@ -721,7 +721,7 @@ stories:
     steps:
       - "Enter a valid coupon on the plan step."
       - "Enter an expired or invalid coupon."
-    expected: "A valid coupon reduces the total by its rule; an invalid coupon explains why and leaves the total unchanged."
+    expected: "A valid coupon reduces the total by its rule; an invalid coupon explains why and leaves the total unchanged. Only site managers read the coupon list."
     settings:
       - plans.coupons
     mvp: true
@@ -2414,7 +2414,7 @@ stories:
     steps:
       - "Set a tenant's packCreditsUsableAt to on_invoice and check out a job with a pack."
       - "Check out the same way on another tenant that left it unset."
-    expected: "The invoiced pack order grants its 5 credits and uses one for the job straight away; paying it later adds nothing; a tenant that left the setting unset still grants nothing until payment, and neither tenant's ledger sees the other's rows."
+    expected: "The invoiced pack order grants its 5 credits and uses one for the job straight away; paying it later adds nothing; cancelling the invoiced order takes back the credits not yet spent, once; a tenant that left the setting unset still grants nothing until payment, and neither tenant's ledger sees the other's rows."
     settings:
       - packCreditsUsableAt
       - billing.creditsExpire

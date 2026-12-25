@@ -864,6 +864,55 @@ export const grantPackCreditsOnPaid =
   }
 
 /**
+ * Orders hook: when an invoiced order is cancelled (a site manager, or a voided Xero invoice),
+ * take back the pack credits it granted at invoice time (PJ-155). Only the unspent part goes: a
+ * credit already used on a listing stays used, and the reversal never takes the balance below
+ * zero. It is one adjustment per order, keyed on the order, so a retry records nothing more. An
+ * order that granted nothing (a site that grants on payment, or a single listing) is left alone.
+ */
+export const reversePackCreditsOnCancel =
+  ({ slug }: { slug?: string } = {}): CollectionAfterChangeHook =>
+  async ({ doc, operation, previousDoc, req }) => {
+    if (operation !== 'update' || doc?.status !== 'cancelled' || previousDoc?.status !== 'invoiced') return doc
+
+    const ledger = slug ?? creditLedgerSlugFor(req.payload)
+    if (!hasCollection(req, ledger)) return doc
+
+    const [granted] = await ledgerRows(req, ledger, {
+      and: [{ order: { equals: doc.id } }, { reason: { equals: 'bought' } }],
+    })
+    if (!granted) return doc
+
+    const organisation = tenantIDOf(granted.organisation) as ID
+    await withOrganisationCreditLock(req, organisation, async () => {
+      const rows = await ledgerRows(req, ledger, { order: { equals: doc.id } })
+      const spent = rows.filter((row) => row.reason === 'used').reduce((sum, row) => sum - row.delta, 0)
+      // A job that gave its credit back (cancelled before publication) leaves it unspent.
+      const refundedJobs = await ledgerRows(req, ledger, {
+        and: [
+          { reason: { equals: 'refunded' } },
+          { job: { in: rows.filter((row) => row.reason === 'used').map((row) => tenantIDOf(row.job)) } },
+        ],
+      })
+      const unspent = granted.delta - spent + refundedJobs.reduce((sum, row) => sum + row.delta, 0)
+      const take = Math.min(unspent, await balanceInside(req, ledger, organisation))
+      if (take < 1) return
+
+      await adjustCredits({
+        delta: -take,
+        idempotencyKey: `order-cancelled:${String(doc.id)}`,
+        note: 'Order cancelled: pack credits taken back',
+        order: doc.id,
+        organisation,
+        payload: req.payload,
+        req,
+        slug: ledger,
+      })
+    })
+    return doc
+  }
+
+/**
  * Take one credit from the job's organisation for the job (reason `used`), optionally for the
  * order that paid with it. Throws `insufficient-credits` when the balance is 0. One use per job
  * and order: calling again returns the first row.
@@ -915,7 +964,7 @@ export const refundCredit = async (args: CreditHelperArgs & { job: ID }): Promis
  * request so they are stamped as `createdBy`. `idempotencyKey` makes a retried form submit safe.
  */
 export const adjustCredits = async (
-  args: CreditHelperArgs & { delta: number; idempotencyKey?: string; note: string; organisation: ID },
+  args: CreditHelperArgs & { delta: number; idempotencyKey?: string; note: string; order?: ID | null; organisation: ID },
 ): Promise<CreditWriteResult> => {
   const req = await requestFor(args)
   const slugs = slugsFor(args.payload)
@@ -926,6 +975,7 @@ export const adjustCredits = async (
       delta: args.delta,
       idempotencyKey: args.idempotencyKey ?? null,
       note: args.note,
+      order: args.order ?? null,
       organisation: organisation.id,
       reason: 'adjustment',
       tenant: tenantIDOf(organisation.tenant),

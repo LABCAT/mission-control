@@ -671,15 +671,17 @@ describe('coupons', () => {
     expect(coupons?.fields.some((field) => 'name' in field && field.name === 'tenant')).toBe(true)
   })
 
-  it('scopes coupon reads to the tenants on the user', async () => {
+  it('limits coupon reads to tenant admins, in their own tenants @S-037', async () => {
     const config = await buildConfig()
 
     expect(await collectionAccess(config, 'read', 'coupons', tenantAdminA)).toEqual({
-      tenant: { in: [tenantA.id] },
+      and: [{ tenant: { in: [tenantA.id] } }, { tenant: { in: [tenantA.id] } }],
     })
     expect(await collectionAccess(config, 'read', 'coupons', tenantAdminB)).toEqual({
-      tenant: { in: [tenantB.id] },
+      and: [{ tenant: { in: [tenantB.id] } }, { tenant: { in: [tenantB.id] } }],
     })
+    const employer: TestUser = { id: 32, collection: 'users', role: 'user', tenants: [{ role: 'employer', tenant: tenantA.id }] }
+    expect(await collectionAccess(config, 'read', 'coupons', employer)).toBe(false)
     // Super admins are not constrained to a tenant.
     expect(await collectionAccess(config, 'read', 'coupons', superAdmin)).toBe(true)
   })

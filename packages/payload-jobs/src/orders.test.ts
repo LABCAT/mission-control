@@ -76,7 +76,7 @@ describe('order status transitions @S-146', () => {
   })
 
   it('never lets a member change the status', () => {
-    expect(orderTransitionProblem('waiting_for_purchase', 'pending', 'member')).toMatch(/owner or a site manager/)
+    expect(orderTransitionProblem('waiting_for_purchase', 'pending', 'member')).toMatch(/site manager/)
     expect(orderTransitionProblem('pending', 'pending', 'member')).toBeNull()
   })
 })

@@ -14,6 +14,7 @@ import {
   creditLedgerCollection,
   grantCredits,
   grantPackCreditsOnPaid,
+  reversePackCreditsOnCancel,
   refuseDeleteWhileInCreditLedger,
 } from './credits'
 import { orderCollection } from './orders'
@@ -32,7 +33,7 @@ const withHooks = (collection: CollectionConfig, hooks: { afterChange?: any[] })
 /** The ledger first: the harness deletes in this order, and the guards keep referenced rows. */
 const collections = (): CollectionConfig[] => [
   creditLedgerCollection(),
-  withHooks(orderCollection({ couponsEnabled: false }), { afterChange: [grantPackCreditsOnPaid()] }),
+  withHooks(orderCollection({ couponsEnabled: false }), { afterChange: [grantPackCreditsOnPaid(), reversePackCreditsOnCancel()] }),
   withHooks(jobsCollection({ richTextDescription: false, withOrder: true }), {}),
   organisationsCollection({ mediaSlug: null }),
   planCollection(),
