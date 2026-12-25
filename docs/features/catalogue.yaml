@@ -4696,6 +4696,24 @@ stories:
       - packages/launchpad/src/tenant/health.test.ts
       - apps/vwok/src/health.test.ts
       - apps/cms/src/health.test.ts
+
+  - id: S-244
+    area: Job posting
+    role: employer
+    story: "An hourly task closes jobs that pass their close date and emails the employer before and when it happens."
+    steps:
+      - "Publish a job, let its close date pass, and wait for the next hourly run."
+      - "Approach the close date: the reminders arrive at the tenant's lead times (default 5 and 1 days before)."
+    expected: "The job becomes expired once, with an expired event in its History and the tenant's cached pages refreshed; each reminder and the expired email go out once, however often the task runs; days are counted in the tenant's timezone, including across daylight saving; lapsed featured placements are dropped in the same write."
+    settings:
+      - jobExpiry.reminderDays
+      - timezone
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/expiry.test.ts
+      - packages/payload-jobs/src/content-version.test.ts
+
   - id: S-390
     area: Job alerts
     role: super admin

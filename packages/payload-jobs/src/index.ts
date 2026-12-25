@@ -58,7 +58,7 @@ import {
 } from './credits'
 import { emailLogCollection } from './email-engine/log'
 import { emailSuppressionsCollection } from './email-engine/suppressions'
-import { jobNotificationHook, orderNotificationHook, organisationNotificationHook, type NotificationHookOptions } from './email-engine/notifications'
+import { expiringSoonNotifier, jobNotificationHook, orderNotificationHook, organisationNotificationHook, type NotificationHookOptions } from './email-engine/notifications'
 import { emailLogRetentionTask } from './email-engine/log-jobs'
 import { createEmailEventRegistry, type EmailTemplateEvent } from './email-engine/events'
 import type { EmailEngineConfig, RedirectConfig } from './email-engine/send'
@@ -99,6 +99,7 @@ import { resolvePaymentProviders, type PaymentProviderDefinition } from './payme
 import { expireJobPlacementsTask, PLACEMENTS_FIELD } from './placements'
 import { withPersonalDataRemoval } from './anonymise-user'
 import { seedTenantLegalPages } from './legal-pages'
+import { expireJobsTask } from './expiry'
 import { deleteExpiredApplicationsTask, withApplicationDataAction } from './retention'
 import { planCollection, withPlanRestrictionGuards } from './plans'
 import {
@@ -188,6 +189,7 @@ export * from './plans'
 export * from './plans-seed'
 export * from './pricing'
 export * from './rate-limit'
+export * from './expiry'
 export * from './retention'
 export * from './seed/vanuatu'
 export * from './seo-fields'
@@ -1179,6 +1181,22 @@ const jobBoardPlugin =
         }
       : tasksWithRetention
 
+    // Hourly: close jobs past `expiresAt` and send the "closes soon" emails (PJ-52).
+    const tasksWithExpiry: Config['jobs'] = {
+      ...tasksWithEmailLog,
+      tasks: [
+        ...(tasksWithEmailLog?.tasks ?? []),
+        expireJobsTask({
+          emailLogSlug: slugs.emailLog,
+          jobsSlug: slugs.jobs,
+          notify: emailEnabled ? expiringSoonNotifier(notificationOptions) : undefined,
+          settingsSlug,
+          tenancy,
+          tenantsSlug,
+        }),
+      ],
+    }
+
     const jobBoardConfig: Config = {
       ...config,
       // The tenant's public settings for its own site (PJ-37). It lives on the API root, not on
@@ -1264,7 +1282,7 @@ const jobBoardPlugin =
         cacheInvalidation,
         cachedContentSlugs,
       ),
-      jobs: tasksWithEmailLog,
+      jobs: tasksWithExpiry,
       custom: {
         ...config.custom,
         payloadJobs: {

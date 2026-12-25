@@ -13,6 +13,7 @@ import { tenantJobFormField } from './job-form-settings'
 import { tenantJobListingField } from './job-listing-settings'
 import { tenantPublicationField } from './publication-settings'
 import { tenantEmailFields } from './email-engine/settings'
+import { tenantExpiryField } from './expiry'
 import { tenantEmailTransportFields } from './email-engine/transport'
 import { tenantEmployerSignupField } from './employer-signup-settings'
 import { tenantRetentionField } from './retention'
@@ -217,6 +218,8 @@ export const jobBoardTenantFields: Field[] = [
   },
   // How long personal data is kept after a job closes (PJ-88). Default: 12 months, as vwok did.
   tenantRetentionField(showForSiteTenant),
+  // Expiry reminders (PJ-52). Default: 5 and 1 days before close, as vwok did.
+  tenantExpiryField(showForSiteTenant),
   // Expired jobs (PJ-37, decision 17). Default: the URL keeps resolving with a notice and
   // similar jobs, then answers 410 after `expiredJobGoneAfterMonths`. `gone` matches the legacy
   // site, which hid an expired job the moment it closed.

@@ -10,14 +10,6 @@
 
 export const HTML_EDGE_TTL_SECONDS = 7 * 24 * 60 * 60
 
-/**
- * A page whose content depends on the clock, not only on a write (a job's expiry date decides
- * whether it is shown), sets this header. No write happens when a job expires, so nothing bumps
- * the content version, and the edge holds such a page for the short fallback TTL instead of seven
- * days. PJ-52 (#154) can stop setting it once the expiry job bumps the content version.
- */
-export const TIME_DERIVED_HEADER = 'x-mc-time-derived'
-
 /** The browser revalidates this often; it re-renders under a new version long before this. */
 export const HTML_BROWSER_MAX_AGE_SECONDS = 60
 

@@ -158,7 +158,7 @@ write or the TTL. A single-tenant host must pass
   for the key but kept in the URL and never 301-stripped, so client-side analytics still sees them.
 - Lifetimes (`cms/headers`): HTML 7 days at the edge, browser `max-age=60` (never `s-maxage`, so a
   CDN rule cannot outlive the version), hashed assets one year `immutable`, media one year;
-  `/health`, `/account` and forms `no-store`. A response that sets a cookie is never stored. **A page whose content depends on the clock** (a job page, an organisation profile, any page with the latest-jobs block or the directory) sets `TIME_DERIVED_HEADER` and is held for the 5 minute TTL only: nothing writes when a job expires, so nothing bumps the version. PJ-52 (#154) can stop setting the header, and so restore the 7 day TTL, once its expiry job bumps the content version.
+  `/health`, `/account` and forms `no-store`. A response that sets a cookie is never stored. A job that passes its close date is expired by the hourly `expire-jobs` task (PJ-52), which saves it and so bumps the content version: a cached page can show an expired job for up to an hour, not for the 7 days.
   While a tenant's version has never been written (no binding, or a namespace the CMS does not share, so it always reads the default) pages are held for 5 minutes only, so a wrongly provisioned namespace costs freshness, never correctness. A tenant gets the 7 day TTL from its first CMS write.
 - `/health` (`tenant/health`): 200 or 503, `no-store`; a site checks its Worker and the CMS, whose
   `/health` checks the database. Point UptimeRobot at each site's and the CMS's `/health`.

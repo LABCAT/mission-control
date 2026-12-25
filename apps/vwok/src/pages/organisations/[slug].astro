@@ -9,7 +9,6 @@ import { menuFor } from '@mission-control/launchpad/pages'
 import { organisationStructuredData } from '@mission-control/launchpad/seo/structured-data'
 import { resolveLocale } from '@mission-control/launchpad/tenant/locale'
 
-import { TIME_DERIVED_HEADER } from '@mission-control/launchpad/tenant/page-cache'
 import NotFoundPage from '../../components/NotFoundPage.astro'
 import SiteLayout from '../../layouts/SiteLayout.astro'
 import { siteTenant } from '../../brand'
@@ -24,8 +23,6 @@ const route = await organisationRoute({
   slug: decodeURIComponent(Astro.params.slug ?? ''),
 })
 
-// The profile lists the organisation's live jobs, which depend on the clock.
-if (route.kind === 'found') Astro.response.headers.set(TIME_DERIVED_HEADER, '1')
 if (route.kind === 'not-found') Astro.response.status = 404
 const image =
   route.kind === 'found'
