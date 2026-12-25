@@ -1002,8 +1002,16 @@ const verifyEmail: Handler = async ({ options, req, tenant }) => {
     throw new AccountAuthError(ERRORS.invalidToken)
   }
 
-  // Before the token is spent, so a failure here leaves the link usable rather than an account
-  // that is confirmed with the old password.
+  // One statement spends the token and confirms the address, so it works once and only the
+  // request that did it sends the welcome email.
+  const spent = await spendVerificationToken(req.payload, options.usersSlug, body.token as string)
+
+  if (spent === null && !(await verifyWithPayload(req, options, body.token as string))) {
+    throw new AccountAuthError(ERRORS.invalidToken)
+  }
+
+  // Only the request that spent the token gets here, so concurrent uses cannot race the update
+  // (an update writes the whole document, which could put a spent token back).
   await req.payload.update({
     id: owner.id,
     collection: options.usersSlug as CollectionSlug,
@@ -1011,15 +1019,7 @@ const verifyEmail: Handler = async ({ options, req, tenant }) => {
     overrideAccess: true,
   })
 
-  // One statement spends the token and confirms the address, so it works once and only the
-  // request that did it sends the welcome email.
-  const spent = await spendVerificationToken(req.payload, options.usersSlug, body.token as string)
-
-  if (spent !== null) {
-    await sendWelcomeEmail(req.payload, options, tenant, owner)
-  } else if (!(await verifyWithPayload(req, options, body.token as string))) {
-    throw new AccountAuthError(ERRORS.invalidToken)
-  }
+  if (spent !== null) await sendWelcomeEmail(req.payload, options, tenant, owner)
 
   return accountResponse(SUBMITTED_OK)
 }
