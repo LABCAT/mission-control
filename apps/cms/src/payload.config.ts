@@ -5,7 +5,6 @@ import { buildConfig } from 'payload'
 import { fileURLToPath } from 'url'
 
 import { Users } from './collections/Users'
-import { Media } from './collections/Media'
 import { Folders } from './collections/Folders'
 import { Tags } from './collections/Tags'
 
@@ -37,6 +36,7 @@ import { heartbeatTask } from './jobs/heartbeat'
 import { FORMS_SUBMISSIONS_SLUG, FORMS_SLUG, formBuilderOptions } from './forms'
 import { Documents } from './collections/Documents'
 import { createMediaTransformers } from './media'
+import { mediaCollection } from './media-collection' // mission-control: PJ-85
 import { r2Storage } from '@payloadcms/storage-r2'
 // mission-control: the resolved job-board slugs, shared with the plugin and the site-key allowlist
 import { payloadJobsCollectionOptions, payloadJobsCollectionSlugs } from './job-board-slugs'
@@ -74,6 +74,7 @@ const workerEnv =
         ENVIRONMENT?: string
         EMAIL_REDIRECT_TO?: string
         E2E_MAIL_CAPTURE_URL?: string // mission-control: PJ-71 e2e only, ignored in production
+        IMAGES?: ImagesBinding // mission-control: Cloudflare Images binding, upload variants (PJ-85)
         MEDIA?: R2Bucket // mission-control: R2 bucket `mission-control-media`
         // mission-control: Xero app and token key (PJ-55/57), Worker secrets. See .dev.vars.example.
         XERO_CLIENT_ID?: string
@@ -109,7 +110,16 @@ export default buildConfig({
     formBlock({ formsSlug: FORMS_SLUG }),
     mapBlock,
   ],
-  collections: [Users, Media, Folders, Tags, Tenants, SiteKeys, Documents], // mission-control: tenants, site keys, documents
+  collections: [
+    Users,
+    // mission-control: image variant backfill endpoint and replaced-file cleanup (PJ-85).
+    mediaCollection({ bucket: () => workerEnv?.MEDIA, images: () => workerEnv?.IMAGES }),
+    Folders,
+    Tags,
+    Tenants,
+    SiteKeys,
+    Documents,
+  ], // mission-control: tenants, site keys, documents
   editor: lexicalEditor(),
   secret: process.env.PAYLOAD_SECRET || '',
   typescript: {
@@ -149,8 +159,8 @@ export default buildConfig({
   }),
   globals: [SystemStatus],
   jobs: { tasks: [heartbeatTask] },
-  // mission-control: resized media variants (PJ-10)
-  upload: { transformers: await createMediaTransformers(isWorkers) },
+  // mission-control: resized media variants (PJ-10); in Workers from the IMAGES binding (PJ-85)
+  upload: { transformers: await createMediaTransformers(isWorkers, () => workerEnv?.IMAGES) },
   // mission-control: media and documents live in R2 (binding `MEDIA`). The Node CLI has no
   // bindings, so there the adapter is off and the schema stays identical.
   storage: [

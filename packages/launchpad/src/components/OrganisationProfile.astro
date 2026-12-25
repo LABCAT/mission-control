@@ -9,6 +9,7 @@ import Stack from '@labcat2020/rocketship/components/Stack'
 import Typography from '@labcat2020/rocketship/components/Typography'
 
 import JobCardBody from './JobCardBody.astro'
+import Picture from '@mission-control/rocketship-payload/astro/picture'
 import type { OrganisationProfile } from '../organisations/profile'
 
 type Props = {
@@ -36,12 +37,13 @@ const facts = [profile.typeLabel, profile.sizeLabel, profile.location].filter(Bo
       <header class="lp-orgpage__head">
         {
           profile.logo?.url ? (
-            <img
+            <Picture
               class="lp-orgpage__logo"
-              src={profile.logo.url}
+              image={profile.logo}
               alt=""
               loading="lazy"
               decoding="async"
+              sizes="192px"
               width={profile.logo.width ?? undefined}
               height={profile.logo.height ?? undefined}
             />

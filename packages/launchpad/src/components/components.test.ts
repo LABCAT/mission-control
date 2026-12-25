@@ -171,7 +171,8 @@ describe('BaseLayout logo @S-362', () => {
       },
     })
 
-    expect(html).toMatch(/<img[^>]*alt="Vanuatu Wok"[^>]*height="43"[^>]*src="\/logo.png"[^>]*width="200"/)
+    // Attribute order is not part of the contract (the logo goes through the shared picture component).
+    expect(html).toMatch(/<img(?=[^>]*alt="Vanuatu Wok")(?=[^>]*height="43")(?=[^>]*src="\/logo.png")(?=[^>]*width="200")[^>]*>/)
   })
 })
 
@@ -271,6 +272,35 @@ describe('JobCard salary', () => {
 })
 
 describe('OrgCard', () => {
+  it('draws the logo as picture with its AVIF and WebP variants @S-407', async () => {
+    const withLogo: OrgSummary = {
+      ...org,
+      logo: {
+        height: 400,
+        url: '/media/logo.png',
+        variants: {
+          'w320-avif': { url: '/media/logo-320x320.avif', width: 320 },
+          'w320-webp': { url: '/media/logo-320x320.webp', width: 320 },
+        },
+        width: 400,
+      },
+    }
+    const html = await container.renderToString(OrgCard, { props: { org: withLogo } })
+
+    expect(html).toContain('<picture')
+    expect(html).toContain('type="image/avif"')
+    expect(html).toContain('srcset="/media/logo-320x320.webp 320w"')
+    expect(html).toContain('src="/media/logo.png"')
+    expect(html).toContain('loading="lazy"')
+  })
+
+  it('draws a logo with no variants as a plain image', async () => {
+    const html = await container.renderToString(OrgCard, { props: { org: { ...org, logo: { height: 80, url: '/media/old.png', width: 80 } } } })
+
+    expect(html).not.toContain('<picture')
+    expect(html).toContain('src="/media/old.png"')
+  })
+
   it('links the organisation and pluralises nothing but the count', async () => {
     const html = await container.renderToString(OrgCard, { props: { org, jobsLabel: 'open jobs' } })
 
