@@ -336,8 +336,13 @@ const limiterFor = (
   return configured ?? memoryLimiter
 }
 
-const clientIP = (req: PayloadRequest): string =>
-  req.headers.get(END_USER_IP_HEADER)?.trim() ||
+/**
+ * The visitor's address. `x-end-user-ip` is the site's word for who its visitor is, so it counts
+ * only after the site key has authenticated the caller. Without one (Payload's own routes, PJ-150)
+ * anyone could rotate it per request, so only Cloudflare's header is used.
+ */
+const clientIP = (req: PayloadRequest, trustEndUserIP = true): string =>
+  (trustEndUserIP ? req.headers.get(END_USER_IP_HEADER)?.trim() : undefined) ||
   req.headers.get('cf-connecting-ip')?.trim() ||
   'unknown'
 
@@ -351,16 +356,19 @@ export const enforceRateLimit = async ({
   options,
   req,
   tenant,
+  trustEndUserIP = true,
 }: {
   action: string
   identifier?: null | string
   options: Pick<ResolvedOptions, 'rateLimiter'>
   req: PayloadRequest
   tenant: Pick<AccountTenant, 'id'>
+  /** False for callers with no site key: the visitor is then only who Cloudflare says it is. */
+  trustEndUserIP?: boolean
 }): Promise<void> => {
   const limiter = limiterFor(req, options)
   const prefix = `${action}:${tenant.id}`
-  const keys = [`${prefix}:ip:${clientIP(req)}`]
+  const keys = [`${prefix}:ip:${clientIP(req, trustEndUserIP)}`]
 
   if (identifier) keys.push(`${prefix}:id:${identifier}`)
 

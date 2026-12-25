@@ -66,7 +66,7 @@ The CMS never sets a cookie. The site does, from the `login` response:
 
 Payload mounts `/api/users/login`, `forgot-password`, `reset-password` and `verify/:token` (a POST) itself. They need no site key and no Turnstile, so the plugin puts a guard in front of each (`account-security.ts`):
 
-- Every call is rate limited with the same limiter as the site endpoints (per visitor, and per address for login and forgot-password), under its own keys, so admin sign-in does not use up a visitor's site budget.
+- Every call is rate limited with the same limiter as the site endpoints (per visitor, and per address for login and forgot-password), under its own keys (the visitor is Cloudflare's `cf-connecting-ip` only: `x-end-user-ip` is trusted just after a site key, and these routes have none; reset and verify also count per token, hashed), so admin sign-in does not use up a visitor's site budget.
 - A user whose tenant memberships are all site roles (seeker, employer) gets the answer a wrong password, an unknown token or a sent email would get, and nothing happens. They use the site endpoints, so the password chosen at verification, the 7-day expiry and Turnstile cannot be skipped.
 - Everyone else (site managers, editors, super admins) goes straight on to Payload, so admin login and the admin's password reset still work. A view-as session still gets Payload's own 403.
 

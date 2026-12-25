@@ -1323,8 +1323,9 @@ describe('account auth endpoints', () => {
       return { body: (await response.json().catch(() => ({}))) as Record<string, any>, status: response.status }
     }
 
+    // Cloudflare's header: the only visitor address these routes trust (no site key is presented).
     const nativeLogin = (email: string, password = PASSWORD, ip = '203.0.113.50') =>
-      native('POST', 'login', { email, password }, { [END_USER_IP_HEADER]: ip })
+      native('POST', 'login', { email, password }, { 'cf-connecting-ip': ip })
 
     it('refuses a seeker and an employer, with the same answer as a wrong password', async () => {
       const seeker = await createUser({ tenant: tenantA })
@@ -1460,6 +1461,43 @@ describe('account auth endpoints', () => {
       expect((await native('POST', 'forgot-password', { email: seeker })).status).toBe(200)
       const limited = await native('POST', 'forgot-password', { email: seeker })
       expect(limited.status).toBe(429)
+    })
+
+    it('ignores x-end-user-ip, which anyone can rotate, and limits reset and verify by visitor and token', async () => {
+      limiter = createMemoryRateLimiter({ limit: 3, windowMs: 60_000 })
+
+      // One visitor guessing tokens, each request claiming to be someone else.
+      const guesses: number[] = []
+      for (let attempt = 0; attempt < 5; attempt++) {
+        guesses.push(
+          (
+            await native(
+              'POST',
+              `verify/guess-${attempt}`,
+              undefined,
+              { 'cf-connecting-ip': '192.0.2.10', [END_USER_IP_HEADER]: `10.0.0.${attempt}` },
+            )
+          ).status,
+        )
+      }
+      expect(guesses).toEqual([403, 403, 403, 429, 429])
+
+      // The same token from many visitors is counted too.
+      limiter = createMemoryRateLimiter({ limit: 3, windowMs: 60_000 })
+      const sameToken: number[] = []
+      for (let attempt = 0; attempt < 5; attempt++) {
+        sameToken.push(
+          (
+            await native(
+              'POST',
+              'reset-password',
+              { password: 'brand new password', token: 'one-token' },
+              { 'cf-connecting-ip': `192.0.2.${attempt + 20}` },
+            )
+          ).status,
+        )
+      }
+      expect(sameToken.slice(3)).toEqual([429, 429])
     })
 
     it('does not share a budget with the site endpoints', async () => {

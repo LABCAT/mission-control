@@ -151,6 +151,25 @@ const lookup = async (
   return { email, user }
 }
 
+/** A token is secret: the limiter sees only a hash of it. */
+const hashOf = async (value: string): Promise<string> =>
+  Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))), (byte) =>
+    byte.toString(16).padStart(2, '0'),
+  ).join('')
+
+/** What the per-address (or per-token) limit counts for this call. */
+const identifierOf = async (
+  route: NativeRoute,
+  req: PayloadRequest,
+  body: Record<string, unknown>,
+): Promise<null | string> => {
+  if (route.find === 'email') return normaliseEmail(body.email)
+
+  const token = route.find === 'verifyToken' ? req.routeParams?.id : body.token
+
+  return typeof token === 'string' && token ? hashOf(token.slice(0, 200)) : null
+}
+
 const nativeEndpoint = (name: string, options: ResolvedOptions): Endpoint => {
   const route = ROUTES[name]!
 
@@ -161,10 +180,12 @@ const nativeEndpoint = (name: string, options: ResolvedOptions): Endpoint => {
       try {
         await enforceRateLimit({
           action: `native-${name}`,
-          identifier: route.find === 'email' ? normaliseEmail(body.email) : null,
+          identifier: await identifierOf(route, req, body),
           options,
           req,
           tenant: { id: 'native' },
+          // No site key here, so a caller could rotate x-end-user-ip to dodge the limit.
+          trustEndUserIP: false,
         })
       } catch (error) {
         if (error instanceof AccountAuthError) {
