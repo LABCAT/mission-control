@@ -121,5 +121,6 @@ export const handleMe = async (request: Request, env: ViewAsEnv): Promise<Respon
     }
   }
 
-  return Response.json({ user: me.user, viewAs: me.viewAs }, { headers })
+  // The name and the flag only: the role is for the account page, not for the browser (PJ-145).
+  return Response.json({ user: { firstName: me.user.firstName, lastName: me.user.lastName }, viewAs: me.viewAs }, { headers })
 }

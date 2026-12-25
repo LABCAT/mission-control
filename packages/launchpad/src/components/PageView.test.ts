@@ -88,6 +88,29 @@ describe('PageView', () => {
     expect(html.indexOf('FIND A JOB IN VANUATU')).toBeLessThan(html.indexOf('Head Chef'))
   })
 
+  it('draws one h1: the hero’s, or the page title when the page has no hero (PJ-145) @S-292 @S-009', async () => {
+    const count = (html: string) => html.match(/<h1\b/g)?.length ?? 0
+    const draw = (data: PageViewData) =>
+      container.renderToString(PageView, { props: { components, menus, tenant, view: data } })
+
+    // The hero already draws it, so the page adds none.
+    expect(count(await draw(view))).toBe(1)
+
+    const contact: PageViewData = {
+      ...view,
+      page: { id: 3, slug: 'contact', title: 'Contact us' },
+      path: '/contact',
+      segments: [{ blocks: [{ blockType: 'rich-text', heading: 'Get in touch' }], kind: 'blocks' }],
+    }
+    const html = await draw(contact)
+
+    expect(count(html)).toBe(1)
+    expect(html).toMatch(/<h1[^>]*>Contact us<\/h1>/)
+    // Before the blocks, so it is the first heading of the page; hidden by CSS, never `display: none`.
+    expect(html.indexOf('>Contact us</h1>')).toBeLessThan(html.indexOf('Get in touch'))
+    expect(html).not.toMatch(/<h1[^>]*\shidden/)
+  })
+
   it('links the jobs feed unless the editor switched it off @S-294', async () => {
     const feed = { ...view, latestJobs: { ...view.latestJobs!, rssHref: '/jobs/feed' } }
     const withBlock = (block: Record<string, unknown>): PageViewData => ({

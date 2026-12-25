@@ -9,7 +9,7 @@
 import { defineMiddleware } from 'astro:middleware'
 
 import { headerBannerLoader, siteSettingsLoader } from './header-banner'
-import { siteMenus } from './site-menus'
+import { siteLegal, siteMenus } from './site-menus'
 import { vwokLegacyAnswer } from './legacy-routes'
 
 export const onRequest = defineMiddleware(async (context, next) => {
@@ -20,6 +20,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
   context.locals.siteSettings = siteSettingsLoader()
   // The site's menus for the pages that do not draw their own (PJ-141); read only when one asks.
   context.locals.siteMenus = () => siteMenus()
+  // Which legal pages are published, so the footer links only those (PJ-145).
+  context.locals.siteLegal = () => siteLegal()
 
   const answer = vwokLegacyAnswer(context.request)
 

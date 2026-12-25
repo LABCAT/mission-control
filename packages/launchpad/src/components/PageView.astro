@@ -54,6 +54,14 @@ const footer = menuFor(menus, 'footer')
 const latest = view.latestJobs
 const locale = resolveLocale(tenant)
 
+// Every page needs one `h1` (PJ-145). The hero block draws it; a page without a hero (contact, the
+// organisation directory, a plain text page) gets its title as a heading that is read out and
+// reachable, but not drawn, so the page looks as the editor built it.
+const hasHero = view.segments.some(
+  (segment) => segment.kind === 'blocks' && segment.blocks.some((block) => block.blockType === 'hero'),
+)
+const pageHeading = view.page.title.trim()
+
 /** A block field is editor input, so only a non-empty string is drawn. */
 const text = (value: unknown): string | undefined =>
   typeof value === 'string' && value.trim() ? value.trim() : undefined
@@ -81,6 +89,8 @@ const text = (value: unknown): string | undefined =>
   <Fragment slot="footer-nav">
     <SiteNav class="lp-footer__nav" currentPath={view.path} label="Footer" links={footer} />
   </Fragment>
+
+  {!hasHero && pageHeading && <h1 class="lp-sr-only">{pageHeading}</h1>}
 
   {
     view.segments.map((segment) =>
@@ -116,6 +126,18 @@ const text = (value: unknown): string | undefined =>
 </BaseLayout>
 
 <style>
+  /* Text for screen readers and search engines only. */
+  .lp-sr-only {
+    block-size: 1px;
+    clip-path: inset(50%);
+    inline-size: 1px;
+    margin: -1px;
+    overflow: hidden;
+    padding: 0;
+    position: absolute;
+    white-space: nowrap;
+  }
+
   .lp-header__nav {
     align-items: center;
     display: flex;

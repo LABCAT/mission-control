@@ -14,6 +14,8 @@ declare namespace App {
     siteSettings?: import('@mission-control/launchpad/cms').SiteSettingsLoader
     /** Loads the site's menus for a page that draws none of its own (PJ-141). Middleware sets it. */
     siteMenus?: () => Promise<import('@mission-control/launchpad/pages').MenuView[]>
+    /** Which of the privacy and terms pages are published, for the footer (PJ-145). Middleware sets it. */
+    siteLegal?: () => Promise<import('@mission-control/launchpad/legal').LegalLinkKind[]>
     headerBanner?: () => Promise<import('@mission-control/rocketship-payload/types').BannerBlock | null>
   }
 }
