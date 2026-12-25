@@ -152,6 +152,27 @@ describe('coupon access control', () => {
     expect(await read(argsFor(null))).toBe(false)
   })
 
+  it('lets only coupon editors read coupons, within their own tenants @S-037', async () => {
+    const tenantAdmin = userWith([{ role: 'tenant-admin', tenant: 10 }])
+    const employer = userWith([{ role: 'employer', tenant: 10 }])
+    const editor = userWith([{ role: 'editor', tenant: 10 }])
+    const seeker = userWith([])
+
+    expect(await read(argsFor(employer))).toBe(false)
+    expect(await read(argsFor(editor))).toBe(false)
+    expect(await read(argsFor(seeker))).toBe(false)
+    expect(await read(argsFor(tenantAdmin))).toEqual({ tenant: { in: [10] } })
+    expect(await read(argsFor(userWith([], 'super-admin')))).toBe(true)
+  })
+
+  it('reads by the role alone when there are no tenants @S-037', async () => {
+    const single = couponCollection({ tenantScoped: false }).access?.read
+    if (!single) throw new Error('Missing coupon read access')
+
+    expect(await single(argsFor(userWith([{ role: 'employer', tenant: 10 }])))).toBe(false)
+    expect(await single(argsFor(userWith([{ role: 'tenant-admin', tenant: 10 }])))).toBe(true)
+  })
+
   it('scopes a tenant-admin update to their own tenants', async () => {
     const tenantAdmin = userWith([{ role: 'tenant-admin', tenant: 10 }])
 

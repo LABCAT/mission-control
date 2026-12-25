@@ -320,32 +320,34 @@ describe('orders integration', () => {
       ])
     })
 
-    it('lets the owner answer a purchase request and nothing more', async () => {
+    it('keeps every status change from an organisation owner, leaving purchase requests to checkout', async () => {
       const request = await createOrder(invoiceOrder(harness.tenantA.id, orgs.brewA.id, { status: 'waiting_for_purchase' }))
       const asUser = (user: User, data: Record<string, unknown>, id = request.id) =>
         harness.payload.update({ collection: ORDERS_SLUG, data, id, overrideAccess: false, user: user as never })
 
-      // A member who isn't the owner can't approve.
+      // Neither a plain member nor the owner moves the status: settlement, coupon use, credits
+      // and job state only follow the checkout answer, not a bare field write.
       await expect(asUser(users.memberBrew, { status: 'pending' })).rejects.toThrow()
-
-      await asUser(users.ownerBrew, { status: 'pending', statusNote: 'Approved' })
+      await asUser(users.ownerBrew, { status: 'pending', statusNote: 'Approved' }).catch(() => undefined)
+      await asUser(users.ownerBrew, { status: 'cancelled' }).catch(() => undefined)
       let stored = await read(request.id)
-      expect(stored.status).toBe('pending')
-      expect(stored.log.at(-1)).toMatchObject({ actor: 'owner', event: 'status', note: 'Approved', to: 'pending' })
+      expect(stored.status).toBe('waiting_for_purchase')
+      expect(stored.log.map((e: Doc) => e.event)).toEqual(['created'])
 
-      // Marking paid is the site manager's.
-      await expect(asUser(users.ownerBrew, { status: 'paid' })).rejects.toSatisfy(failsWith(/site manager/))
-      // Field access keeps the owner out of everything but the status.
-      await asUser(users.ownerBrew, { jobs: [jobs.brewA.id] })
+      // Field access keeps the owner out of everything else too.
+      await asUser(users.ownerBrew, { jobs: [jobs.brewA.id] }).catch(() => undefined)
       stored = await read(request.id)
       expect(stored.jobs ?? []).toEqual([])
 
-      // Another organisation's owner gets nowhere.
-      const bankRequest = await createOrder(
-        invoiceOrder(harness.tenantA.id, orgs.bankA.id, { status: 'waiting_for_purchase' }),
-      )
-      await expect(asUser(users.ownerBrew, { status: 'pending' }, bankRequest.id)).rejects.toThrow()
-      expect((await read(bankRequest.id)).status).toBe('waiting_for_purchase')
+      // A site manager still decides.
+      await harness.payload.update({
+        collection: ORDERS_SLUG,
+        data: { status: 'pending' },
+        id: request.id,
+        overrideAccess: false,
+        user: harness.tenantAdminA as never,
+      })
+      expect((await read(request.id)).status).toBe('pending')
     })
   })
 

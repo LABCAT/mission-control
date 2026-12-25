@@ -67,9 +67,9 @@ describe('order status transitions @S-146', () => {
     }
   })
 
-  it('lets an owner only answer a purchase request', () => {
-    expect(orderTransitionProblem('waiting_for_purchase', 'pending', 'owner')).toBeNull()
-    expect(orderTransitionProblem('waiting_for_purchase', 'cancelled', 'owner')).toBeNull()
+  it('leaves every status change to a site manager, never an owner', () => {
+    expect(orderTransitionProblem('waiting_for_purchase', 'pending', 'owner')).toMatch(/site manager/)
+    expect(orderTransitionProblem('waiting_for_purchase', 'cancelled', 'owner')).toMatch(/site manager/)
     expect(orderTransitionProblem('waiting_for_purchase', 'invoiced', 'owner')).toMatch(/site manager/)
     expect(orderTransitionProblem('pending', 'paid', 'owner')).toMatch(/site manager/)
     expect(orderTransitionProblem('invoiced', 'paid', 'owner')).toMatch(/site manager/)

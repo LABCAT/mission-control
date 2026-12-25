@@ -10,6 +10,7 @@ import { taxonomyCollections } from './taxonomies'
 import { tenantPackCreditsField } from './credit-settings'
 import {
   balanceFor,
+  consumeCredit,
   creditLedgerCollection,
   grantCredits,
   grantPackCreditsOnPaid,
@@ -194,6 +195,62 @@ describe('pack credit modes', () => {
   })
 
   describe('on invoice', () => {
+    it('takes back the unspent credits when an invoiced pack order is cancelled, once @S-211', async () => {
+      const grants = await org(harness.tenantB.id, 'Cancel-b')
+      const listing = await job(grants)
+      const order = await packOrder(grants, listing, 'invoiced')
+      await grantCredits({ order: order.id, payload })
+      await consumeCredit({ job: listing.id, order: order.id, payload })
+      expect(await balanceFor({ organisation: grants.id, payload })).toBe(4)
+
+      await payload.update({ collection: 'orders', data: { status: 'cancelled' }, id: order.id, ...system })
+      // A repeat write of the same status does nothing more.
+      await payload.update({ collection: 'orders', data: { status: 'cancelled', statusNote: 'again' }, id: order.id, ...system })
+
+      // The job's credit was spent on a listing; the other four go back out of the ledger.
+      expect((await rows(grants)).map((row) => [row.reason, row.delta, row.order])).toEqual([
+        ['bought', 5, order.id],
+        ['used', -1, order.id],
+        ['adjustment', -4, order.id],
+      ])
+      expect(await balanceFor({ organisation: grants.id, payload })).toBe(0)
+    })
+
+    it('takes back only what is left when other jobs used the pack @S-211', async () => {
+      const grants = await org(harness.tenantB.id, 'Spent-b')
+      const first = await job(grants)
+      const order = await packOrder(grants, first, 'invoiced')
+      await grantCredits({ order: order.id, payload })
+      await consumeCredit({ job: first.id, order: order.id, payload })
+      // Three more credits go on later listings, which are not this order's jobs.
+      for (let index = 0; index < 3; index += 1) await consumeCredit({ job: (await job(grants)).id, payload })
+      expect(await balanceFor({ organisation: grants.id, payload })).toBe(1)
+
+      await payload.update({ collection: 'orders', data: { status: 'cancelled' }, id: order.id, ...system })
+
+      expect(await balanceFor({ organisation: grants.id, payload })).toBe(0)
+      expect((await rows(grants)).filter((row) => row.reason === 'adjustment').map((row) => row.delta)).toEqual([-1])
+    })
+
+    it('leaves the credits alone when a paid pack order is cancelled or nothing was granted @S-211', async () => {
+      const grants = await org(harness.tenantB.id, 'Keep-b')
+      const paid = await packOrder(grants, await job(grants), 'invoiced')
+      await payload.update({ collection: 'orders', data: { status: 'paid' }, id: paid.id, ...system })
+      const before = await balanceFor({ organisation: grants.id, payload })
+      expect(before).toBe(4)
+
+      // Paid is final, so a cancel is refused and the ledger stays as it was.
+      await expect(
+        payload.update({ collection: 'orders', data: { status: 'cancelled' }, id: paid.id, ...system }),
+      ).rejects.toThrow()
+      expect(await balanceFor({ organisation: grants.id, payload })).toBe(before)
+
+      // An invoiced order that never granted (no ledger row) records no adjustment either.
+      const ungranted = await packOrder(grants, await job(grants), 'invoiced')
+      await payload.update({ collection: 'orders', data: { status: 'cancelled' }, id: ungranted.id, ...system })
+      expect((await rows(grants)).filter((row) => row.reason === 'adjustment')).toEqual([])
+    })
+
     it('grants the pack as soon as the order is invoiced @S-211', async () => {
       const listing = await job(orgs.earlyB)
       const order = await packOrder(orgs.earlyB, listing, 'invoiced')
