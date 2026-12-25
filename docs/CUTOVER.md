@@ -10,7 +10,7 @@ No secrets belong in this file: name a secret, never paste it.
 Sources: the PJ-73 task brief and its binding decisions (D1 tasks table), `AGENTS.md`, `docs/INFRA.md`,
 `docs/BACKUPS.md`, `docs/migration/EMAIL-DELIVERABILITY.md`, `docs/migration/VERIFICATION.md`,
 `packages/payload-wp-import/README.md`, `tools/url-parity/README.md`, and the PRs named in the founder checklist.
-Last checked against `main` at `d248351` (25 Dec 2026): every PR state below was read from GitHub at that time.
+Last checked against `main` at `1d04d66` (25 Dec 2026): every PR state below was read from GitHub at that time. PR states go stale, so recheck any "open" below with `gh api repos/LABCAT/mission-control/pulls/<n>` before relying on it.
 `docs/migration/STATUS.md` (the decision log the brief points to) is still **not on `main`** [unverified]; the
 decisions below are copied from the brief, so recheck them against STATUS.md before finalising. Ticket states
 (PJ-59, PJ-95, PJ-96, PJ-97, PJ-116) come from the Daruma board and could not be re-read from the repository.
@@ -49,8 +49,7 @@ Plain list of what only the founder can do. Each item names where it came from.
    production.
 6. **Schema PRs and their migrations: all merged.** #143 (job actions), #150 (PJ-83), #151 (PJ-48), #152 (PJ-29),
    #153 (PJ-66) and #154 (PJ-52) have merged with their migrations; `apps/cms/src/migrations` holds later ones too
-   (the latest, `20261225_200537_backup_runs`, is PJ-114). The only open PRs are #209 (PJ-122, RSS), #208 (PJ-146,
-   CI) and #181 (PJ-123, docs). If #209 changes the schema it follows "Migration last" in `AGENTS.md`. Never run
+   (the latest, `20261225_200537_backup_runs`, is PJ-114). No `needs-migration` PR was in scope when this was checked. Any schema PR opened later follows "Migration last" in `AGENTS.md`. Never run
    migrations against Neon by hand: releases do that.
 7. **Xero app and the YCV connection** (PJ-59, backlog, high). Create the Xero app, connect the YCV organisation
    to the demo company first (staging run, PJ-72), then the real company on the day. The brief says 71 legacy users
@@ -119,7 +118,7 @@ All must be true. Record the answers; any "no" is a no-go.
 6. **Reset Neon production** and apply the baseline (**founder approves; released through the normal release, never by
    hand against Neon**). Production has no real data yet.
    `apps/cms/src/migrations` already holds many mission-control migrations, and more may land before launch (for
-   example if open #209 changes the schema): squash only after the last schema change.
+   example if the open RSS PR #209 changes the schema): squash only after the last schema change.
 7. **Final import** (**agent runs, founder watches**): the importer reads legacy MySQL 8.0.37 over an SSH tunnel
    through the web server, with no changes to the legacy database; uploads (about 4.6 GB) go to R2. Run the full
    import for the `vwok` tenant, dry run first, then for real (`pnpm wp-import all --tenant <slug>`, see
