@@ -14,6 +14,8 @@ const run = Date.now().toString(36)
 const email = `seeker-pj143-${run}@example.com`
 const password = 'first-password-1'
 const newPassword = 'second-password-2'
+/** The password chosen on the verify page replaces the one set at registration. */
+const chosen = 'chosen-password-3'
 const startedAt = new Date(Date.now() - 1000).toISOString()
 
 /** The CMS login the site uses, with the site key the stack seeded. */
@@ -53,7 +55,6 @@ test.describe('account emails lead somewhere @S-074 @S-075 @S-078', () => {
     expect((await cmsLogin(request, password)).status()).toBe(403)
 
     // The password chosen with the link is the one that counts.
-    const chosen = `${password}-chosen`
     await page.getByLabel('Password (8 to 128 characters)').fill(chosen)
     await page.getByLabel('Password again').fill(chosen)
     await page.getByRole('button', { name: 'Confirm my email' }).click()
@@ -100,14 +101,14 @@ test.describe('account emails lead somewhere @S-074 @S-075 @S-078', () => {
     await page.getByLabel('New password again').fill('something-else-3')
     await page.getByRole('button', { name: 'Change my password' }).click()
     await expect(page.getByRole('alert')).toContainText('not the same')
-    expect((await cmsLogin(request, password)).status()).toBe(200)
+    expect((await cmsLogin(request, chosen)).status()).toBe(200)
 
     await page.getByLabel('New password (8 to 128 characters)').fill(newPassword)
     await page.getByLabel('New password again').fill(newPassword)
     await page.getByRole('button', { name: 'Change my password' }).click()
     await expect(page.getByRole('status')).toContainText('Your password is changed')
 
-    expect((await cmsLogin(request, password)).status()).toBe(401)
+    expect((await cmsLogin(request, chosen)).status()).toBe(401)
     expect((await cmsLogin(request, newPassword)).status()).toBe(200)
 
     // The link works once.
