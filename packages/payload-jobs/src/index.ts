@@ -66,6 +66,13 @@ import { emailTemplatesCollection } from './email-engine/templates'
 import { couponCollection, removeTenantCouponsFor, removeTenantCoupons } from './coupons'
 import { withLegacyPasswords } from './legacy-password'
 import { tenantLocationSettings, type TenantLocationSource } from './location-settings'
+import {
+  tenantContentVersionDeleteHook,
+  tenantContentVersionHook,
+  withContentVersionHooks,
+  withGlobalContentVersions,
+  type ContentVersionOptions,
+} from './content-version'
 import { addOnCollection } from './add-ons'
 import {
   APPLICATION_FILES_SLUG,
@@ -195,6 +202,7 @@ export * from './tax-settings'
 export * from './taxonomies'
 export * from './views'
 export * from './tenancy'
+export * from './content-version'
 export * from './tenant-offboarding'
 export * from './tenant-offboarding-cli'
 
@@ -317,6 +325,13 @@ export type PayloadJobsOptions = {
    * The users collection must enable `auth.verify`. Pass `false` to leave them out.
    */
   accountAuth?: EmployerSignupOptions | false
+  /**
+   * Global cache invalidation (PJ-41). When set, a write to jobs, organisations, pages, menus,
+   * taxonomies, locations, plans or the site settings bumps the tenant's content version in the
+   * store, and every aggregate site's. The host passes its KV binding getter, e.g.
+   * `store: (req) => req.context.env?.CONTENT_CACHE`. Without it no hooks are added.
+   */
+  contentVersions?: ContentVersionOptions
   /**
    * Super admins can view the site as a site account (PJ-119): adds the `audit-log` collection
    * and the guard rails. Needs multi-tenant mode and account auth. Defaults to on.
@@ -566,6 +581,29 @@ const jobBoardPlugin =
 
     const settingsSlug = options.settingsSlug ?? 'job-board-settings'
 
+    // Global cache invalidation (PJ-41). The slugs whose writes change a page: every collection
+    // the sites render, except orders, applications, their files and the ledger, which are
+    // private and never cached.
+    const cacheInvalidation = options.contentVersions
+      ? {
+          ...options.contentVersions,
+          tenantsSlug,
+        }
+      : undefined
+    const cachedContentSlugs: ReadonlySet<string> = new Set([
+      slugs.locations,
+      slugs.organisations,
+      slugs.pages,
+      slugs.menus,
+      slugs.jobCategories,
+      slugs.jobTypes,
+      slugs.salaryBands,
+      slugs.plans,
+      slugs.addOns,
+      slugs.jobs,
+      slugs.siteSettings,
+    ])
+
     // The location tree may be capped per tenant. Read the limit at write time, so an admin's
     // change to the tenant settings takes effect on the next save.
     const locationsOptions: LocationsOptions = {
@@ -753,11 +791,11 @@ const jobBoardPlugin =
               fields: [...collection.fields, ...jobBoardTenantFields, ...jobBoardMultiTenantFields, addOnsField],
               hooks: {
                 ...collection.hooks,
-                ...(features.pages
-                  ? {
-                      // A new site starts with its four system pages (PJ-103).
-                      afterChange: [
-                        ...(collection.hooks?.afterChange ?? []),
+                // A new site starts with its four system pages (PJ-103).
+                afterChange: [
+                  ...(collection.hooks?.afterChange ?? []),
+                  ...(features.pages
+                    ? [
                         seedTenantSystemPages({
                           collectionSlug: slugs.pages,
                           tenantScoped: tenancy === 'multi',
@@ -773,9 +811,11 @@ const jobBoardPlugin =
                           collectionSlug: slugs.pages,
                           tenantScoped: tenancy === 'multi',
                         }),
-                      ],
-                    }
-                  : {}),
+                      ]
+                    : []),
+                  // The site settings live on the tenant row, so saving it bumps the site (PJ-41).
+                  ...(cacheInvalidation ? [tenantContentVersionHook(cacheInvalidation)] : []),
+                ],
                 // Coupons are removed with the tenant: the tenant foreign key would otherwise
                 // null them. Add-ons clean up their own data the same way (PJ-115).
                 beforeDelete: [
@@ -816,6 +856,10 @@ const jobBoardPlugin =
                       ]
                     : []),
                 ],
+                afterDelete: [
+                  ...(collection.hooks?.afterDelete ?? []),
+                  ...(cacheInvalidation ? [tenantContentVersionDeleteHook(cacheInvalidation)] : []),
+                ],
               },
             }
           }
@@ -839,7 +883,13 @@ const jobBoardPlugin =
         ...config,
         globals: [
           ...(config.globals ?? []),
-          jobBoardSettingsGlobal(settingsSlug, [addOnsField]) as GlobalConfig,
+          // In single mode the site settings are one global, so its save bumps the site (PJ-41).
+          (cacheInvalidation
+            ? withGlobalContentVersions(
+                jobBoardSettingsGlobal(settingsSlug, [addOnsField]) as GlobalConfig,
+                cacheInvalidation,
+              )
+            : jobBoardSettingsGlobal(settingsSlug, [addOnsField])) as GlobalConfig,
         ],
       }
     }
@@ -1141,8 +1191,9 @@ const jobBoardPlugin =
       // plans' existing `tenant_key_idx` must keep its name.
       // Applications and their files go after jobs: they relate to it, and the compound
       // index names of the collections before them must not shift.
-      collections: [
-        ...(config.collections ?? []).map((collection) => {
+      collections: withContentVersionHooks(
+        [
+          ...(config.collections ?? []).map((collection) => {
           if (collection.slug !== slugs.organisations) return collection
           const guarded = features.applications
             ? withApplicationDeleteGuard(collection, 'organisation', 'organisation')
@@ -1209,7 +1260,10 @@ const jobBoardPlugin =
         // The credit ledger after orders (PJ-24), for the same reason.
         ...creditLedger,
         ...emailCollections,
-      ],
+        ],
+        cacheInvalidation,
+        cachedContentSlugs,
+      ),
       jobs: tasksWithEmailLog,
       custom: {
         ...config.custom,

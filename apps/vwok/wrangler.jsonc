@@ -5,6 +5,14 @@
   "name": "mc-vwok",
   "compatibility_date": "2026-10-01",
   "compatibility_flags": ["nodejs_compat"],
+  // Per-tenant content versions (PJ-41). This is the SAME namespace the CMS writes to
+  // (`CONTENT_CACHE` in apps/cms/wrangler.jsonc, mission-control-content-cache): the id must match
+  // in both, or the sites never see a bump. Without the binding pages fall back to a 5 minute TTL.
+  "kv_namespaces": [{ "binding": "CONTENT_CACHE", "id": "77e27352b90c4a5fa0435d7fa9193697" }],
+  // Keyword search (`?q=`) that misses the edge cache is limited per visitor: 20 a minute. A repeat
+  // search is served from the cache and never spends it. namespace_id only has to be unique
+  // within the Cloudflare account (the CMS uses 8100 and 8110).
+  "ratelimits": [{ "name": "SEARCH_RATE_LIMIT", "namespace_id": "8200", "simple": { "limit": 20, "period": 60 } }],
   // Share images (PJ-105) are generated on first request and kept here so a later isolate (or a
   // later deploy) reads the PNG instead of re-rendering it. Without the binding they are still
   // generated and edge-cached; they just do not survive the isolate.

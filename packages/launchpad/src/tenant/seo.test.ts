@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { canonicalUrl, jobPostingStructuredData, seoMeta } from './seo'
+import { canonicalUrl, jobPostingStructuredData, seoMeta, withSiteName } from './seo'
 
 describe('canonicalUrl', () => {
   it('normalises trailing slashes on the origin and the path', () => {
@@ -102,5 +102,20 @@ describe('jobPostingStructuredData', () => {
       title: 'Carpenter',
       validThrough: '2026-12-01',
     })
+  })
+})
+
+describe('withSiteName @S-400 @S-292', () => {
+  it('swaps the tenant name at the end of a title for the site name from settings', () => {
+    expect(withSiteName('About us | Vanuatu Wok', 'Vanuatu Wok', 'VWOK Jobs')).toBe('About us | VWOK Jobs')
+    expect(withSiteName('Vanuatu Wok', 'Vanuatu Wok', 'VWOK Jobs')).toBe('VWOK Jobs')
+  })
+
+  it('leaves a title alone with no site name, the same name, or an editor’s own title', () => {
+    expect(withSiteName('About us | Vanuatu Wok', 'Vanuatu Wok', null)).toBe('About us | Vanuatu Wok')
+    expect(withSiteName('About us | Vanuatu Wok', 'Vanuatu Wok', '  ')).toBe('About us | Vanuatu Wok')
+    expect(withSiteName('About us | Vanuatu Wok', 'Vanuatu Wok', 'Vanuatu Wok')).toBe('About us | Vanuatu Wok')
+    expect(withSiteName('Work with us', 'Vanuatu Wok', 'VWOK Jobs')).toBe('Work with us')
+    expect(withSiteName('Vanuatu Wok news | Other', 'Vanuatu Wok', 'VWOK Jobs')).toBe('Vanuatu Wok news | Other')
   })
 })

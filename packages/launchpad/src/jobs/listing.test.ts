@@ -25,6 +25,8 @@ import {
   type ListingFacets,
   type ListingJob,
 } from './listing'
+import { createMemoryContentVersionStore } from '@mission-control/content-cache'
+
 import { purgeTags, type CacheLike } from '../cms/cache'
 import type { CmsList } from '../cms/types'
 import type { SiteTenant } from '../tenant/types'
@@ -495,6 +497,11 @@ describe('listingRedirect @S-024', () => {
     expect(redirect('?category=not-yet')).toBeNull()
   })
 
+  it('redirects a malformed value and an unknown parameter, but not a well-formed slug the tenant lacks @S-241', () => {
+    expect(redirect('?type=a%20b!&junk=1&utm_source=chatgpt.com')).toBe('/jobs?utm_source=chatgpt.com')
+    expect(redirect('?type=asdf123&utm_source=chatgpt.com')).toBeNull()
+  })
+
   it('keeps tracking parameters, after the canonical query, and never redirects for them alone', () => {
     expect(redirect('?utm_source=newsletter&utm_medium=email')).toBeNull()
     expect(redirect('?q=chef&gclid=abc&fbclid=def')).toBeNull()
@@ -539,53 +546,53 @@ describe('listingCache', () => {
 
     expect(cache.ttl).toBe(JOB_LISTING_HTML_TTL_SECONDS)
     expect(cache.ttl).toBe(300)
-    expect(cache.key).toBe('vwok:html:/jobs')
+    expect(cache.key).toBe('vwok:html:0:/jobs')
     expect(cache.tags).toEqual(['site:vwok', 'site:vwok:jobs'])
   })
 
   it('gives each filter set and each site its own entry', () => {
-    expect(keyFor('?q=chef').key).toBe('vwok:html:/jobs?q=chef')
+    expect(keyFor('?q=chef').key).toBe('vwok:html:0:/jobs?q=chef')
     expect(keyFor('?category=trades&location=port-vila').key).toBe(
-      'vwok:html:/jobs?category=trades&location=port-vila',
+      'vwok:html:0:/jobs?category=trades&location=port-vila',
     )
-    expect(keyFor('?q=chef', '/jobs', 'hub').key).toBe('hub:html:/jobs?q=chef')
+    expect(keyFor('?q=chef', '/jobs', 'hub').key).toBe('hub:html:0:/jobs?q=chef')
   })
 
   it('keeps the URL canonical, so one listing has one entry', () => {
     // Parameter order, `?page=1` and a dropped parameter all describe the same page.
-    expect(keyFor('?location=port-vila&q=chef').key).toBe('vwok:html:/jobs?q=chef&location=port-vila')
+    expect(keyFor('?location=port-vila&q=chef').key).toBe('vwok:html:0:/jobs?q=chef&location=port-vila')
     expect(keyFor('?page=1')).toEqual(keyFor(''))
-    expect(keyFor('?utm_source=newsletter').key).toBe('vwok:html:/jobs')
-    expect(keyFor('?q=chef&utm_source=newsletter').key).toBe('vwok:html:/jobs?q=chef')
+    expect(keyFor('?utm_source=newsletter').key).toBe('vwok:html:0:/jobs')
+    expect(keyFor('?q=chef&utm_source=newsletter').key).toBe('vwok:html:0:/jobs?q=chef')
   })
 
   it('does not repeat a filter the path already fixed, so a section has one entry', () => {
     expect(keyFor('?category=trades', '/jobs/category/trades', 'vwok', ['category']).key).toBe(
-      'vwok:html:/jobs/category/trades',
+      'vwok:html:0:/jobs/category/trades',
     )
     // The path wins over the query, so a stale `?category=` cannot make the section a second entry.
     expect(keyFor('?category=hospitality', '/jobs/category/trades', 'vwok', ['category']).key).toBe(
-      'vwok:html:/jobs/category/trades',
+      'vwok:html:0:/jobs/category/trades',
     )
     // The section's own pages stay distinct.
     expect(keyFor('?page=2', '/jobs/category/trades', 'vwok', ['category']).key).toBe(
-      'vwok:html:/jobs/category/trades?page=2',
+      'vwok:html:0:/jobs/category/trades?page=2',
     )
   })
 
   it('carries the page number, so page 2 is not served page 1', () => {
-    expect(keyFor('?page=2').key).toBe('vwok:html:/jobs?page=2')
-    expect(keyFor('?q=chef&page=2').key).toBe('vwok:html:/jobs?q=chef&page=2')
+    expect(keyFor('?page=2').key).toBe('vwok:html:0:/jobs?page=2')
+    expect(keyFor('?q=chef&page=2').key).toBe('vwok:html:0:/jobs?q=chef&page=2')
   })
 
   it('drops a value that could not be a filter, so the cache cannot be filled with junk', () => {
     // A long keyword is cut, not dropped: dropping it would key the search as the bare listing.
-    expect(keyFor('?q=' + 'x'.repeat(500)).key).toBe(`vwok:html:/jobs?q=${'x'.repeat(100)}`)
-    expect(keyFor('?category=%3Cscript%3E').key).toBe('vwok:html:/jobs')
-    expect(keyFor('?page=abc').key).toBe('vwok:html:/jobs')
+    expect(keyFor('?q=' + 'x'.repeat(500)).key).toBe(`vwok:html:0:/jobs?q=${'x'.repeat(100)}`)
+    expect(keyFor('?category=%3Cscript%3E').key).toBe('vwok:html:0:/jobs')
+    expect(keyFor('?page=abc').key).toBe('vwok:html:0:/jobs')
     // Past the last real page every number is the same listing, so it is one entry, not a million.
-    expect(keyFor('?page=999999999').key).toBe('vwok:html:/jobs?page=500')
-    expect(keyFor('?voluntary=yes').key).toBe('vwok:html:/jobs')
+    expect(keyFor('?page=999999999').key).toBe('vwok:html:0:/jobs?page=500')
+    expect(keyFor('?voluntary=yes').key).toBe('vwok:html:0:/jobs')
   })
 
   it('is the same for the same request and scoped per tenant', () => {
@@ -1001,7 +1008,7 @@ describe('serveJobListing', () => {
     const firstBody = await first.text()
     expect(firstBody).toContain('1 jobs')
     expect(await second.text()).toBe(firstBody)
-    expect(first.headers.get('cache-control')).toBe('public, max-age=300')
+    expect(first.headers.get('cache-control')).toBe('public, max-age=60')
     expect(first.headers.get('cache-tag')).toBe('site:vwok,site:vwok:jobs')
   })
 
@@ -1020,6 +1027,43 @@ describe('serveJobListing', () => {
     // A five-minute cache that still queries the CMS on every request saves nothing.
     expect(find).not.toHaveBeenCalled()
     expect(calls).toBeGreaterThan(0)
+  })
+
+  it('rate-limits a keyword search that misses the cache, and never a hit or a plain listing @S-241', async () => {
+    const cache = pageCache()
+    const { cms, find } = fakeCms(() => listOf([job()]))
+    const limit = vi.fn(async () => ({ success: false }))
+    const searchRateLimit = { key: '203.0.113.7', limiter: { limit } }
+    const base = { cache, cms, now: NOW, render: renderView, searchRateLimit, site: 'vwok', tenant }
+
+    const blocked = await serveJobListing({ ...base, search: '?q=chef' })
+    expect(blocked.status).toBe(429)
+    expect(blocked.headers.get('retry-after')).toBe('60')
+    expect(blocked.headers.get('cache-control')).toBe('no-store')
+    expect(find).not.toHaveBeenCalled()
+    expect(limit).toHaveBeenCalledWith({ key: '203.0.113.7' })
+
+    limit.mockClear()
+    expect((await serveJobListing({ ...base, search: '' })).status).toBe(200)
+    expect(limit).not.toHaveBeenCalled()
+
+    limit.mockResolvedValue({ success: true })
+    expect((await serveJobListing({ ...base, search: '?q=chef' })).status).toBe(200)
+    limit.mockClear()
+    // The page is now cached, so the same search is answered without spending the allowance.
+    expect((await serveJobListing({ ...base, search: '?q=chef' })).status).toBe(200)
+    expect(limit).not.toHaveBeenCalled()
+  })
+
+  it('lets a search through when the limiter itself fails', async () => {
+    const { cms } = fakeCms(() => listOf([job()]))
+    const limiter = { limit: vi.fn(async () => { throw new Error('binding down') }) }
+    const response = await serveJobListing({
+      cache: pageCache(), cms, now: NOW, render: renderView, search: '?q=chef',
+      searchRateLimit: { key: 'k', limiter }, site: 'vwok', tenant,
+    })
+
+    expect(response.status).toBe(200)
   })
 
   it('does not store a made-up filter, so junk slugs cannot fill the cache', async () => {
@@ -1045,7 +1089,7 @@ describe('serveJobListing', () => {
 
     const first = await serveJobListing({ ...base, search: '?category=trades' })
 
-    expect(first.headers.get('cache-control')).toBe('public, max-age=300')
+    expect(first.headers.get('cache-control')).toBe('public, max-age=60')
     expect([...cache.store.keys()].filter((url) => url.includes('/page/'))).toHaveLength(1)
   })
 
@@ -1098,6 +1142,48 @@ describe('serveJobListing', () => {
     expect(response.status).toBe(404)
     expect(renderSpy).not.toHaveBeenCalled()
     expect([...cache.store.keys()].filter((url) => url.includes('/page/'))).toHaveLength(0)
+  })
+
+  it('holds the listing for five minutes even under a written version, because expiry is clock-derived @S-242', async () => {
+    const cache = pageCache()
+    const { cms } = fakeCms(() => listOf([job()]))
+    const store = createMemoryContentVersionStore({ vwok: 'v1' })
+
+    const response = await serveJobListing({ cache, cms, now: NOW, render: renderView, search: '', site: 'vwok', store, tenant })
+
+    // The browser revalidates after a minute; the stored edge entry is held for five minutes.
+    expect(response.headers.get('cache-control')).toBe('public, max-age=60')
+    const stored = [...cache.store.entries()].find(([url]) => url.includes('/page/'))?.[1]
+    expect(stored?.headers.get('cache-control')).toBe('public, max-age=300')
+  })
+
+  it('renders fresh after the content version is bumped, without a purge @S-240', async () => {
+    const cache = pageCache()
+    const { cms } = fakeCms(() => listOf([job()]))
+    const store = createMemoryContentVersionStore({ vwok: 'v1' })
+    const render = vi.fn(renderView)
+    const options = { cache, cms, now: NOW, render, search: '', site: 'vwok', store, tenant }
+
+    await serveJobListing(options)
+    await serveJobListing(options)
+    expect(render).toHaveBeenCalledTimes(1)
+
+    store.values.set('content-version:vwok', 'v2')
+    await serveJobListing(options)
+
+    // The old entry is unreachable rather than purged: the new key has no copy in this colo.
+    expect(render).toHaveBeenCalledTimes(2)
+  })
+
+  it('accepts a version read once for a whole request, so one page reads KV once @S-240', async () => {
+    const cache = pageCache()
+    const { cms } = fakeCms(() => listOf([job()]))
+    const get = vi.fn(async () => 'v9')
+    const store = { get, put: async () => {} }
+
+    await serveJobListing({ cache, cms, now: NOW, render: renderView, search: '', site: 'vwok', store, tenant, version: 'v9' })
+
+    expect(get).not.toHaveBeenCalled()
   })
 })
 

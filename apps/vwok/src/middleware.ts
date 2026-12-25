@@ -1,18 +1,22 @@
 /**
- * Answers the legacy URLs before anything else runs (PJ-42).
+ * Legacy answers first (PJ-42), then the edge cache (PJ-41).
  *
- * A redirect is a `Response` from here, so it costs no rendering and no CMS read. A retired page
- * is different: it must still show navigation and a search box, so the middleware only records
- * the decision on `locals` and the catch-all page renders when it sees it. Without that split the
- * 410 would be a bare status with no page.
+ * A legacy redirect is a `Response` from here, so it costs no rendering and no CMS read. A
+ * retired page is different: it must still show navigation and a search box, so the middleware
+ * only records the decision on `locals` and the catch-all page renders when it sees it. Without
+ * that split the 410 would be a bare status with no page.
+ *
+ * Every other public page goes through the edge cache, keyed by the tenant's content version.
  */
 import type { MiddlewareHandler } from 'astro'
 import { defineMiddleware } from 'astro:middleware'
 
+import { siteEnv } from './env'
 import { headerBannerLoader, siteSettingsLoader } from './header-banner'
 import { withSecurityHeaders } from './security-headers'
-import { siteMenus } from './site-menus'
+import { siteLegal, siteMenus } from './site-menus'
 import { vwokLegacyAnswer } from './legacy-routes'
+import { servePublic } from './public-cache'
 
 const handle = async (
   context: Parameters<MiddlewareHandler>[0],
@@ -25,15 +29,26 @@ const handle = async (
   context.locals.siteSettings = siteSettingsLoader()
   // The site's menus for the pages that do not draw their own (PJ-141); read only when one asks.
   context.locals.siteMenus = () => siteMenus()
+  // Which legal pages are published, so the footer links only those (PJ-145).
+  context.locals.siteLegal = () => siteLegal()
 
   const answer = vwokLegacyAnswer(context.request)
 
-  if (answer === null) return next()
-  if ('response' in answer) return answer.response
+  if (answer !== null) {
+    if ('response' in answer) return answer.response
 
-  // Gone: the page renders the 410 so the visitor keeps the site's own chrome.
-  context.locals.legacyGone = true
-  return next()
+    // Gone: the page renders the 410 so the visitor keeps the site's own chrome.
+    context.locals.legacyGone = true
+    return next()
+  }
+
+  const cached = servePublic({
+    env: await siteEnv(),
+    next,
+    request: context.request,
+  })
+
+  return cached ? await cached : next()
 }
 
 export const onRequest = defineMiddleware(async (context, next) => withSecurityHeaders(await handle(context, next)))

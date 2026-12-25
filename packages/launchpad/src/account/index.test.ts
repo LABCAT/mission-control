@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { isJobAction, loadAccountHistory, loadAccountJobs, runJobAction, type JobActionClient } from './index'
+import { accountSections, isJobAction, loadAccountHistory, loadAccountJobs, runJobAction, type JobActionClient } from './index'
 
 const client = (response: { body?: unknown; status?: number } | Error, spy = vi.fn()): JobActionClient => ({
   cmsUrl: 'https://cms.example/',
@@ -105,5 +105,18 @@ describe('reading the dashboard from the CMS @S-044 @S-069', () => {
     expect(await loadAccountJobs(tenantClient({ body: { jobs: 'x' } }), 't')).toEqual({ code: 'unavailable', ok: false })
     expect(await loadAccountHistory(tenantClient({ body: {} }), 't')).toEqual({ code: 'unavailable', ok: false })
     expect(await loadAccountJobs(tenantClient(new Error('down')), 't')).toEqual({ code: 'unavailable', ok: false })
+  })
+})
+
+describe('what the account page offers each user (PJ-145) @S-009', () => {
+  it('shows a seeker the seeker pages only, and an employer the employer pages only', () => {
+    expect(accountSections('seeker')).toEqual({ employer: false, seeker: true })
+    expect(accountSections('employer')).toEqual({ employer: true, seeker: false })
+  })
+
+  it('hides nothing from staff or a user with no role', () => {
+    for (const role of ['tenant-admin', 'editor', null, undefined]) {
+      expect(accountSections(role)).toEqual({ employer: true, seeker: true })
+    }
   })
 })

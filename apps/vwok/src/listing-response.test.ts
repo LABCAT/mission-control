@@ -1,8 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
 
+const searchLimit = vi.hoisted(() => ({ limit: undefined as undefined | ((options: { key: string }) => Promise<{ success: boolean }>) }))
+
 vi.mock('./env', async (original) => ({
   ...(await original<typeof import('./env')>()),
-  siteEnv: async () => ({ PUBLIC_TURNSTILE_SITE_KEY: ' 0x4AAAAAAAAAAAAAAAAAAAAA ', SITE_KEY: 'sk_secret' }),
+  siteEnv: async () => ({
+    PUBLIC_TURNSTILE_SITE_KEY: ' 0x4AAAAAAAAAAAAAAAAAAAAA ',
+    SITE_KEY: 'sk_secret',
+    ...(searchLimit.limit ? { SEARCH_RATE_LIMIT: { limit: searchLimit.limit } } : {}),
+  }),
 }))
 
 const { listingResponse } = await import('./listing-response')
@@ -86,6 +92,33 @@ describe('the listing response carries the alert form @S-373', () => {
     const html = await response.text()
     expect(html).toMatch(/<input type="hidden" name="category" value="hospitality"/)
     expect(html).toContain('action="/alerts/subscribe"')
+  })
+})
+
+describe('the listing response limits keyword searches @S-241', () => {
+  it('answers 429 to a new search past the limit, keyed on the visitor, and leaves the plain listing alone', async () => {
+    const limit = vi.fn(async () => ({ success: false }))
+    searchLimit.limit = limit
+
+    try {
+      const options = { cms, headerBanner: async () => null, origin: 'https://vanuatuwok.vu', segments: [] }
+      const search = await listingResponse({
+        ...options,
+        request: new Request('https://vanuatuwok.vu/jobs?q=rate-limited-term', { headers: { 'cf-connecting-ip': '203.0.113.9' } }),
+      })
+
+      expect(search.status).toBe(429)
+      expect(search.headers.get('retry-after')).toBe('60')
+      expect(limit).toHaveBeenCalledWith({ key: '203.0.113.9' })
+
+      limit.mockClear()
+      const plain = await listingResponse({ ...options, request: new Request('https://vanuatuwok.vu/jobs') })
+
+      expect(plain.status).toBe(200)
+      expect(limit).not.toHaveBeenCalled()
+    } finally {
+      searchLimit.limit = undefined
+    }
   })
 })
 

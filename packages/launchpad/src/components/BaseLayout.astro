@@ -8,12 +8,13 @@ import SiteFooter from './SiteFooter.astro'
 import SiteNav from './SiteNav.astro'
 import ViewAsBanner from './ViewAsBanner.astro'
 import type { HeaderBannerLoader, SiteSettingsLoader } from '../cms/header-banner'
+import type { LegalLinkKind } from '../legal/links'
 import { SIGNED_IN_SCRIPT } from '../sign-in'
 import { menuFor, type MenuLink, type MenuView } from '../pages/menus'
 import { brandingStyleAttribute } from '../tenant/branding'
 import { resolveLocale } from '../tenant/locale'
 import { logoDisplaySize } from '../tenant/logo'
-import { seoMeta } from '../tenant/seo'
+import { seoMeta, withSiteName } from '../tenant/seo'
 import type { SiteTenant } from '../tenant/types'
 
 type Props = {
@@ -59,7 +60,6 @@ const {
   ownMenus,
 } = Astro.props as Props
 
-const meta = seoMeta({ description, noindex, path, siteUrl, title })
 const branding = brandingStyleAttribute(tenant.branding)
 const locale = resolveLocale(tenant)
 
@@ -74,6 +74,8 @@ const headerBanner = settings ? settings.banner : loadBanner ? await loadBanner(
 const pageLang = settings?.lang ?? locale
 // A logo and site name set in site settings win over the site's built-in branding.
 const siteName = settings?.siteName ?? tenant.name
+// The page title ends in the site name, which is the one from site settings when there is one (PJ-145).
+const meta = seoMeta({ description, noindex, path, siteUrl, title: withSiteName(title, tenant.name, settings?.siteName) })
 const logo = settings?.logo ?? tenant.branding?.logo ?? null
 const logoSize = logoDisplaySize(logo ?? {})
 
@@ -88,6 +90,10 @@ const menus = (!ownNav || !ownFooterNav) && loadMenus ? await loadMenus().catch(
 const topLinks = menuFor(menus, 'top')
 const primaryLinks = menuFor(menus, 'primary')
 const footerLinks = menuFor(menus, 'footer')
+// Which of the privacy and terms pages are published, so the footer does not link a 404 (PJ-145).
+// No loader (the demo) shows both, as before; a failed read hides them rather than guess.
+const loadLegal = (Astro.locals as { siteLegal?: () => Promise<LegalLinkKind[]> }).siteLegal
+const liveLegal = loadLegal ? await loadLegal().catch((): LegalLinkKind[] => []) : undefined
 const footerMenu = footerMenuProp ?? (ownFooterNav ? undefined : footerLinks)
 
 // JSON-LD must not be able to close its own <script> element.
@@ -177,6 +183,7 @@ const jsonLdText = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : un
           <SiteFooter
             items={footerMenu?.map((link) => ({ label: link.label, url: link.href }))}
             labels={legalLabels}
+            live={liveLegal}
             name={tenant.name}
             tagline={settings?.tagline ?? undefined}
             text={settings?.footerText ?? undefined}

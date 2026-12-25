@@ -1,6 +1,8 @@
 import { experimental_AstroContainer as AstroContainer } from 'astro/container'
 
 import JobsListingView from './components/JobsListingView.astro'
+import { contentVersionStore } from '@mission-control/launchpad/tenant/store'
+
 import { siteEnv, turnstileSiteKey } from './env'
 import { serveJobsListing } from './jobs-listing-route'
 import type { CmsClient, HeaderBannerLoader } from '@mission-control/launchpad/cms'
@@ -60,7 +62,8 @@ export const listingResponse = async ({
   const container = await AstroContainer.create()
   // mission-control: "Get these jobs by email" (S-373). The site key is public and the same for
   // every visitor, so it is safe in HTML held at the edge; nothing per-visitor is drawn.
-  const alerts = { turnstileSiteKey: turnstileSiteKey(await siteEnv()) }
+  const env = await siteEnv()
+  const alerts = { turnstileSiteKey: turnstileSiteKey(env) }
 
   return serveJobsListing({
     cms,
@@ -77,6 +80,17 @@ export const listingResponse = async ({
       })
     },
     search: new URL(request.url).search,
+    // A search nobody has made yet costs a CMS read, so it is limited per visitor (S-241).
+    ...(env.SEARCH_RATE_LIMIT
+      ? {
+          searchRateLimit: {
+            key: request.headers.get('cf-connecting-ip') ?? 'unknown',
+            limiter: env.SEARCH_RATE_LIMIT,
+          },
+        }
+      : {}),
     segments,
+    // The same KV the CMS bumps on a content write, so a write changes the listing's cache key.
+    store: contentVersionStore(env),
   })
 }

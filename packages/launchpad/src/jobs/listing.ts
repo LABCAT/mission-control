@@ -6,9 +6,13 @@
  * view that comes back; `jobListingView` builds the same view from data already in hand, so a
  * demo or a test can render a listing without a CMS.
  */
+import { DEFAULT_CONTENT_VERSION, readContentVersion, type ContentVersionStore } from '@mission-control/content-cache'
+
 import { cacheTag, cachedResponse, type CacheLike } from '../cms/cache'
+import { HTML_BROWSER_MAX_AGE_SECONDS, htmlCacheControl } from '../cms/headers'
 import type { CmsClient } from '../cms/client'
 import type { CmsWhere } from '../cms/types'
+import { contentCacheKey } from '../tenant/cache-key'
 import {
   filterQuery,
   parseFilters,
@@ -24,7 +28,11 @@ import type { JobSummary } from '../types'
 /** A page of jobs. The CMS does the pagination; the listing never renders more than this. */
 export const JOB_LISTING_PAGE_SIZE = 20
 
-/** HTML is held at the edge for five minutes: long enough to absorb a burst, short enough to feel live. */
+/**
+ * HTML is held at the edge for five minutes when nothing can invalidate it: long enough to absorb
+ * a burst, short enough to feel live. A tenant whose content version has been written uses the
+ * seven-day lifetime instead, because the version, not the clock, is what refreshes the page (PJ-41).
+ */
 export const JOB_LISTING_HTML_TTL_SECONDS = 5 * 60
 
 /**
@@ -481,7 +489,11 @@ export const toJobSummary = (
   }
 }
 
-/** The query string for a filter set: form order, no empty values, the page number last. */
+/**
+ * The query string for a filter set: form order, no empty values, the page number last. This is the
+ * order `listingRedirect` treats as canonical, so a link the site emits never redirects. The cache
+ * key sorts separately, because a key only has to be the same for the same request.
+ */
 const canonicalQuery = (
   values: FilterValues,
   definitions: readonly FilterDefinition[],
@@ -613,33 +625,34 @@ export type ListingCacheOptions = {
   /** The request's raw query string; `page` included. */
   search: null | string | URLSearchParams
   site: string
+  /**
+   * The tenant's content version (PJ-41). A CMS write bumps it, so every data centre misses instead
+   * of relying on a per-colo `purgeTags`. Defaults to `DEFAULT_CONTENT_VERSION` for a site with no
+   * KV store, such as the demo.
+   */
+  version?: string
+  /** The edge lifetime of the entry. Defaults to `JOB_LISTING_HTML_TTL_SECONDS`. */
+  ttl?: number
 }
 
-/**
- * The highest page the listing will serve. Twenty jobs a page makes this 10,000 jobs, far past any
+export type ListingQuery = { filters: FilterValues; page: number }
+
+/** The highest page the listing will serve. Twenty jobs a page makes this 10,000 jobs, far past any
  * real listing, so the clamp costs nothing; without it every number would be its own cache key and
  * a stranger could mint a million entries that all hold the last page.
  */
 const MAX_LISTING_PAGE = 500
-
-/** A taxonomy slug as a URL carries it; anything else cannot name a filter, so it is dropped. */
-const SLUG_PATTERN = /^[\w-]{1,64}$/
 const MAX_KEYWORD_LENGTH = 100
-
-/** One reading of a listing request: the filters it applies and the page it shows. */
-export type ListingQuery = { filters: FilterValues; page: number }
+/** A taxonomy slug as a URL carries it; anything else cannot name a filter. */
+const SLUG_PATTERN = /^[\w-]{1,64}$/
 
 /**
  * Read a listing request once, for both the cache key and the CMS query. Going through a single
  * function is what keeps the two from disagreeing: a filter this drops is a filter the listing
- * does not apply, and a page it clamps is the page the listing serves. If the key dropped
- * something the query kept, a filtered response would be stored under a bare URL's key.
+ * does not apply, and a page it clamps is the page the listing serves.
  *
- * Two values are settled here rather than later:
- *
- * - A keyword is cut to `MAX_KEYWORD_LENGTH`, so an enormous search is still a search rather than
- *   a silent "show everything".
- * - A page is clamped to `[1, MAX_LISTING_PAGE]`.
+ * A keyword is cut to `MAX_KEYWORD_LENGTH`, so an enormous search is still a search rather than a
+ * silent "show everything". A page is clamped to `[1, MAX_LISTING_PAGE]`.
  *
  * Taxonomy membership is the one check this cannot make, because it needs the CMS. The loader
  * then drops a slug the tenant does not have, so such a URL renders the unfiltered listing under
@@ -741,23 +754,26 @@ export const listingRedirect = ({ basePath, lockedKeys = [], search }: ListingRe
 }
 
 /**
- * The edge-cache identity of a listing request: site, path and the filters in the URL. It is
- * derived from the request alone, so `serveJobListing` can look the page up before it queries
- * the CMS. Two URLs that differ only in a dropped parameter (a `utm_` tag, `?page=1`) share an
- * entry; two that differ in a filter do not.
+ * The edge-cache identity of a listing request: site, content version, path and the filters in the
+ * URL. It is derived from the request alone, so `serveJobListing` can look the page up before it
+ * queries the CMS. Two URLs that differ only in a dropped parameter (a `utm_` tag, `?page=1`) share
+ * an entry; two that differ in a filter do not. The version is the same for every page of a site,
+ * so bumping it misses the whole site at once (PJ-41).
  */
 export const listingCache = ({
   basePath,
   lockedKeys = [],
   search,
   site,
+  ttl = JOB_LISTING_HTML_TTL_SECONDS,
+  version = DEFAULT_CONTENT_VERSION,
 }: ListingCacheOptions): ListingCache => {
   const query = canonicalSearch(readListingQuery(search), lockedKeys)
 
   return {
-    key: `${site}:html:${query ? `${basePath}?${query}` : basePath}`,
+    key: contentCacheKey({ site, url: query ? `${basePath}?${query}` : basePath, version }),
     tags: jobListingCacheTags(site),
-    ttl: JOB_LISTING_HTML_TTL_SECONDS,
+    ttl,
   }
 }
 
@@ -1000,24 +1016,52 @@ export const loadJobListing = async (options: LoadJobListingOptions): Promise<Jo
   }
 }
 
+/** The Workers rate-limiting binding, as far as the listing needs it. */
+export type SearchRateLimit = {
+  /** Who is asking: the visitor's address, or any stable key. */
+  key: string
+  limiter: { limit: (options: { key: string }) => Promise<{ success: boolean }> }
+}
+
 export type ServeJobListingOptions = LoadJobListingOptions & {
   /** Defaults to `caches.default`; with no cache the page is rendered on every request. */
   cache?: CacheLike
   /** Renders the page for a view. The site app passes Astro's `render`. */
   render: (view: JobListingView) => Promise<Response>
+  /**
+   * Limits keyword searches (`?q=`) that miss the cache. A search is cached per normalised query, so
+   * a repeat is free, but each new query costs a CMS read: without a limit a stranger could make
+   * one query per request. A hit never spends the allowance, and a limiter that errors lets the
+   * request through, because a broken binding must not take the listing down (S-241).
+   */
+  searchRateLimit?: SearchRateLimit
   /** The tenant slug; scopes the cache key and the purge tags. */
   site: string
+  /** The tenant's content version store (KV in production). Absent means version `0`. */
+  store?: ContentVersionStore
+  /**
+   * The version already read for this request. A site that renders several cached pages from one
+   * request reads the version once and passes it here.
+   */
+  version?: string
+  /** The content version scope to read; an aggregate site passes `all`. Default: `site`. */
+  versionScope?: string
 }
 
 /**
- * The whole SSR listing in one call: load the view, render it, and hold the HTML at the edge for
- * five minutes under the site's purge tag (PJ-41 purges it).
+ * The whole SSR listing in one call: load the view, render it, and hold the HTML at the edge under
+ * the site's content version (PJ-41).
+ *
+ * The edge lifetime is five minutes: a listing is time-derived (a job's expiry date decides whether
+ * it shows, and nothing writes when it passes), so the content version alone cannot refresh it.
+ * The version still keys the entry, so a CMS write shows at once. PJ-52 (#154) can lift the TTL
+ * once its expiry job bumps the content version.
  *
  * A missing section is a 404 and is not cached: a slug that does not exist must not be stored as
- * "not found" for five minutes after the taxonomy gains it.
+ * "not found" for days after the taxonomy gains it.
  */
 export const serveJobListing = async (options: ServeJobListingOptions): Promise<Response> => {
-  const { cache, render, ...loadOptions } = options
+  const { cache, render, searchRateLimit, store, version, versionScope, ...loadOptions } = options
   // A clean path is its own cache identity; the loader works the locked filters out from it.
   const basePath = loadOptions.segments
     ? `/jobs/${loadOptions.segments.map((segment) => encodeURIComponent(segment)).join('/')}`
@@ -1029,18 +1073,33 @@ export const serveJobListing = async (options: ServeJobListingOptions): Promise<
   const redirect = listingRedirect({ basePath, lockedKeys, search: loadOptions.search })
   if (redirect) return movedPermanently(redirect)
 
+  const contentVersion = version ?? (await readContentVersion(store, versionScope ?? loadOptions.site))
   // The key comes from the request, so a hit is answered without touching the CMS.
   const { key, tags, ttl } = listingCache({
     basePath,
     lockedKeys,
     search: loadOptions.search,
     site: loadOptions.site,
+    // A listing depends on the clock (a job's expiry date) and nothing writes when a job expires,
+    // so the version cannot be its only invalidation: it is always held for the short TTL.
+    ttl: JOB_LISTING_HTML_TTL_SECONDS,
+    version: contentVersion,
   })
 
   return cachedResponse(
     key,
     ttl,
     async () => {
+      if (searchRateLimit && readListingQuery(loadOptions.search).filters.q) {
+        const allowed = await searchRateLimit.limiter.limit({ key: searchRateLimit.key }).catch(() => ({ success: true }))
+        if (!allowed.success) {
+          return new Response('Too many searches. Try again in a minute.', {
+            headers: { 'cache-control': 'no-store', 'content-type': 'text/plain; charset=utf-8', 'retry-after': '60' },
+            status: 429,
+          })
+        }
+      }
+
       const result = await loadJobListing(loadOptions)
 
       if (!result.found) {
@@ -1068,7 +1127,8 @@ export const serveJobListing = async (options: ServeJobListingOptions): Promise<
       headers.set('cache-control', 'no-store')
       return new Response(response.body, { headers, status: response.status })
     },
-    { cache, tags },
+    // The edge keeps the page for `ttl`; a browser cannot be purged, so it revalidates after a minute.
+    { browserCacheControl: htmlCacheControl(ttl, HTML_BROWSER_MAX_AGE_SECONDS).browser, cache, tags },
   )
 }
 
