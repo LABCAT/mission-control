@@ -105,7 +105,7 @@ const ROUTES: Record<string, NativeRoute> = {
   },
   verify: {
     find: 'verifyToken',
-    method: 'get',
+    method: 'post',
     path: '/verify/:id',
     refuse: () => nativeResponse({ errors: [{ message: 'Verification token is invalid.' }] }, 403),
   },

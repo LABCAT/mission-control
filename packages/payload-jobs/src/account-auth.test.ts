@@ -1393,17 +1393,47 @@ describe('account auth endpoints', () => {
       expect((await login(tenantA, seeker, 'brand new password')).status).toBe(200)
     })
 
-    it("does not let Payload's verify route confirm a site account, with or without a password", async () => {
+    it("does not let Payload's verify route confirm a site account, with or without a body (PJ-150)", async () => {
       const email = newEmail('seeker')
       await register(tenantA, email)
       const token = lastToken()
+      const verified = async () =>
+        ((await payload.db.findOne({ collection: 'users', where: { email: { equals: email } } })) as any)._verified
 
-      const result = await native('GET', `verify/${token}`)
-      expect(result.status).toBe(403)
-      expect((await payload.db.findOne({ collection: 'users', where: { email: { equals: email } } }) as any)._verified).toBe(false)
+      for (const body of [undefined, {}, { password: PASSWORD }]) {
+        const result = await native('POST', `verify/${token}`, body)
+        expect(result.status).toBe(403)
+      }
+      expect(await verified()).toBe(false)
 
-      // Still usable, once, on the site, which asks for the password.
-      expect((await post(tenantA, 'verify-email', { password: PASSWORD, token })).status).toBe(200)
+      // An expired link is no way round the seven days either.
+      const user = (await payload.db.findOne({ collection: 'users', where: { email: { equals: email } } })) as any
+      await payload.db.updateOne({
+        id: user.id,
+        collection: 'users',
+        data: { verificationSentAt: new Date(Date.now() - 9 * 24 * 60 * 60 * 1000).toISOString() },
+        returning: false,
+      })
+      expect((await native('POST', `verify/${token}`)).status).toBe(403)
+      expect(await verified()).toBe(false)
+
+      // The site is the only way, and it says the link expired.
+      expect((await post(tenantA, 'verify-email', { password: PASSWORD, token })).body.error.code).toBe('token_expired')
+    })
+
+    it("lets Payload's verify route confirm an admin user", async () => {
+      const staff = await createUser({ role: 'tenant-admin', tenant: tenantA })
+      const user = (await payload.db.findOne({ collection: 'users', where: { email: { equals: staff } } })) as any
+      await payload.db.updateOne({
+        id: user.id,
+        collection: 'users',
+        data: { _verificationToken: 'admin-verify-token', _verified: false },
+        returning: false,
+      })
+
+      expect((await native('POST', 'verify/admin-verify-token')).status).toBe(200)
+      const after = (await payload.db.findOne({ collection: 'users', where: { email: { equals: staff } } })) as any
+      expect(after._verified).toBe(true)
     })
 
     it('rate limits the routes per address and per visitor, for everyone', async () => {

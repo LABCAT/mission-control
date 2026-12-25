@@ -5010,7 +5010,7 @@ stories:
     role: super admin
     story: "Payload's own sign-in, reset and verify routes cannot be used to get round the site's Turnstile and rate limits, and admin sign-in keeps working."
     steps:
-      - "Post a seeker's or employer's email and correct password to /api/users/login, /api/users/forgot-password, /api/users/reset-password and GET /api/users/verify/:token."
+      - "Post a seeker's or employer's email and correct password to /api/users/login, /api/users/forgot-password, /api/users/reset-password and POST /api/users/verify/:token."
       - "Sign in to the admin as a site manager and a super admin, and ask for an admin password reset."
       - "Send more than the account limit of requests to those routes from one visitor, and for one address from many."
     expected: "A seeker or employer gets the same answer as a wrong password, no reset email, and an invalid token, and nothing changes (the site endpoints still work, and the token is still usable there). Site managers and super admins sign in and reset as before. Every call counts against the same rate limiter as the site endpoints, per visitor and per address, and over the limit answers 429."
