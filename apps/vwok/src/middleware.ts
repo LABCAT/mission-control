@@ -8,15 +8,20 @@
  *
  * Every other public page goes through the edge cache, keyed by the tenant's content version.
  */
+import type { MiddlewareHandler } from 'astro'
 import { defineMiddleware } from 'astro:middleware'
 
 import { siteEnv } from './env'
 import { headerBannerLoader, siteSettingsLoader } from './header-banner'
+import { withSecurityHeaders } from './security-headers'
 import { siteLegal, siteMenus } from './site-menus'
 import { vwokLegacyAnswer } from './legacy-routes'
 import { servePublic } from './public-cache'
 
-export const onRequest = defineMiddleware(async (context, next) => {
+const handle = async (
+  context: Parameters<MiddlewareHandler>[0],
+  next: Parameters<MiddlewareHandler>[1],
+): Promise<Response> => {
   // The header banner (S-003), as a loader the theme's layout calls when it draws a page. Nothing
   // is read here, so a redirect or an API answer never costs a CMS request for it.
   context.locals.headerBanner = headerBannerLoader()
@@ -44,4 +49,6 @@ export const onRequest = defineMiddleware(async (context, next) => {
   })
 
   return cached ? await cached : next()
-})
+}
+
+export const onRequest = defineMiddleware(async (context, next) => withSecurityHeaders(await handle(context, next)))

@@ -37,9 +37,10 @@ describe('paths', () => {
   })
 
   it('returns to a local path only @S-050', () => {
-    expect(signInPath('/jobs/x/apply')).toBe('/account/sign-in?return=%2Fjobs%2Fx%2Fapply')
-    expect(signInPath('https://evil.example/')).toBe('/account/sign-in?return=%2F')
-    expect(signInPath('//evil.example/')).toBe('/account/sign-in?return=%2F')
+    expect(signInPath('/jobs/x/apply')).toBe('/account/sign-in?returnTo=%2Fjobs%2Fx%2Fapply')
+    expect(signInPath('https://evil.example/')).toBe('/account/sign-in?returnTo=%2F')
+    expect(signInPath('/\\evil.example/')).toBe('/account/sign-in?returnTo=%2F')
+    expect(signInPath('//evil.example/')).toBe('/account/sign-in?returnTo=%2F')
   })
 })
 
@@ -71,5 +72,14 @@ describe('applyOutcome', () => {
     const failure = applyOutcome(500, { error: { code: 'server_error', message: 'stack trace' } })
     expect(failure).toEqual({ kind: 'error', message: 'We could not send your application. Please try again.' })
     expect(applyOutcome(502, 'not json').kind).toBe('error')
+  })
+})
+
+describe('the sign-in redirect from the apply page (PJ-144) @S-401', () => {
+  it('uses the query name the sign-in page reads, so the visitor lands back on the job', async () => {
+    const { safeReturnPath } = await import('../sign-in')
+    const url = new URL(signInPath(applyPath('welder')), 'https://site.test')
+
+    expect(safeReturnPath(url.searchParams.get('returnTo'))).toBe('/jobs/welder/apply')
   })
 })

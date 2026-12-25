@@ -15,7 +15,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { authenticatedAccess, isSuperAdmin, superAdminAccess, tenantRoleOptions } from './access'
 import { createMemoryRateLimiter, type RateLimiter } from './rate-limit'
 import {
+  FORM_BODY_MAX_BYTES,
   FORM_HONEYPOT_FIELD,
+  FORM_VALUE_MAX_LENGTH,
   formEndpoints,
   purgeFormSubmissionsTask,
   PURGE_FORM_SUBMISSIONS_TASK,
@@ -416,6 +418,51 @@ describe('public form submissions @S-324', () => {
     const { docs } = await submissions()
     expect(docs[0]!.submissionData).toHaveLength(3)
     expect(docs[0]!.tenant).toBe(tenantA.id)
+  })
+
+  it('refuses an answer longer than the cap, and stores nothing (PJ-144) @S-401', async () => {
+    const form = await createForm(tenantA)
+    const result = await submit({
+      form: form.id,
+      tenant: tenantA.slug,
+      values: { email: 'ada@example.invalid', message: 'x'.repeat(FORM_VALUE_MAX_LENGTH + 1), name: 'Ada' },
+    })
+
+    expect(result.status).toBe(400)
+    expect(result.body.error.code).toBe('invalid_values')
+    expect((await submissions()).docs).toHaveLength(0)
+  })
+
+  it('counts every part of a list answer, and refuses a nested one (PJ-144) @S-401', async () => {
+    const form = await createForm(tenantA)
+    const base = { email: 'ada@example.invalid', name: 'Ada' }
+
+    const long = await submit({ form: form.id, tenant: tenantA.slug, values: { ...base, message: ['x'.repeat(FORM_VALUE_MAX_LENGTH + 1)] } })
+    expect(long.status).toBe(400)
+    const nested = await submit({ form: form.id, tenant: tenantA.slug, values: { ...base, message: { a: 'b' } } })
+    expect(nested.status).toBe(400)
+    expect((await submissions()).docs).toHaveLength(0)
+  })
+
+  it('measures the body in bytes, so multibyte text cannot slip under the cap (PJ-144) @S-401', async () => {
+    const form = await createForm(tenantA)
+    // 40,000 three-byte characters: 40,000 UTF-16 units but about 120 KB on the wire.
+    const result = await submit({ form: form.id, tenant: tenantA.slug, values: { email: 'ada@example.invalid', message: 'x', name: 'Ada', padding: '語'.repeat(40_000) } })
+
+    expect(result.status).toBe(413)
+  })
+
+  it('refuses a post larger than the cap before reading it (PJ-144) @S-401', async () => {
+    const form = await createForm(tenantA)
+    const result = await submit({
+      form: form.id,
+      tenant: tenantA.slug,
+      values: { email: 'ada@example.invalid', message: 'x', name: 'Ada', padding: 'y'.repeat(FORM_BODY_MAX_BYTES + 1) },
+    })
+
+    expect(result.status).toBe(413)
+    expect(result.body.error.code).toBe('payload_too_large')
+    expect((await submissions()).docs).toHaveLength(0)
   })
 
   it('shares one rate-limit budget across a form, not one per form', async () => {

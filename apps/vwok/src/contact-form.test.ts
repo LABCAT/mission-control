@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { formResult, safeReturnPath, submitForm } from './contact-form'
+import { FORM_POST_MAX_BYTES, formResult, safeReturnPath, submitForm } from './contact-form'
 
 const env = { CMS_URL: 'https://cms.test/', SITE_KEY: 'sk_site' }
 
@@ -103,6 +103,20 @@ describe('the contact form posts through the site @S-005 @S-112', () => {
 })
 
 describe('the contact form is protected @S-135 @S-112', () => {
+  it('refuses a post that declares more than the cap without reading or forwarding it (PJ-144) @S-401', async () => {
+    const doFetch = answer(200, { ok: true })
+    const request = new Request('https://vanuatuwok.vu/forms/submit', {
+      body: new URLSearchParams(contact),
+      headers: { 'content-length': String(FORM_POST_MAX_BYTES + 1) },
+      method: 'POST',
+    })
+    const response = await submitForm({ doFetch, env, request })
+
+    expect(response.status).toBe(303)
+    expect(response.headers.get('location')).toContain('form=error&reason=invalid')
+    expect(doFetch).not.toHaveBeenCalled()
+  })
+
   it('a filled honeypot looks like success and sends nothing', async () => {
     const doFetch = answer(200, { ok: true })
     const response = await submitForm({

@@ -228,8 +228,18 @@ export const handleVerifyEmail = async (request: Request, env: EmployerEnv): Pro
   const token = field(form, 'token', 200)
   if (!token) return redirect(withQuery(VERIFY_EMAIL_PATH, { error: 'invalid_token' }))
 
-  const result = await verifySeekerEmail(client, { ip: visitorIP(request), token })
-  if ('error' in result) return redirect(withQuery(VERIFY_EMAIL_PATH, { error: result.error }))
+  const retry = (error: string) => redirect(withQuery(VERIFY_EMAIL_PATH, { error, token }))
+
+  // Wrong on the page: nothing is sent, so the token is not spent on a typo.
+  const password = String(form.get('password') ?? '')
+  if (password !== String(form.get('passwordAgain') ?? '')) return retry('password_mismatch')
+
+  const result = await verifySeekerEmail(client, { ip: visitorIP(request), password, token })
+  if ('error' in result) {
+    return result.error === 'invalid_password' || result.error === 'rate_limited'
+      ? retry(result.error)
+      : redirect(withQuery(VERIFY_EMAIL_PATH, { error: result.error }))
+  }
 
   return redirect(withQuery(VERIFY_EMAIL_PATH, { done: '1' }))
 }

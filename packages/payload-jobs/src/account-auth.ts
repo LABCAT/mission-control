@@ -989,6 +989,10 @@ const verifyWithPayload = async (
 const verifyEmail: Handler = async ({ options, req, tenant }) => {
   await assertNotViewingAs(req, 'account.verify-email')
   const body = await readBody(req)
+  // PJ-144: whoever registered the address chose its first password, and may not own the inbox.
+  // The person who holds the emailed token chooses the password that counts, so it is part of the
+  // request and replaces the first one. A bad password is refused before the token is touched.
+  const password = readPassword(body)
 
   await enforceRateLimit({ action: 'verify-email', options, req, tenant })
 
@@ -1002,11 +1006,20 @@ const verifyEmail: Handler = async ({ options, req, tenant }) => {
   // request that did it sends the welcome email.
   const spent = await spendVerificationToken(req.payload, options.usersSlug, body.token as string)
 
-  if (spent !== null) {
-    await sendWelcomeEmail(req.payload, options, tenant, owner)
-  } else if (!(await verifyWithPayload(req, options, body.token as string))) {
+  if (spent === null && !(await verifyWithPayload(req, options, body.token as string))) {
     throw new AccountAuthError(ERRORS.invalidToken)
   }
+
+  // Only the request that spent the token gets here, so concurrent uses cannot race the update
+  // (an update writes the whole document, which could put a spent token back).
+  await req.payload.update({
+    id: owner.id,
+    collection: options.usersSlug as CollectionSlug,
+    data: { password } as never,
+    overrideAccess: true,
+  })
+
+  if (spent !== null) await sendWelcomeEmail(req.payload, options, tenant, owner)
 
   return accountResponse(SUBMITTED_OK)
 }

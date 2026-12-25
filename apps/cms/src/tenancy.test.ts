@@ -314,9 +314,11 @@ describe('seekers (site accounts)', () => {
   const argsFor = (user: MissionControlUser | null) =>
     ({ req: { user } }) as unknown as Parameters<typeof usersReadAccess>[0]
 
-  it('lets a seeker read only their own user, and everyone else keep the tenant-scoped read', async () => {
+  it('lets a seeker read only their own user, and staff keep the tenant-scoped read', async () => {
     expect(await usersReadAccess(argsFor(seeker))).toEqual({ id: { equals: seeker.id } })
-    expect(await usersReadAccess(argsFor(tenantAdminA))).toBe(true)
+    expect(await usersReadAccess(argsFor(tenantAdminA))).toEqual({
+      or: [{ id: { equals: tenantAdminA.id } }, { 'tenants.tenant': { in: [tenantA.id] } }],
+    })
     expect(await usersReadAccess(argsFor(superAdmin))).toBe(true)
     expect(await usersReadAccess(argsFor(null))).toBe(false)
   })

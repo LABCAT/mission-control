@@ -1,11 +1,15 @@
 ---
 /**
  * `/account/verify-email?token=…` (S-075): where the verification email lands. Opening the link
- * changes nothing (mail scanners open links): the person presses a button, and the form posts the
- * token. Never cached, never indexed, and the token never leaves the page in a Referer.
+ * changes nothing (mail scanners open links): the person chooses a password and presses a button,
+ * and the form posts the token with it (PJ-144: the password chosen here replaces the one set when
+ * the address was registered, so only the person with the inbox holds it). Never cached, never indexed, and the token never leaves the page in a Referer.
  */
 import Button from '@labcat2020/rocketship/components/Button'
 import Container from '@labcat2020/rocketship/components/Container'
+import Field from '@labcat2020/rocketship/components/Field'
+import Input from '@labcat2020/rocketship/components/Input'
+import Label from '@labcat2020/rocketship/components/Label'
 import { SIGN_IN_PATH } from '@mission-control/launchpad/sign-in'
 
 import SiteLayout from '../../../layouts/SiteLayout.astro'
@@ -21,6 +25,8 @@ const token = (Astro.url.searchParams.get('token') ?? '').slice(0, 200)
 const error = Astro.url.searchParams.get('error')
 const done = Astro.url.searchParams.get('done') === '1'
 const messages: Record<string, string> = {
+  invalid_password: 'Use a password of 8 to 128 characters.',
+  password_mismatch: 'The two passwords are not the same.',
   invalid_token: 'This link is invalid, has expired or was already used. Create your account again to get a new one.',
   rate_limited: 'Too many attempts. Wait a minute and try again.',
   unavailable: 'Something went wrong. Try again in a few minutes.',
@@ -39,7 +45,15 @@ const messages: Record<string, string> = {
       ) : token ? (
         <form action="/account/verify-email/submit" method="post">
           <input type="hidden" name="token" value={token} />
-          <p>Press the button to confirm your email address.</p>
+          <p>Choose your password and press the button to confirm your email address.</p>
+          <Field>
+            <Label for="verify-password">Password (8 to 128 characters)</Label>
+            <Input autocomplete="new-password" id="verify-password" maxlength={128} minlength={8} name="password" required type="password" />
+          </Field>
+          <Field>
+            <Label for="verify-password-again">Password again</Label>
+            <Input autocomplete="new-password" id="verify-password-again" maxlength={128} minlength={8} name="passwordAgain" required type="password" />
+          </Field>
           <Button type="submit">Confirm my email</Button>
         </form>
       ) : (
