@@ -35,7 +35,7 @@ const emptyState = (payload: Payload, rt: BackupRuntime): RunState => ({
   collections: exportableCollections(payload, [...rt.exclude, rt.runsSlug]),
   exported: {},
   failures: 0,
-  files: { after: null, bytes: 0, checked: 0, copied: 0, done: false, errors: [], failed: 0, skipped: 0 },
+  files: { after: null, bytes: 0, cursor: null, checked: 0, copied: 0, done: false, errors: [], failed: 0, skipped: 0 },
   globals: (payload.config.globals ?? []).map((global) => global.slug),
   lastId: null,
   part: 1,
@@ -153,19 +153,30 @@ const unit = async (c: Context): Promise<boolean> => {
       await s3.abortMultipart(state.inflight.key, state.inflight.uploadId).catch(() => undefined)
       state.inflight = undefined
     }
-    const page = await bucket.list({ limit: FILE_PAGE, startAfter: state.files.after ?? undefined })
-    if (page.objects.length === 0) {
-      state.files.done = true
-      state.phase = 'manifest'
+    // A page is listed by R2's cursor; a tick that runs out of time mid-page lists it again and
+    // skips what `after` says was done.
+    const listed = await bucket.list({ cursor: state.files.cursor ?? undefined, limit: FILE_PAGE })
+    const seen = state.files.after === null ? -1 : listed.objects.findIndex((object) => object.key === state.files.after)
+    const pending = listed.objects.slice(seen + 1)
+    if (pending.length === 0) {
+      if (listed.truncated && listed.cursor) state.files.cursor = listed.cursor
+      else {
+        state.files.done = true
+        state.phase = 'manifest'
+      }
       return false
     }
-    const last = page.objects[page.objects.length - 1]!.key
+    const last = pending[pending.length - 1]!.key
     const copies = await destinationIndex(s3, filesPrefix, state.files.after, last)
     let consecutive = 0
     let handled = 0
-    for (const file of page.objects) {
+    let finishedPage = true
+    for (const file of pending) {
       // At least one file per piece, so a tick that is already out of time still moves on.
-      if (handled++ > 0 && Date.now() >= c.deadline) break
+      if (handled++ > 0 && Date.now() >= c.deadline) {
+        finishedPage = false
+        break
+      }
       state.files.checked += 1
       if (file.size > rt.maxFileBytes) {
         state.files.skipped += 1
@@ -185,14 +196,17 @@ const unit = async (c: Context): Promise<boolean> => {
         } catch (error) {
           state.files.failed += 1
           if (state.files.errors.length < 5) state.files.errors.push(`${file.key}: ${safeMessage(error)}`)
-          if (++consecutive >= 5) throw new Error(`Copying files keeps failing: ${safeMessage(error)}`)
+          if (++consecutive >= 5) throw new Error(`Copying files keeps failing: ${safeMessage(error)}`, { cause: error })
         }
       }
       state.files.after = file.key
     }
-    if (!page.truncated && state.files.after === last) {
-      state.files.done = true
-      state.phase = 'manifest'
+    if (finishedPage) {
+      if (listed.truncated && listed.cursor) state.files.cursor = listed.cursor
+      else {
+        state.files.done = true
+        state.phase = 'manifest'
+      }
     }
     return false
   }

@@ -3,7 +3,7 @@ import type { Payload } from 'payload'
 import type { ResolvedBackupConfig } from './config'
 import type { RetentionPolicy } from './retention'
 
-/** The part of an R2 bucket the backups use. The `R2Bucket` binding fits (`startAfter` is in `R2ListOptions`). */
+/** The part of an R2 bucket the backups use. The `R2Bucket` binding fits: paged with `cursor`. */
 export type R2Like = {
   get(
     key: string,
@@ -14,7 +14,8 @@ export type R2Like = {
     httpMetadata?: { contentType?: string }
     size: number
   }>
-  list(options?: { limit?: number; prefix?: string; startAfter?: string }): Promise<{
+  list(options?: { cursor?: string; limit?: number; prefix?: string }): Promise<{
+    cursor?: string
     objects: { key: string; size: number; uploaded: Date }[]
     truncated: boolean
   }>
@@ -50,7 +51,10 @@ export type RunState = {
   exported: Record<string, { docs: number; parts: { bytes: number; docs: number; key: string }[] }>
   failures: number
   files: {
+    /** The last key fully handled. */
     after: null | string
+    /** Where the page being worked on starts (R2's opaque cursor); null for the first page. */
+    cursor?: null | string
     bytes: number
     checked: number
     copied: number

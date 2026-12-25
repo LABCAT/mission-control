@@ -117,12 +117,19 @@ export const fakeR2 = () => {
         size: data.length,
       }
     },
-    async list({ limit = 1000, prefix = '', startAfter = '' } = {}) {
-      const keys = [...files.keys()].filter((k) => k.startsWith(prefix) && k > startAfter).sort()
+    // Models the real binding: R2ListOptions is { limit, prefix, cursor, ... }; any other option is ignored,
+    // and the cursor is opaque.
+    async list(options = {}) {
+      const { cursor, limit = 1000, prefix = '' } = options as { cursor?: string; limit?: number; prefix?: string }
+      const after = cursor ? atob(cursor) : ''
+      const keys = [...files.keys()].filter((k) => k.startsWith(prefix) && k > after).sort()
+      const page = keys.slice(0, limit)
+      const truncated = keys.length > limit
 
       return {
-        objects: keys.slice(0, limit).map((key) => ({ key, size: files.get(key)!.body.length, uploaded: files.get(key)!.uploaded })),
-        truncated: keys.length > limit,
+        cursor: truncated ? btoa(page[page.length - 1]!) : undefined,
+        objects: page.map((key) => ({ key, size: files.get(key)!.body.length, uploaded: files.get(key)!.uploaded })),
+        truncated,
       }
     },
   }
