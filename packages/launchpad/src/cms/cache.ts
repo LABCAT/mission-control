@@ -121,6 +121,29 @@ const responseRequest = (namespace: string, key: string, versions: readonly stri
       .join(',')}`,
   )
 
+/**
+ * A render can ask to be held for less than the caller's ttl with this header (seconds), for a page
+ * that changes by the clock and not by a write: an expired job turns into a 410 once the tenant's
+ * window passes, and no save happens then. It is read here and never reaches the visitor.
+ */
+export const EDGE_MAX_AGE_HEADER = 'x-edge-max-age'
+
+const askedMaxAge = (response: Response): number | undefined => {
+  const raw = response.headers.get(EDGE_MAX_AGE_HEADER)
+  const seconds = raw === null ? Number.NaN : Number(raw)
+
+  return Number.isFinite(seconds) && seconds >= 0 ? Math.floor(seconds) : undefined
+}
+
+const withoutEdgeMaxAge = (response: Response): Response => {
+  if (!response.headers.has(EDGE_MAX_AGE_HEADER)) return response
+
+  const headers = new Headers(response.headers)
+  headers.delete(EDGE_MAX_AGE_HEADER)
+
+  return new Response(response.body, { headers, status: response.status })
+}
+
 const withBrowserCache = (response: Response, browserCacheControl: string | undefined): Response => {
   if (!browserCacheControl) return response
 
@@ -170,15 +193,20 @@ export const cachedResponse = async (
     // Unreadable entry: treat it as a miss.
   }
 
-  const response = await render()
+  const rendered = await render()
+  const asked = askedMaxAge(rendered)
+  const response = withoutEdgeMaxAge(rendered)
   // A response that sets a cookie is for one visitor: never store it for everyone.
   const refusable =
-    /\bno-store\b/i.test(response.headers.get('cache-control') ?? '') || response.headers.has('set-cookie')
+    /\bno-store\b/i.test(response.headers.get('cache-control') ?? '') ||
+    response.headers.has('set-cookie') ||
+    asked === 0
   if (!request || response.status !== 200 || refusable) return response
 
   const body = await response.text()
   const stored = new Headers(response.headers)
-  stored.set('cache-control', `public, max-age=${Math.floor(Math.min(ttl, MAX_TTL_SECONDS))}`)
+  const holdFor = asked === undefined ? ttl : Math.min(ttl, asked)
+  stored.set('cache-control', `public, max-age=${Math.floor(Math.min(holdFor, MAX_TTL_SECONDS))}`)
   if (tags.length > 0) stored.set('cache-tag', tags.join(','))
 
   try {

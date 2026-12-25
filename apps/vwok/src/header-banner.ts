@@ -6,6 +6,7 @@ import {
   type SiteSettingsLoader,
   type SiteSettingsView,
 } from '@mission-control/launchpad/cms'
+import { contentVersionStore } from '@mission-control/launchpad/tenant/store'
 import { resolveLocale } from '@mission-control/launchpad/tenant/locale'
 
 import { siteTenant } from './brand'
@@ -19,9 +20,12 @@ import { cmsFromEnv } from './site'
 export const headerBannerLoader =
   (read: () => Promise<SiteEnv> = siteEnv, clientFor: (env: SiteEnv) => CmsClient | null = cmsFromEnv): HeaderBannerLoader =>
   async () => {
-    const cms = clientFor(await read())
+    const env = await read()
+    const cms = clientFor(env)
 
-    return cms ? loadHeaderBanner({ cms, locale: resolveLocale(siteTenant), site: siteTenant.slug ?? 'site' }) : null
+    return cms
+      ? loadHeaderBanner({ cms, locale: resolveLocale(siteTenant), site: siteTenant.slug ?? 'site', store: contentVersionStore(env) })
+      : null
   }
 
 const NONE: SiteSettingsView = { banner: null, footerText: null, lang: null, logo: null, siteName: null, tagline: null }
@@ -34,7 +38,10 @@ const NONE: SiteSettingsView = { banner: null, footerText: null, lang: null, log
 export const siteSettingsLoader =
   (read: () => Promise<SiteEnv> = siteEnv, clientFor: (env: SiteEnv) => CmsClient | null = cmsFromEnv): SiteSettingsLoader =>
   async () => {
-    const cms = clientFor(await read())
+    const env = await read()
+    const cms = clientFor(env)
 
-    return cms ? loadSiteSettings({ cms, locale: resolveLocale(siteTenant), site: siteTenant.slug ?? 'site' }) : NONE
+    return cms
+      ? loadSiteSettings({ cms, locale: resolveLocale(siteTenant), site: siteTenant.slug ?? 'site', store: contentVersionStore(env) })
+      : NONE
   }

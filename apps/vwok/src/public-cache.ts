@@ -1,4 +1,4 @@
-import { jobListingRoute } from '@mission-control/launchpad/jobs'
+import { JOB_LISTING_FILTER_NAMES, jobListingRoute } from '@mission-control/launchpad/jobs'
 import { organisationDirectoryCacheRules } from '@mission-control/launchpad/organisations'
 import type { CacheParamRule } from '@mission-control/launchpad/tenant/cache-key'
 import { servePublicPage } from '@mission-control/launchpad/tenant/page-cache'
@@ -38,6 +38,17 @@ export const cacheRulesFor = (pathname: string): readonly CacheParamRule[] => {
 /** The job listing (`/jobs`, its category and type sections) is served and cached by the listing. */
 const isListingPath = (pathname: string): boolean => jobListingRoute(pathname) !== null
 
+/**
+ * `/jobs/{slug}` and `/jobs/{a}/{b}` are a job page or a taxonomy listing, and the path alone does
+ * not say which. A listing owns its query (`?page=2`, `?q=`, the filters), so a request that
+ * carries one of those goes to the page, which canonicalises and caches it itself; otherwise the
+ * generic rules here would 301 it to the bare path (and the bare listing is held for days).
+ */
+const LISTING_OR_JOB_PATH = /^\/jobs\/[^/]+(\/[^/]+)?\/?$/
+
+const carriesListingQuery = (url: URL): boolean =>
+  LISTING_OR_JOB_PATH.test(url.pathname) && JOB_LISTING_FILTER_NAMES.some((name) => url.searchParams.has(name))
+
 export const isCacheablePath = (pathname: string): boolean =>
   !UNCACHED_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)) &&
   !isListingPath(pathname) &&
@@ -64,6 +75,7 @@ export const servePublic = ({
   // from (the contact form, S-005): that page shows the visitor's own result, so it is neither
   // redirected to its bare URL nor stored.
   if (url.searchParams.has('form')) return null
+  if (carriesListingQuery(url)) return null
 
   return servePublicPage({
     normalise: { pathname: url.pathname, rules: cacheRulesFor(url.pathname), search: url.search },

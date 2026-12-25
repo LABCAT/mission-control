@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
+import { bumpContentVersions, createMemoryContentVersionStore } from '@mission-control/content-cache'
+
 import { loadHeaderBanner, loadSiteSettings } from './header-banner'
 import type { CacheLike } from './cache'
 
@@ -105,5 +107,21 @@ describe('loadSiteSettings @S-400', () => {
     expect((await loadSiteSettings({ cms: cmsOf([]).cms, site: 'none' })).footerText).toBeNull()
     const down = { find: vi.fn(async () => Promise.reject(new Error('down'))) } as never
     expect((await loadSiteSettings({ cms: down, site: 'down' })).banner).toBeNull()
+  })
+})
+
+describe('site settings and the content version @S-003 @S-240', () => {
+  it('reads fresh settings once the content version has moved, not the copy cached under the old one', async () => {
+    const cache = memoryCache()
+    const store = createMemoryContentVersionStore()
+    let footer = 'old footer'
+    const cms = { find: vi.fn(async () => ({ docs: [{ footerText: footer }] })) } as never
+
+    expect((await loadSiteSettings({ cache, cms, site: 'vwok', store })).footerText).toBe('old footer')
+
+    footer = 'new footer'
+    await bumpContentVersions(store, ['vwok'])
+
+    expect((await loadSiteSettings({ cache, cms, site: 'vwok', store })).footerText).toBe('new footer')
   })
 })

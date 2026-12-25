@@ -37,6 +37,11 @@ if (route.kind === 'not-found') {
   if (listing.status !== 404) return listing
 }
 
+// An expired job turns into a 410 once the tenant's window passes, and nothing is saved then to
+// bump the content version, so the edge may hold this page only until that moment (PJ-154).
+if (route.kind === 'job' && route.view.edgeMaxAge !== undefined) {
+  Astro.response.headers.set('x-edge-max-age', String(route.view.edgeMaxAge))
+}
 if (route.kind === 'gone') Astro.response.status = 410
 if (route.kind === 'not-found') Astro.response.status = 404
 ---
