@@ -19,6 +19,24 @@ const validateSlug = (value: null | string | undefined): string | true =>
     ? true
     : 'Use lowercase letters, numbers and single hyphens, for example vanuatu-wok'
 
+/**
+ * mission-control: a tenant's slug is the scope of its cache keys and content version, and each
+ * site app names its own slug (`SITE_SLUG`). Renaming it here would leave the site reading the old
+ * scope while every later write bumps the new one, so its pages would never refresh (PJ-154).
+ */
+export const validateSlugUnchanged = (
+  value: null | string | undefined,
+  { operation, originalDoc }: { operation?: string; originalDoc?: { slug?: null | string } | null },
+): string | true => {
+  const valid = validateSlug(value)
+  if (valid !== true) return valid
+
+  const before = originalDoc?.slug
+  return operation === 'update' && before && value !== before
+    ? 'The slug cannot change: the site and its cache are keyed by it. Change the site app and this slug together, in a release.'
+    : true
+}
+
 type TenantMembership = { role?: unknown; tenant?: unknown }
 
 /**
@@ -105,7 +123,7 @@ export const Tenants: CollectionConfig = {
       required: true,
       unique: true,
       index: true,
-      validate: validateSlug,
+      validate: validateSlugUnchanged as never,
     },
     {
       name: 'domains',
