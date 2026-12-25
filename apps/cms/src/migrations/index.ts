@@ -61,6 +61,7 @@ import * as migration_20261224_094720_form_purge_task_slug from './20261224_0947
 import * as migration_20261224_185500_sign_in_email_event from './20261224_185500_sign_in_email_event';
 import * as migration_20261224_195908_job_rejected_email from './20261224_195908_job_rejected_email';
 import * as migration_20261225_193908_job_expiry_reminders from './20261225_193908_job_expiry_reminders';
+import * as migration_20261225_200537_backup_runs from './20261225_200537_backup_runs';
 
 export const migrations = [
   {
@@ -376,6 +377,11 @@ export const migrations = [
   {
     up: migration_20261225_193908_job_expiry_reminders.up,
     down: migration_20261225_193908_job_expiry_reminders.down,
-    name: '20261225_193908_job_expiry_reminders'
+    name: '20261225_193908_job_expiry_reminders',
+  },
+  {
+    up: migration_20261225_200537_backup_runs.up,
+    down: migration_20261225_200537_backup_runs.down,
+    name: '20261225_200537_backup_runs'
   },
 ];
