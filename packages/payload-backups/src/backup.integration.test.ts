@@ -76,6 +76,10 @@ describe('backup run, resume, retention and restore', () => {
       })
       if (i === 0) await p.update({ collection: 'posts', id: post.id, data: { title: 'Pōsiti 0' }, locale: 'mi' })
     }
+    // Drafts: one never published, one published and then edited as a draft.
+    await p.create({ collection: 'pages', data: { title: 'draft only', _status: 'draft' }, draft: true })
+    const pub = await p.create({ collection: 'pages', data: { title: 'published v1', author: admin.id, _status: 'published' } })
+    await p.update({ collection: 'pages', id: pub.id, data: { title: 'edited, unpublished' }, draft: true })
     await p.updateGlobal({ slug: 'site', data: { tagline: 'Hello', owner: admin.id }, locale: 'en' })
     await p.updateGlobal({ slug: 'site', data: { tagline: 'Kia ora' }, locale: 'mi' })
     r2.put('logos/acme.png', new Uint8Array([1, 2, 3, 4]), new Date('2027-01-01T00:00:00Z'), 'image/png')
@@ -115,8 +119,8 @@ describe('backup run, resume, retention and restore', () => {
     const run = (await source.payload.find({ collection: 'backup-runs', limit: 5 })).docs
     expect(run).toHaveLength(1)
     expect(run[0]).toMatchObject({ status: 'succeeded', filesCopied: 2, filesChecked: 2, filesFailed: 0 })
-    // users 1 + orgs 2 + posts 25
-    expect(run[0]!.dbDocs).toBe(28)
+    // users 1 + orgs 2 + posts 25 + pages 2
+    expect(run[0]!.dbDocs).toBe(30)
     expect(run[0]!.dbBytes).toBeGreaterThan(0)
 
     // Never started a second run the same day.
@@ -197,6 +201,10 @@ describe('backup run, resume, retention and restore', () => {
     for (let i = 0; i < 3; i++) outcomes.push((await stepBackup(source.payload, runtime(), { budgetMs: 60_000, trigger: 'manual' })).state)
     fake.state.failAll = false
     expect(outcomes).toEqual(['progress', 'progress', 'failed'])
+    // The destination is back, but a run that failed today is not started again by the cron: no second run, no second email.
+    clock = new Date('2027-01-14T18:00:00Z')
+    expect((await stepBackup(source.payload, runtime(), { budgetMs: 5000, trigger: 'schedule' })).state).toBe('idle')
+    expect((await source.payload.count({ collection: 'backup-runs', overrideAccess: true, where: { startedAt: { greater_than_equal: '2027-01-14T00:00:00Z' } } })).totalDocs).toBe(1)
     const failed = (await source.payload.find({ collection: 'backup-runs', sort: '-startedAt', limit: 1 })).docs[0]!
     expect(failed.status).toBe('failed')
     expect(failed.alertedAt).toBeTruthy()
@@ -284,6 +292,11 @@ describe('backup run, resume, retention and restore', () => {
 
     const global = await p.findGlobal({ slug: 'site', locale: 'all', depth: 0 })
     expect(global).toMatchObject({ owner: ids.admin, tagline: { en: 'Hello', mi: 'Kia ora' } })
+
+    // A draft-only page comes back as a draft; a published page keeps its published content
+    // (an unpublished edit lives only in version history, which is not exported).
+    const restoredPages = (await p.find({ collection: 'pages', depth: 0, draft: false, limit: 10, overrideAccess: true, sort: 'id' })).docs as Record<string, any>[]
+    expect(restoredPages.map((x) => [x.title, x._status])).toEqual([['draft only', 'draft'], ['published v1', 'published']])
 
     // New rows get fresh ids: the sequences moved past the restored ones.
     const fresh = await p.create({ collection: 'orgs', data: { name: 'After restore', owner: ids.admin } })

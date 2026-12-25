@@ -43,6 +43,13 @@ export const posts: CollectionConfig = {
   ],
 }
 
+export const pages: CollectionConfig = {
+  slug: 'pages',
+  access: open,
+  fields: [{ name: 'title', type: 'text', required: true }, { name: 'author', type: 'relationship', relationTo: 'users' }],
+  versions: { drafts: true },
+}
+
 export const site: GlobalConfig = {
   slug: 'site',
   access: { read: () => true, update: () => true },
@@ -62,7 +69,7 @@ export const bootBackupPayload = async (plugin?: Plugin): Promise<{ destroy: () 
   const config = await buildConfig({
     admin: { user: 'users' },
     auth: { passwordHashIterations: 100000 },
-    collections: [users, orgs, posts, ...(plugin ? [] : [backupRunsCollection('backup-runs', () => true)])],
+    collections: [users, orgs, posts, pages, ...(plugin ? [] : [backupRunsCollection('backup-runs', () => true)])],
     ...(plugin ? { plugins: [plugin] } : {}),
     db: postgresAdapter({ pool: { connectionString: url, max: 10 }, push: true, schemaName }),
     editor: lexicalEditor(),

@@ -9,7 +9,7 @@ import type { BackupRuntime, RunState, RunStatus } from './types'
 
 type Row = Record<string, any> & { id: number | string }
 
-export const MAX_FAILURES = 3
+export const MAX_FAILURES = 3 // attempts within one run before it is marked failed
 export const RUN_ID_PATTERN = /^\d{8}T\d{6}Z-[a-z0-9]{6}$/
 const DAY = 86_400_000
 
@@ -96,7 +96,8 @@ const isDue = async (payload: Payload, rt: BackupRuntime, now: Date) => {
   const recent = await find(payload, rt, { limit: 20, where: { startedAt: { greater_than_equal: today.toISOString() } } })
   if (recent.some((run) => run.status === 'succeeded' || run.status === 'partial')) return false
 
-  return recent.filter((run) => run.status === 'failed').length < MAX_FAILURES
+  // A run that failed has already tried three times: the next scheduled attempt is tomorrow (a manual one is not held back).
+  return !recent.some((run) => run.status === 'failed')
 }
 
 type Context = { deadline: number; key: BackupKey; payload: Payload; rt: BackupRuntime; run: Row; s3: S3Client; prefix: string; state: RunState }

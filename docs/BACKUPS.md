@@ -16,7 +16,7 @@
 
 Everything goes through the Local API, so a snapshot is not a single instant: a run that spans several ticks can see documents change between collections. The restore tolerates a link to a document deleted meanwhile (it is reported as `dangling`).
 
-**Not in the export:** version history and draft autosaves of versioned collections (the current document, drafts included, is), the Payload job queue, KV counters, user preferences, and anything outside Payload. Neon's own point-in-time restore is still the first line of defence for the last few days; this is for the day the Neon project or its account is lost.
+**Not in the export:** version history and draft autosaves of versioned collections (a document that was never published is exported as a draft; an unpublished edit on top of a published document lives only in version history and is not), the Payload job queue, KV counters, user preferences, and anything outside Payload. Neon's own point-in-time restore is still the first line of defence for the last few days; this is for the day the Neon project or its account is lost.
 
 ## What you have to do (once)
 
