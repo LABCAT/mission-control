@@ -112,15 +112,6 @@ export const ORDER_TRANSITIONS: Readonly<Record<OrderStatus, readonly OrderStatu
   waiting_for_purchase: ['pending', 'invoiced', 'cancelled'],
 }
 
-/**
- * What an organisation owner may do: answer a member's purchase request. Approving moves it to
- * `pending` (checkout then invoices it); declining cancels it. Everything else is the site
- * manager's or system code's.
- */
-export const ORDER_OWNER_TRANSITIONS: Readonly<Partial<Record<OrderStatus, readonly OrderStatus[]>>> = {
-  waiting_for_purchase: ['pending', 'cancelled'],
-}
-
 /** Site managers: orders are money, so tenant admins only (as for coupons and billing terms). */
 export const ORDER_STAFF_ROLES = ['tenant-admin'] as const satisfies readonly TenantRole[]
 
@@ -307,13 +298,12 @@ export const orderCreateAccess =
   }
 
 /**
- * Update: site managers in their tenants, and an organisation owner on their own organisation's
- * orders (when the host says who owns what). Field access narrows an owner to the status, and
- * `orderRules` to answering a purchase request. Members never write.
+ * Update: site managers in their tenants. Organisation owners and members read their orders but
+ * never write one; a purchase request is answered through checkout.
  */
 export const orderUpdateAccess =
-  (tenantScoped: boolean, isOrganisationOwner?: OrganisationOwnerCheck): Access =>
-  async ({ data, req }) => {
+  (tenantScoped: boolean): Access =>
+  ({ data, req }) => {
     const user = userOf(req)
     if (!user || isSeekerOnly(user)) return false
     if (isSuperAdmin(user)) return true
@@ -328,14 +318,9 @@ export const orderUpdateAccess =
     const staff = staffScope(user, tenantScoped)
     if (staff === true) return true
 
-    let owner: null | Where = null
-    const organisation = getUserOrganisationID(user)
-    if (isOrganisationOwner && organisation !== null) {
-      const scope = memberScope(user, tenantScoped)
-      if (scope && (await isOrganisationOwner({ organisationID: organisation, req, user }))) owner = scope
-    }
-
-    return combine([staff, owner])
+    // An organisation owner reads their orders but never writes one: a purchase request is
+    // answered through checkout, which settles the order.
+    return combine([staff])
   }
 
 /** Orders are accounting records: nobody deletes one. A host may override this per operation. */
@@ -379,7 +364,7 @@ export const orderStaffReadFieldAccess =
 export const orderSystemFieldAccess: FieldAccess = ({ req }) =>
   req.context?.[ORDER_SYSTEM_CONTEXT] === true || !userOf(req)
 
-/** The status (and its note): site managers, system code, and the organisation's owner. */
+/** The status (and its note): site managers and system code only. */
 export const orderStatusFieldAccess =
   (tenantScoped: boolean, isOrganisationOwner?: OrganisationOwnerCheck): FieldAccess =>
   async ({ data, doc, req }) => {
@@ -391,7 +376,7 @@ export const orderStatusFieldAccess =
       tenantID: tenantIDOf(source?.tenant),
       tenantScoped,
     })
-    return actor !== 'member'
+    return actor === 'staff' || actor === 'system'
   }
 
 /** Nobody writes the log; `orderRules` appends to it. */
@@ -405,14 +390,11 @@ export const orderTransitionProblem = (
 ): null | string => {
   if (from === to) return null
 
-  if (actor === 'member') return 'Only the organisation owner or a site manager can change an order'
+  // An organisation owner answers a purchase request through checkout (`approvePurchase`,
+  // `declinePurchase`), which settles the order. A bare status write would skip that.
+  if (actor === 'member' || actor === 'owner') return 'Only a site manager can change an order'
 
-  const allowed = actor === 'owner' ? (ORDER_OWNER_TRANSITIONS[from] ?? []) : ORDER_TRANSITIONS[from]
-  if (allowed.includes(to)) return null
-
-  if (actor === 'owner' && ORDER_TRANSITIONS[from].includes(to)) {
-    return 'Only a site manager can make that change'
-  }
+  if (ORDER_TRANSITIONS[from].includes(to)) return null
 
   return `An order can’t go from ${ORDER_STATUS_LABELS[from]} to ${ORDER_STATUS_LABELS[to]}`
 }
@@ -1348,7 +1330,7 @@ export const orderCollection = ({
         create: orderCreateAccess(tenantScoped),
         delete: orderDeleteAccess,
         read: orderReadAccess(tenantScoped),
-        update: orderUpdateAccess(tenantScoped, isOrganisationOwner),
+        update: orderUpdateAccess(tenantScoped),
       },
       access,
     ),

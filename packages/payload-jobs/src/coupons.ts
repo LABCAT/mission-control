@@ -11,7 +11,6 @@ import {
 } from 'payload'
 
 import {
-  authenticatedAccess,
   getUserTenantIDsByRole,
   hasAnyTenantRole,
   isSuperAdmin,
@@ -75,6 +74,24 @@ export const couponWriteAccess =
     if (submitted !== null && !tenantIDs.some((id) => String(id) === String(submitted))) return false
 
     return { tenant: { in: tenantIDs } }
+  }
+
+/**
+ * Read: only the people who manage coupons, in their own tenants. A coupon code is a discount
+ * anyone holding it can use, so the list is not for every signed-in employer. Checkout looks a
+ * code up with `overrideAccess`, so applying one needs no read access.
+ */
+export const couponReadAccess =
+  (tenantScoped: boolean): Access =>
+  ({ req }) => {
+    const user = req.user as MissionControlUser | null | undefined
+
+    if (!user) return false
+    if (isSuperAdmin(user)) return true
+    if (!canEditCoupons(user)) return false
+    if (!tenantScoped) return true
+
+    return { tenant: { in: editorTenantIDs(user) } }
   }
 
 /**
@@ -257,7 +274,7 @@ export const couponCollection = ({
     {
       create: couponCreateAccess(tenantScoped),
       delete: couponWriteAccess(tenantScoped),
-      read: authenticatedAccess,
+      read: couponReadAccess(tenantScoped),
       update: couponWriteAccess(tenantScoped),
     },
     access,

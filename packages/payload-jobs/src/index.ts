@@ -53,6 +53,7 @@ import { organisationsCollection, withOrganisationField } from './collections/or
 import {
   creditLedgerCollection,
   grantPackCreditsOnPaid,
+  reversePackCreditsOnCancel,
   organisationHistoryEndpoint,
   refundCreditOnCancel,
   refuseDeleteWhileInCreditLedger,
@@ -1083,6 +1084,7 @@ const jobBoardPlugin =
             afterChange: [
               ...(orders.hooks?.afterChange ?? []),
               grantPackCreditsOnPaid({ slug: slugs.creditLedger, tenantScoped: tenancy === 'multi' }),
+              reversePackCreditsOnCancel({ slug: slugs.creditLedger }),
             ],
           },
         }
