@@ -1,4 +1,5 @@
 import { experimental_AstroContainer as AstroContainer } from 'astro/container'
+import { contentVersionKey, createMemoryContentVersionStore } from '@mission-control/content-cache'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 
 import JobsListingView from './components/JobsListingView.astro'
@@ -379,6 +380,24 @@ describe('vwok jobs listing edge cache @S-012', () => {
     expect(find.mock.calls.length + findAll.mock.calls.length).toBe(reads)
     // Purgeable by the site's tags (PJ-41).
     expect(first.headers.get('cache-tag')).toContain('site:vwok')
+  })
+
+  it('renders again after the CMS bumps the content version, so a write reaches the listing', async () => {
+    const { cms, find, findAll } = fakeCms()
+    const cache = memoryCache()
+    const store = createMemoryContentVersionStore({ vwok: 'v1' })
+    const run = () =>
+      serveJobsListing({ cache, cms, now: NOW, render: draw, search: '', segments: ['trades'], store })
+    const reads = () => find.mock.calls.length + findAll.mock.calls.length
+
+    await run()
+    const afterFirst = reads()
+    await run()
+    expect(reads()).toBe(afterFirst)
+
+    await store.put(contentVersionKey('vwok'), 'v2')
+    await run()
+    expect(reads()).toBeGreaterThan(afterFirst)
   })
 
   it('answers 404 for no section and never stores it', async () => {

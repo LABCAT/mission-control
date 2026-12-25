@@ -35,7 +35,12 @@ function serverDefines(command: 'build' | 'serve'): Record<string, string> {
 const payloadConfig = withPayload(
   ({ env, pluginOptions }) => ({
     plugins: [
-      cloudflare({ viteEnvironment: { name: 'ssr', childEnvironments: ['rsc'] } }),
+      // mission-control: the e2e stack points the CMS and the site at one local KV directory, as
+      // production binds one namespace (`CONTENT_CACHE`, PJ-41), so a CMS write reaches the site.
+      cloudflare({
+        viteEnvironment: { name: 'ssr', childEnvironments: ['rsc'] },
+        ...(process.env.E2E_KV_PERSIST ? { persistState: { path: process.env.E2E_KV_PERSIST } } : {}),
+      }),
       serverConditionsWithoutBrowser,
       rsc(pluginOptions.rsc),
       tanstackStart(pluginOptions.tanstackStart),

@@ -1,3 +1,4 @@
+import type { ContentVersionStore } from '@mission-control/content-cache'
 import { tenantFromSettings, type CacheLike, type CmsClient } from '@mission-control/launchpad/cms'
 import {
   loadJobListing,
@@ -5,6 +6,7 @@ import {
   serveJobListing,
   type JobListingView,
   type ListingFacets,
+  type SearchRateLimit,
 } from '@mission-control/launchpad/jobs/listing'
 
 import { siteTenant } from './brand'
@@ -101,14 +103,20 @@ export const serveJobsListing = async ({
   now,
   render,
   search,
+  searchRateLimit,
   segments,
+  store,
 }: {
   cache?: CacheLike
   cms: ListingCms | null
   now?: Date
   render: (route: ListingRoute) => Promise<Response>
   search: string
+  /** Limits a keyword search that misses the cache; see `serveJobListing`. */
+  searchRateLimit?: SearchRateLimit | undefined
   segments: readonly string[]
+  /** The tenant's content version store: a CMS write changes the cache key, so the listing refreshes. */
+  store?: ContentVersionStore | undefined
 }): Promise<Response> => {
   if (!cms) return new Response(null, { status: 404 })
 
@@ -118,8 +126,10 @@ export const serveJobsListing = async ({
     now,
     render: (view) => render(routeOf(view, segments)),
     search,
+    ...(searchRateLimit ? { searchRateLimit } : {}),
     ...(segments.length > 0 ? { segments } : {}),
     site: siteTenant.slug ?? 'site',
+    ...(store ? { store } : {}),
     resolveTenant: () => listingTenant(cms),
     tenant: siteTenant,
   })

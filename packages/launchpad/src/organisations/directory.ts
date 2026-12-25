@@ -9,6 +9,7 @@
  * disagree with the CMS.
  */
 import type { CmsClient } from '../cms/client'
+import type { CacheParamRule } from '../tenant/cache-key'
 import type { CmsCollectionSlug } from '../cms/types'
 import { liveJobsWhere } from '../jobs/listing'
 import { resolveLocale } from '../tenant/locale'
@@ -34,6 +35,12 @@ export const ORGANISATION_SIZE_OPTIONS = [
   { label: '201–500 people', value: '201-500' },
   { label: '500+ people', value: '500-plus' },
 ] as const
+
+/** The directory's `?type=` and `?size=` as cache-key rules, valid only for the values that exist. */
+export const organisationDirectoryCacheRules = (): CacheParamRule[] => [
+  { allowed: ORGANISATION_TYPE_OPTIONS.map((option) => option.value), kind: 'value', name: 'type' },
+  { allowed: ORGANISATION_SIZE_OPTIONS.map((option) => option.value), kind: 'value', name: 'size' },
+]
 
 export type DirectoryFilters = { size?: string; type?: string }
 
