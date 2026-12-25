@@ -26,6 +26,8 @@ Each `bootTestPayload` call pushes into its own throwaway schema (`mc_test_*`) a
 
 CI is `.github/workflows/mc-checks.yml`. Don't edit orbit's `ci.yml` or `release.yml`.
 
+PR runs are scoped by `.github/scripts/ci-scope.mjs` (PJ-146): a PR that changes only Markdown skips the heavy jobs (they report *skipped*), and Lighthouse runs only when the change can reach the public site. Pushes to `main` and anything unclear run everything. If you add a path that affects the site build, check the lists in that script.
+
 The `Migration round-trip` job runs `.github/scripts/migration-round-trip.sh`, which migrates a disposable Postgres up, rolls every batch back down, and migrates up again, then compares the schema. Run it locally against the dev database with:
 
 ```bash
