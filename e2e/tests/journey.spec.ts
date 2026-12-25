@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { expect, test, type APIRequestContext, type BrowserContext, type Page } from '@playwright/test'
 
 import { bodyOf, codeIn, linkPathIn, waitForMail } from '../support/mail'
-import { CMS_URL, DATABASE_URL, e2eRoot, readSeed, repoRoot } from '../support/stack'
+import { CMS_URL, DATABASE_URL, MAIL_URL, e2eRoot, readSeed, repoRoot } from '../support/stack'
 import { turnstilePassed } from '../support/turnstile'
 
 /**
@@ -73,6 +73,53 @@ test.describe('the main journey', () => {
     expect(response?.status()).toBe(200)
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     expect(errors).toEqual([])
+  })
+
+  test('a visitor sends the contact form and the message reaches the site inbox @S-005 @S-112 @S-135', async ({ page, request }) => {
+    const message = `Please call me about a job ${run}`
+    await page.goto('/contact')
+    const form = page.locator('form[data-form-id]')
+    await form.locator('input[name="your-name"]').fill(seekerName)
+    await form.locator('input[name="your-email"]').fill(seekerEmail)
+    await form.locator('textarea[name="message"]').fill(message)
+    // The trap is kept off-screen, not removed (a bot that ignores CSS still fills it): a 1px box
+    // that screen readers and the Tab key skip. The Turnstile widget fills its token before the post.
+    const trap = form.locator('.rp-form__honeypot')
+    await expect(trap).toHaveAttribute('aria-hidden', 'true')
+    await expect(form.locator('input[name="rp-website"]')).toHaveAttribute('tabindex', '-1')
+    expect((await trap.boundingBox())?.width ?? 0).toBeLessThanOrEqual(1)
+    await turnstilePassed(page)
+    await form.locator('button[type="submit"]').click()
+
+    await expect(page).toHaveURL(/\/contact\?form=sent/)
+    await expect(page.getByText('Thank you. Your message has been sent.')).toBeVisible()
+
+    // One email to the tenant's admin address (the form names no recipient), with the answers.
+    const mail = await waitForMail(request, { after: state.startedAt, subject: /contact/i, to: 'admin@vanuatuwok.invalid' })
+    expect(bodyOf(mail)).toContain(message)
+    expect(bodyOf(mail)).toContain(seekerEmail)
+  })
+
+  test('the contact page also shows its map, and a bot that fills the trap is not sent @S-005 @S-135', async ({ page, request }) => {
+    await page.goto('/contact')
+    await expect(page.locator('iframe.rp-map__frame')).toHaveCount(1)
+
+    const before = new Date().toISOString()
+    const form = page.locator('form[data-form-id]')
+    await form.locator('input[name="your-name"]').fill('Bot')
+    await form.locator('input[name="your-email"]').fill(`bot-${run}@example.com`)
+    await form.locator('textarea[name="message"]').fill(`spam ${run}`)
+    await form.locator('input[name="rp-website"]').evaluate((input: HTMLInputElement) => {
+      input.value = 'https://spam.example'
+    })
+    await turnstilePassed(page)
+    await form.locator('button[type="submit"]').click()
+
+    // The bot is told it worked, and nothing is sent.
+    await expect(page).toHaveURL(/\/contact\?form=sent/)
+    const response = await request.get(`${MAIL_URL}/messages`)
+    const all = (await response.json()) as { body?: string; html?: string; receivedAt: string; subject: string; text?: string }[]
+    expect(all.filter((mail) => mail.receivedAt > before && JSON.stringify(mail).includes(`spam ${run}`))).toEqual([])
   })
 
   test('a visitor subscribes to a job alert and confirms it @S-085 @S-373', async ({ page, request }) => {

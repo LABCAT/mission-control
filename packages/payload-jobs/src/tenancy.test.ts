@@ -55,7 +55,7 @@ describe('payloadJobs tenancy modes', () => {
       email: expect.any(Object),
       paymentProviders: ['invoice'],
       registry: expect.any(Object),
-      slugs: { ...DEFAULT_PAYLOAD_JOBS_SLUGS, tenants: 'tenants' },
+      slugs: { ...DEFAULT_PAYLOAD_JOBS_SLUGS, tenants: 'tenants', usersSlug: 'users' },
       tenancy: 'multi',
     })
   })
@@ -105,7 +105,13 @@ describe('payloadJobs tenancy modes', () => {
       'delete /:slug/account/jobs/:id/pdf',
       'get /:slug/account/organisation',
       'post /:slug/account/organisation',
+      // The owner's logo and cover (S-059).
+      'post /:slug/account/organisation/logo',
+      'delete /:slug/account/organisation/logo',
+      'post /:slug/account/organisation/cover',
+      'delete /:slug/account/organisation/cover',
       'get /:slug/account/history',
+      'get /:slug/account/orders/:id',
       // The seeker's profile and sign-in options for /account (PJ-83).
       'get /:slug/account/profile',
       'post /:slug/account/profile',
@@ -125,6 +131,7 @@ describe('payloadJobs tenancy modes', () => {
       'post /:slug/organisation/invites',
       'post /:slug/organisation/invites/:id/revoke',
       // Checkout for the /account dashboard (PJ-31).
+      'post /:slug/account/checkout/plans',
       'post /:slug/account/checkout/quote',
       'post /:slug/account/checkout',
       'post /:slug/account/orders/:id/approve',
@@ -164,7 +171,7 @@ describe('payloadJobs tenancy modes', () => {
       email: expect.any(Object),
       paymentProviders: ['invoice'],
       registry: expect.any(Object),
-      slugs: { ...DEFAULT_PAYLOAD_JOBS_SLUGS, tenants: 'tenants' },
+      slugs: { ...DEFAULT_PAYLOAD_JOBS_SLUGS, tenants: 'tenants', usersSlug: 'users' },
       tenancy: 'single',
     })
 

@@ -8,6 +8,7 @@ import Stack from '@labcat2020/rocketship/components/Stack'
 import Typography from '@labcat2020/rocketship/components/Typography'
 
 import SiteLayout from '../layouts/SiteLayout.astro'
+import { siteMenus } from '../site-menus'
 import type { MenuView } from '@mission-control/launchpad/pages'
 import SiteNav from '@mission-control/launchpad/components/SiteNav'
 import { menuFor } from '@mission-control/launchpad/pages'
@@ -20,7 +21,9 @@ type Props = {
   path: string
 }
 
-const { gone = false, menus = [], path } = Astro.props as Props
+const { gone = false, menus: given, path } = Astro.props as Props
+// A caller that has the menus passes them; every other 404 reads the site's own (PJ-141).
+const menus = given ?? (await siteMenus())
 const primary = menuFor(menus, 'primary')
 const footer = menuFor(menus, 'footer')
 

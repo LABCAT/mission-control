@@ -47,6 +47,7 @@ import { EMAIL_DEFER_CONTEXT, flushNotifications } from './email-engine/notifica
 import { emitDeferredOrderEvents, ORDER_EVENTS_DEFER_CONTEXT, type DeferredOrderEvent } from './plug-points/gate'
 import { createPayloadJobsRegistry, forTenant, type PayloadJobsRegistry } from './plug-points/payload-jobs-registry'
 import {
+  assertPlanAllowsJob,
   PricingError,
   quote,
   snapshotQuote,
@@ -445,6 +446,8 @@ export type CheckoutResult = {
 }
 
 export type CheckoutPreview = {
+  /** Job credits the buyer may use, whether or not this quote uses one; 0 when the owner has not allowed it. */
+  creditBalance: number
   /** What checkout would charge, and how. Nothing is written. */
   needsApproval: boolean
   paymentMethod: OrderPaymentMethod
@@ -524,6 +527,16 @@ const normaliseInput = (input: CheckoutInput): CheckoutInput => ({
 
 const pricingCode = (error: PricingError): string => error.code.replace(/-/g, '_')
 
+/** The job as pricing sees it: its categories, and its type with the type's own volunteer flag. */
+const quoteJobOf = async (req: PayloadRequest, options: Resolved, job: Doc): Promise<QuoteJob> => {
+  const typeID = tenantIDOf(job.jobType)
+  const type = typeID === null || !has(req, options.slugs.jobTypes) ? null : await findOne(req, options.slugs.jobTypes, typeID)
+  return {
+    categories: idsOf([job.categories].flat()),
+    type: type ? { id: type.id, isVolunteer: type.isVolunteer === true } : typeID,
+  }
+}
+
 /** Load everything `quote()` needs from the database and price the purchase. */
 const priceCheckout = async (
   req: PayloadRequest,
@@ -531,7 +544,7 @@ const priceCheckout = async (
   prepared: Prepared,
   input: CheckoutInput,
   { lockCouponRow }: { lockCouponRow: boolean },
-): Promise<{ coupon: Doc | null; quoted: Quote }> => {
+): Promise<{ coupon: Doc | null; creditBalance: number; quoted: Quote }> => {
   const { job, organisationID, rights, tenant, tenantID } = prepared
   const inTenant = (doc: Doc | null): doc is Doc =>
     Boolean(doc) && (!options.tenantScoped || sameID(tenantIDOf(doc?.tenant), tenantID))
@@ -579,24 +592,21 @@ const priceCheckout = async (
   }
 
   let availableCredits = 0
-  if (input.useCredit) {
-    if (!rights.useCredits) {
-      throw new CheckoutError('forbidden', 'The organisation owner has not allowed you to use credits')
-    }
-    if (options.creditsEnabled && has(req, options.slugs.creditLedger)) {
-      availableCredits = Math.max(
-        0,
-        await balanceFor({ organisation: organisationID, payload: req.payload, req, slug: options.slugs.creditLedger }),
-      )
-    }
+  // What the buyer could use, whether or not they asked to: the page needs it to offer the choice
+  // (S-099). Zero when the owner has not let this member use credits.
+  let creditBalance = 0
+  if (input.useCredit && !rights.useCredits) {
+    throw new CheckoutError('forbidden', 'The organisation owner has not allowed you to use credits')
+  }
+  if (rights.useCredits && options.creditsEnabled && has(req, options.slugs.creditLedger)) {
+    creditBalance = Math.max(
+      0,
+      await balanceFor({ organisation: organisationID, payload: req.payload, req, slug: options.slugs.creditLedger }),
+    )
+    if (input.useCredit) availableCredits = creditBalance
   }
 
-  const typeID = tenantIDOf(job.jobType)
-  const type = typeID === null || !has(req, options.slugs.jobTypes) ? null : await findOne(req, options.slugs.jobTypes, typeID)
-  const quoteJob: QuoteJob = {
-    categories: idsOf([job.categories].flat()),
-    type: type ? { id: type.id, isVolunteer: type.isVolunteer === true } : typeID,
-  }
+  const quoteJob = await quoteJobOf(req, options, job)
 
   let quoted: Quote
   try {
@@ -649,7 +659,7 @@ const priceCheckout = async (
     throw new Error('payload-jobs: a checkout step changed the price; steps may only refuse a checkout')
   }
 
-  return { coupon, quoted }
+  return { coupon, creditBalance, quoted }
 }
 
 const runSteps = async (registry: PayloadJobsRegistry, context: CheckoutContext, tenant: TenantDoc): Promise<CheckoutContext> => {
@@ -717,8 +727,9 @@ export const previewCheckout = async (args: CheckoutJobArgs): Promise<CheckoutPr
   const user = args.user === undefined ? ((args.req.user as MissionControlUser | null) ?? null) : args.user
   const input = normaliseInput(args.input)
   const prepared = await prepare(args.req, options, input.jobId, args.tenantID, user)
-  const { quoted } = await priceCheckout(args.req, options, prepared, input, { lockCouponRow: false })
+  const { creditBalance, quoted } = await priceCheckout(args.req, options, prepared, input, { lockCouponRow: false })
   return {
+    creditBalance,
     needsApproval: needsBuyRight(quoted) && !prepared.rights.buy,
     paymentMethod: paymentMethodFor(quoted),
     quote: quoted,
@@ -1248,10 +1259,49 @@ const orderID = (req: PayloadRequest): ID => {
   return id
 }
 
+export type EligiblePlansArgs = Pick<CheckoutJobArgs, 'options' | 'payload' | 'req' | 'tenantID' | 'user'> & { jobId: ID }
+
+/**
+ * The active plans this job may buy (S-036): the same category, type and volunteer rules
+ * `quote()` applies at checkout, so the chooser never offers a plan checkout would refuse.
+ * Needs the same right to the job as checkout does; a plan the rules refuse is left out.
+ */
+export const eligiblePlansForJob = async (args: EligiblePlansArgs): Promise<Doc[]> => {
+  const options = resolveCheckoutOptions(args.payload, args.options)
+  const user = args.user === undefined ? ((args.req.user as MissionControlUser | null) ?? null) : args.user
+  const prepared = await prepare(args.req, options, args.jobId, args.tenantID, user)
+  const job = await quoteJobOf(args.req, options, prepared.job)
+  const { docs } = await args.req.payload.find({
+    collection: options.slugs.plans as CollectionSlug,
+    depth: 0,
+    overrideAccess: true,
+    pagination: false,
+    req: args.req,
+    sort: 'sortOrder',
+    where: {
+      and: [
+        { status: { equals: 'active' } },
+        ...(options.tenantScoped ? [{ tenant: { equals: prepared.tenantID } }] : []),
+      ],
+    },
+  })
+
+  return (docs as unknown as Doc[]).filter((plan) => {
+    try {
+      assertPlanAllowsJob(plan as unknown as QuotablePlan, job)
+      return true
+    } catch (error) {
+      if (error instanceof PricingError) return false
+      throw error
+    }
+  })
+}
+
 /**
  * Checkout endpoints for the /account dashboard, under the tenants collection like the account
  * auth endpoints (`/api/tenants/:slug/account/...`): site key + the user's bearer token.
  *
+ * - `checkout/plans`: the active plans the job may buy (S-036).
  * - `checkout/quote`: price a checkout, write nothing.
  * - `checkout`: check a job out (201, or 200 when it repeats an earlier checkout).
  * - `orders/:id/approve`, `orders/:id/decline`: the owner answers a purchase request.
@@ -1266,6 +1316,21 @@ export const accountCheckoutEndpoints = (options: CheckoutEndpointOptions = {}):
   })
 
   return [
+    accountEndpoint(options, 'checkout/plans', async ({ req, tenant, user }) => {
+      const body = (await readJSON(req)) as { jobId?: unknown } | null
+      if (!isID(body?.jobId)) throw new CheckoutError('invalid_request', 'jobId is required')
+      const plans = await eligiblePlansForJob({ jobId: body.jobId, options, payload: req.payload, req, tenantID: tenant.id, user })
+      return accountResponse({
+        plans: plans.map((plan) => ({
+          currency: plan.currency,
+          description: plan.description,
+          durationDays: plan.durationDays,
+          id: plan.id,
+          name: plan.name,
+          price: plan.price,
+        })),
+      })
+    }),
     accountEndpoint(options, 'checkout/quote', async ({ req, tenant, user }) => {
       const input = parseCheckoutInput(await readJSON(req))
       return accountResponse(await previewCheckout({ ...service(tenant, req, user), input }))

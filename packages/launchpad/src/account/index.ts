@@ -86,6 +86,8 @@ export const runJobAction = async (
 export const JOB_ACTION_NOTICES: Record<string, string> = {
   cancel: 'The job was cancelled.',
   checkout: 'Your order was placed.',
+  checkout_pending:
+    'Your order was placed. Your job is not live yet: it goes live once a site manager approves it or the invoice is paid, as this site requires.',
   checkout_waiting: 'Your order was placed. It is waiting for the owner of your organisation to approve it.',
   'end-early': 'The job has ended.',
   end_early_disabled: 'This site does not allow ending a job early.',
@@ -140,7 +142,7 @@ export type AccountReadClient = Pick<ViewAsClient, 'cmsUrl' | 'fetch' | 'siteKey
 const readAccount = async <T>(
   client: AccountReadClient,
   token: string,
-  path: 'history' | 'jobs',
+  path: string,
   valid: (body: unknown) => body is T,
 ): Promise<AccountRead<T>> => {
   let response: Response
@@ -186,6 +188,47 @@ export const loadAccountHistory = (client: AccountReadClient, token: string): Pr
     (body): body is AccountHistory =>
       isRecord(body) && Array.isArray(body.entries) && body.entries.every(isRecord) && isRecord(body.totals),
   )
+
+/** One of the organisation's orders, as the member sees it (S-069). */
+export type AccountOrder = {
+  couponCode: null | string
+  createdAt: null | string
+  currency: null | string
+  discount: null | number
+  id: number | string
+  jobs: { id: number | string; status: null | string; title: null | string }[]
+  paymentMethod: null | string
+  status: null | string
+  subtotal: null | number
+  tax: null | number
+  total: null | number
+}
+
+/** Where the history sends a reader for an order or a job (S-069): the order page and the job preview. */
+export const accountOrderPath = (id: number | string): string => `/account/orders/${encodeURIComponent(String(id))}`
+export const accountJobPath = (id: number | string): string => `/account/jobs/${encodeURIComponent(String(id))}/preview`
+
+/** The links a history row carries: its order, then its job. A job with no title is "Job {id}". */
+export const historyEntryLinks = (entry: Pick<AccountHistoryEntry, 'job' | 'order'>): { href: string; label: string }[] => [
+  ...(entry.order ? [{ href: accountOrderPath(entry.order.id), label: `Order ${entry.order.id}` }] : []),
+  ...(entry.job ? [{ href: accountJobPath(entry.job.id), label: entry.job.title || `Job ${entry.job.id}` }] : []),
+]
+
+/** One order of the signed-in employer's organisation. Another organisation's order is `not_found`. */
+export const loadAccountOrder = async (
+  client: AccountReadClient,
+  token: string,
+  id: number | string,
+): Promise<AccountRead<AccountOrder>> => {
+  const read = await readAccount(
+    client,
+    token,
+    `orders/${encodeURIComponent(String(id))}`,
+    (body): body is { order: AccountOrder } => isRecord(body) && isRecord(body.order) && Array.isArray(body.order.jobs),
+  )
+
+  return read.ok ? { data: read.data.order, ok: true } : read
+}
 
 export * from './checkout'
 

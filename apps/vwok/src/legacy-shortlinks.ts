@@ -23,7 +23,7 @@ export const VWOK_SHORTLINKS: ReadonlyMap<number, string> = new Map([
   [5, '/'],
   [9, '/jobs'],
   [10, '/terms-conditions'],
-  [16, '/account/login'],
+  [16, '/account/sign-in'],
   [17, '/account/register'],
   [18, '/account'],
   [38, '/employers'],

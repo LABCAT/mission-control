@@ -13,21 +13,22 @@ import {
 import { ALERT_RUNS_SLUG, isRunMissed } from './alert-runs'
 import { createAlertTemplateSender, type AlertEmailSender } from './email'
 import { alertManageURL, alertUnsubscribeURL, ALERTS_ADD_ON_KEY, describeAlert } from './service'
+import { alertSettings, DEFAULT_DIGEST_HOUR, DEFAULT_DIGEST_MAX_JOBS } from './settings'
 import { ALERT_SUBSCRIPTIONS_SLUG } from './subscriptions'
 
 /**
  * The alert digest (PJ-48). An hourly task looks at every tenant with the alerts add-on. Once
  * the tenant's local clock reaches the run hour, each confirmed, active alert that has not been
  * sent today (weekly alerts: only on Mondays) gets one email with the jobs published since its
- * `lastSentAt`, up to 20. `lastSentAt` moves only after the email went out, so running the task
+ * `lastSentAt`, up to the tenant's cap (20 unless changed). `lastSentAt` moves only after the email went out, so running the task
  * again, or twice in one hour, never sends the same alert twice and a failed send is retried.
  *
  * Everything is scoped to the tenant: its alerts, its jobs, its links.
  */
 
 export const RUN_ALERT_DIGEST_TASK = 'run-alert-digest'
-export const DIGEST_MAX_JOBS = 20
-export const DEFAULT_DIGEST_HOUR = 9
+/** Defaults; a tenant's own settings win (S-089). */
+export const DIGEST_MAX_JOBS = DEFAULT_DIGEST_MAX_JOBS
 const PAGE = 100
 
 const MONDAY = 1
@@ -129,7 +130,6 @@ export type DigestOptions = {
   /** Where a job page lives on the site. */
   jobPath?: (job: { slug?: null | string }) => string
   now?: Date
-  runHour?: number
   runsSlug?: string
   secret: string
   sendEmail?: AlertEmailSender
@@ -163,7 +163,6 @@ export const runTenantDigest = async (
     alertsSlug = ALERT_SUBSCRIPTIONS_SLUG,
     jobPath = defaultJobPath,
     now = new Date(),
-    runHour = DEFAULT_DIGEST_HOUR,
     runsSlug = ALERT_RUNS_SLUG,
     sendEmail = createAlertTemplateSender(),
     slugs = DEFAULT_PAYLOAD_JOBS_SLUGS,
@@ -171,6 +170,7 @@ export const runTenantDigest = async (
   } = options
   if (!isAddOnEnabled(tenant as { addOns?: unknown }, ALERTS_ADD_ON_KEY)) return null
 
+  const { digestHour: runHour, digestMaxJobs: maxJobs } = alertSettings(tenant)
   const tenantID = tenant.id
   const timeZone = validTimeZone(tenant.timezone)
   const base = tenantSiteURL(tenant)
@@ -230,7 +230,7 @@ export const runTenantDigest = async (
         await payload.find({
           collection: slugs.jobs as CollectionSlug,
           depth: 0,
-          limit: DIGEST_MAX_JOBS,
+          limit: maxJobs,
           overrideAccess: true,
           pagination: false,
           select: { publishedAt: true, slug: true, title: true } as never,

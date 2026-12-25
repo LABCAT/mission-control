@@ -39,7 +39,22 @@ describe('seeker account client @S-395 @S-396', () => {
 
     const remove = client(() => Response.json({ ok: true }))
     expect((await removeMyAlert(remove.client, 'tok', 3)).ok).toBe(true)
-    expect((remove.fetch.mock.calls[0] as unknown as [string])[0]).toMatch(/\/account\/alerts\/remove$/)
+    expect((remove.fetch.mock.calls[0] as unknown as [string])[0]).toMatch(/\/alerts\/account\/alerts\/remove$/)
+  })
+
+  // PJ-141: the client called `/account/alerts` while the alerts add-on serves `/alerts/account/alerts`,
+  // so a seeker's alert page was a 503 on the real stack while every test (mocked fetch) passed.
+  it('calls the paths the alerts add-on really serves @S-396', async () => {
+    const urlOf = (c: { fetch: { mock: { calls: unknown[][] } } }) => c.fetch.mock.calls[0]![0] as string
+    const base = 'https://cms.example/api/tenants/vwok/alerts/account/alerts'
+
+    const list = client(() => Response.json({ alerts: [] }))
+    await listMyAlerts(list.client, 'tok')
+    expect(urlOf(list)).toBe(base)
+
+    const edit = client(() => Response.json({ alert: { id: 3, summary: 'IT' } }))
+    await updateMyAlert(edit.client, 'tok', 3, { active: true })
+    expect(urlOf(edit)).toBe(`${base}/update`)
   })
 
   it('maps CMS errors to codes, and a dead CMS to unavailable', async () => {

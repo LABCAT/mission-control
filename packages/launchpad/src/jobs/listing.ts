@@ -304,6 +304,11 @@ export type ListingWhereOptions = {
   filters: FilterValues
   /** The clock that decides whether a job is still live. */
   now?: Date
+  /**
+   * Volunteer jobs stay off the main listing (S-016). A tenant setting; on unless the tenant
+   * turned it off.
+   */
+  typesListedSeparately?: boolean
 }
 
 /** The locations (and their sub-locations) whose name contains every word of a keyword, any case. */
@@ -328,6 +333,7 @@ export const listingWhere = ({
   facets,
   filters,
   now = new Date(),
+  typesListedSeparately = true,
 }: ListingWhereOptions): CmsWhere => {
   const and: CmsWhere[] = [...(liveJobsWhere(now).and ?? [])]
 
@@ -376,7 +382,7 @@ export const listingWhere = ({
   // Picking a voluntary type is an explicit request for voluntary jobs, so it never empties the
   // page. Otherwise they stay out of the listing unless `voluntary=1` asks for them.
   const wantsVoluntary = filters[VOLUNTARY_PARAM] === '1' || (typeID !== null && voluntaryTypeIDs.includes(typeID))
-  if (!wantsVoluntary && voluntaryTypeIDs.length > 0) {
+  if (typesListedSeparately && !wantsVoluntary && voluntaryTypeIDs.length > 0) {
     // `not_in` alone would also drop a job with no type (SQL NULL), so those are kept.
     and.push({ or: [{ jobType: { not_in: voluntaryTypeIDs } }, { jobType: { exists: false } }] })
   }
@@ -844,6 +850,11 @@ export type LoadJobListingOptions = {
   pageSize?: number
   search: null | string | URLSearchParams
   tenant: SiteTenant
+  /**
+   * Reads the tenant's own settings (S-016) when the page is actually built, so a cached response
+   * never waits on the CMS. Its answer replaces `tenant`.
+   */
+  resolveTenant?: () => Promise<SiteTenant>
 }
 
 /**
@@ -902,7 +913,8 @@ const unknownSection = (
  * URL must not be able to filter by anything.
  */
 export const loadJobListing = async (options: LoadJobListingOptions): Promise<JobListingResult> => {
-  const { cms, hrefs, now = new Date(), pageSize = JOB_LISTING_PAGE_SIZE, search, tenant } = options
+  const { cms, hrefs, now = new Date(), pageSize = JOB_LISTING_PAGE_SIZE, search } = options
+  const tenant = options.resolveTenant ? await options.resolveTenant() : options.tenant
 
   const locale = resolveLocale(tenant)
   const facets = await facetsOf(cms, locale)
@@ -935,7 +947,8 @@ export const loadJobListing = async (options: LoadJobListingOptions): Promise<Jo
     ([name, value]) => !lockedKeys.includes(name) && filters[name] !== value,
   )
 
-  const where = listingWhere({ facets, filters, now })
+  const typesListedSeparately = tenant.jobListing?.typesListedSeparately !== false
+  const where = listingWhere({ facets, filters, now, typesListedSeparately })
   const sort = ['-publishedAt', '-id']
   const page = query.page
 
@@ -955,7 +968,7 @@ export const loadJobListing = async (options: LoadJobListingOptions): Promise<Jo
       ...queryOptions,
       limit: FEATURED_CANDIDATE_PAGE_SIZE,
       page: candidatePage,
-      where: featuredWhere({ facets, filters, now }),
+      where: featuredWhere({ facets, filters, now, typesListedSeparately }),
     })
 
     for (const doc of candidates.docs) {

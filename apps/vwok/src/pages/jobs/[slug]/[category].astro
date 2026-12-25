@@ -16,6 +16,7 @@ const origin = Astro.site?.origin ?? Astro.url.origin
 const response = await listingResponse({
   cms,
   origin,
+  page: { locals: Astro.locals, rewrite: (path) => Astro.rewrite(path) },
   request: Astro.request,
   segments: [Astro.params.slug ?? '', Astro.params.category ?? ''],
 })

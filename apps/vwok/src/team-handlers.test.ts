@@ -87,7 +87,7 @@ describe('team page @S-060', () => {
 })
 
 describe('team actions @S-060', () => {
-  it('invites a colleague with the switches the owner ticked', async () => {
+  it('invites a colleague with the switches the owner ticked @S-099', async () => {
     const spy = mockCMS({ body: { emailSent: true, invite: {} }, status: 201 })
     const response = await handleTeamAction(post({ canBuy: 'on', email: ' New@X.test ' }), env, 'invite')
 
@@ -98,7 +98,7 @@ describe('team actions @S-060', () => {
     expect(sent(spy)).toEqual({ canBuy: true, email: 'new@x.test', useCredits: false })
   })
 
-  it('revokes an invite, removes a member and saves permissions', async () => {
+  it('revokes an invite, removes a member and saves permissions @S-099', async () => {
     const revoke = mockCMS({ body: { ok: true } })
     expect((await handleTeamAction(post({ id: 'a1b2c3d4e5f60718' }), env, 'revoke')).headers.get('location')).toBe('/account/team?notice=revoked')
     expect(urlOf(revoke)).toBe('https://cms.example/api/tenants/vwok/organisation/invites/a1b2c3d4e5f60718/revoke')

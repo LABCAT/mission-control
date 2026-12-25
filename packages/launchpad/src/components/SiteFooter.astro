@@ -15,9 +15,13 @@ type Props = {
   name: string
   /** Labels in the tenant's language. */
   labels?: { privacy?: string; terms?: string }
+  /** The line under the name, from site settings (PJ-141). */
+  tagline?: string
+  /** The text at the bottom of every page, from site settings (PJ-141). */
+  text?: string
 }
 
-const { items = [], labels, name } = Astro.props as Props
+const { items = [], labels, name, tagline, text } = Astro.props as Props
 
 const covered = new Set(legalKindsInMenu(items))
 const legal = legalFooterLinks(items, labels ?? {}).filter((link) => !covered.has(link.kind))
@@ -34,10 +38,12 @@ const legal = legalFooterLinks(items, labels ?? {}).filter((link) => !covered.ha
       ))}
     </ul>
   </nav>
+  {text && <p class="lp-footer__text">{text}</p>}
   <p class="lp-footer__copy">
     &copy; {new Date().getFullYear()}
     {' '}
     {name}
+    {tagline && <span class="lp-footer__tagline"> &middot; {tagline}</span>}
   </p>
 </Container>
 

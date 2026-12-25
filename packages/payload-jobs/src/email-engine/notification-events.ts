@@ -53,6 +53,7 @@ export const NOTIFICATION_EVENTS: EmailTemplateEvent[] = [
       hello,
       ['Thanks for submitting ', { variable: 'jobTitle' }, '. We will review it shortly.'],
       ORDER_SUMMARY_PARAGRAPH,
+      ['Check its progress: ', { variable: 'jobUrl' }],
     ],
     defaultSubject: 'We received your job: {{jobTitle}}',
     label: 'Job submitted (employer)',
@@ -64,6 +65,7 @@ export const NOTIFICATION_EVENTS: EmailTemplateEvent[] = [
     defaultBody: [
       ['A new job was submitted: ', { variable: 'jobTitle' }, ' by ', { variable: 'organisationName' }, '.'],
       ORDER_SUMMARY_PARAGRAPH,
+      ['Review it in the admin: ', { variable: 'jobUrl' }],
     ],
     defaultSubject: 'New job submitted: {{jobTitle}}',
     label: 'Job submitted (site admin)',
@@ -74,6 +76,7 @@ export const NOTIFICATION_EVENTS: EmailTemplateEvent[] = [
     slug: 'job-edited-pending',
     defaultBody: [
       ['The job ', { variable: 'jobTitle' }, ' by ', { variable: 'organisationName' }, ' was edited and is waiting for approval.'],
+      ['Review it in the admin: ', { variable: 'jobUrl' }],
     ],
     defaultSubject: 'Edited job waiting for approval: {{jobTitle}}',
     label: 'Edited job waiting for approval (site admin)',
@@ -82,11 +85,24 @@ export const NOTIFICATION_EVENTS: EmailTemplateEvent[] = [
   },
   {
     slug: 'job-approved',
-    defaultBody: [hello, [{ variable: 'jobTitle' }, ' is now live.']],
+    defaultBody: [hello, [{ variable: 'jobTitle' }, ' is now live.'], ['See it on the site: ', { variable: 'jobUrl' }]],
     defaultSubject: 'Your job is live: {{jobTitle}}',
     label: 'Job approved and live (employer)',
     recipient: recipientOf('employerEmail'),
     variables: JOB_VARIABLES,
+  },
+  {
+    slug: 'job-rejected',
+    defaultBody: [
+      hello,
+      ['We could not publish ', { variable: 'jobTitle' }, ' yet. The reason:'],
+      [{ variable: 'rejectionReason' }],
+      ['Change the job and submit it again: ', { variable: 'jobUrl' }],
+    ],
+    defaultSubject: 'Your job needs changes: {{jobTitle}}',
+    label: 'Job rejected (employer)',
+    recipient: recipientOf('employerEmail'),
+    variables: [...JOB_VARIABLES, plain('rejectionReason', 'Reason for rejection')],
   },
   {
     slug: 'job-expired',

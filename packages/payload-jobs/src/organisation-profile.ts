@@ -119,7 +119,11 @@ export const pageStateOf = (
 export type AccountOrganisation = {
   about: null | string
   billingEmail: null | string
+  /** The cover image's address, when one is set and the file is populated. */
+  cover: null | { alt: null | string; url: string }
   id: number | string
+  /** The logo's address, when one is set and the file is populated. */
+  logo: null | { alt: null | string; url: string }
   name: null | string
   page: PageState
   phone: null | string
@@ -128,6 +132,13 @@ export type AccountOrganisation = {
   socials: Record<SocialNetwork, null | string>
   type: null | string
   website: null | string
+}
+
+const imageOf = (value: unknown): null | { alt: null | string; url: string } => {
+  if (!value || typeof value !== 'object') return null
+  const { alt, url } = value as { alt?: unknown; url?: unknown }
+
+  return typeof url === 'string' && url ? { alt: str(alt), url } : null
 }
 
 /** What the form shows. The approval, trust and duplicate flags, the tenant and the billing terms stay out. */
@@ -140,7 +151,9 @@ export const organisationView = (
   return {
     about: str(organisation.about),
     billingEmail: str(organisation.billingEmail),
+    cover: imageOf(organisation.cover),
     id: organisation.id as number | string,
+    logo: imageOf(organisation.logo),
     name: str(organisation.name),
     page: state,
     phone: str(organisation.phone),

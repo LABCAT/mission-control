@@ -55,7 +55,7 @@ describe('share card', () => {
     })
   })
 
-  it("prefers the organisation's logo and falls back to the site's @S-251", () => {
+  it("prefers the organisation's logo and falls back to the site's @S-251 @S-057", () => {
     const own = jobCard({
       view: jobView({ detail: { organisation: { name: 'Acme', logo: { url: 'https://cms/acme.png' } } } }),
     })

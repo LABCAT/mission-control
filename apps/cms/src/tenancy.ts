@@ -2,6 +2,7 @@ import type { MultiTenantPluginConfig } from '@payloadcms/plugin-multi-tenant/ty
 
 import type { PayloadJobsCollectionSlugs } from '@mission-control/payload-jobs'
 import {
+  createMediaOwnerOverride,
   createPublicJobFilesOverride,
   denySeekerOnly,
   isSuperAdmin,
@@ -39,6 +40,7 @@ export const multiTenantOptionsFor = (
   // seekers (site accounts, PJ-81) are denied here. Staff roles are unchanged.
   const tenantContentOverride = denySeekerOnly(siteKeyAccessOverrideFor(slugs))
   // mission-control: private to tenant members, never readable with a site key.
+  const mediaOwner = createMediaOwnerOverride()
   const privateToTenant: AccessResultOverride = denySeekerOnly(({ accessResult }) => accessResult)
 
   return {
@@ -48,7 +50,12 @@ export const multiTenantOptionsFor = (
       // so the job page can link its PDF.
       documents: { accessResultOverride: denySeekerOnly(createPublicJobFilesOverride({ jobsSlug: slugs.jobs })) },
       folders: { accessResultOverride: tenantContentOverride },
-      media: { accessResultOverride: tenantContentOverride },
+      // mission-control: public read as before; update and delete only for the owning
+      // organisation, staff and super admins (PJ-135).
+      media: {
+        accessResultOverride: async (args) =>
+          mediaOwner({ ...args, accessResult: await tenantContentOverride(args) }),
+      },
       tags: { accessResultOverride: tenantContentOverride },
       // mission-control: job-board taxonomies (PJ-16). Job tags and areas of focus were
       // removed in PJ-80 (no legacy terms).

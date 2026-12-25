@@ -37,3 +37,13 @@ describe('tenantFromSettings and the AI-crawler switch (PJ-104) @S-124', () => {
     expect(tenant.name).toBe('Vanuatu Wok')
   })
 })
+
+describe('tenantFromSettings and the volunteer listing rule (S-016) @S-016', () => {
+  it('carries the tenant’s explicit no, and leaves the default alone otherwise', () => {
+    expect(tenantFromSettings({ jobListing: { typesListedSeparately: false }, name: 'Vanuatu Wok', slug: 'vwok' }, fallback).jobListing).toEqual({
+      typesListedSeparately: false,
+    })
+    expect(tenantFromSettings({ jobListing: { typesListedSeparately: true }, name: 'Vanuatu Wok', slug: 'vwok' }, fallback)).not.toHaveProperty('jobListing')
+    expect(tenantFromSettings({ name: 'Vanuatu Wok', slug: 'vwok' }, fallback)).not.toHaveProperty('jobListing')
+  })
+})

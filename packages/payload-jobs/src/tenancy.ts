@@ -10,8 +10,10 @@ import {
 import { tenantLocationFields } from './location-settings'
 import { tenantSessionFields } from './account-sessions'
 import { tenantJobFormField } from './job-form-settings'
+import { tenantJobListingField } from './job-listing-settings'
 import { tenantPublicationField } from './publication-settings'
 import { tenantEmailFields } from './email-engine/settings'
+import { tenantEmailTransportFields } from './email-engine/transport'
 import { tenantEmployerSignupField } from './employer-signup-settings'
 import { tenantRetentionField } from './retention'
 import { tenantTaxField } from './tax-settings'
@@ -190,6 +192,8 @@ export const jobBoardTenantFields: Field[] = [
   tenantPublicationField(showForSiteTenant),
   // What the employer's job form requires and lets them change (S-028).
   tenantJobFormField(showForSiteTenant),
+  // Whether volunteer jobs are listed apart from the rest (S-016).
+  tenantJobListingField(showForSiteTenant),
   // The employer sign-up: duplicates, invites and disposable addresses (PJ-29).
   tenantEmployerSignupField(showForSiteTenant),
   // How long a site sign-in lasts, with and without "Keep me signed in" (PJ-109).
@@ -339,6 +343,9 @@ export const jobBoardTenantFields: Field[] = [
     },
   },
 ]
+
+/** Multi-tenant only (PJ-131): how the tenant sends. Not on the single-tenant global, whose sender is never looked up by tenant. */
+export const jobBoardMultiTenantFields: Field[] = tenantEmailTransportFields(showForSiteTenant)
 
 export const jobBoardSettingsGlobal = (
   slug = 'job-board-settings',

@@ -62,5 +62,6 @@ const siteKey = turnstileSiteKey(await siteEnv())
       {siteKey && <Turnstile action="sign-in" siteKey={siteKey} />}
       <Button type="submit">Send me a code</Button>
     </form>
+    <p>New here? <a href="/account/register">Create an account</a>.</p>
   </Container>
 </SiteLayout>

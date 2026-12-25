@@ -19,7 +19,7 @@
 meta:
   title: Mission Control features catalogue
   version: 1
-  updated: 2026-12-23
+  updated: 2026-12-24
   sources:
     - docs/migration/STATUS.md
     - docs/migration/PROPOSAL-ROLES.md
@@ -54,14 +54,16 @@ stories:
     steps:
       - "Open any public page."
       - "Open each menu and follow one link."
-    expected: "Menus render from CMS menu records, keyboard accessible, and links resolve to the configured pages or URLs."
+    expected: "Menus render from CMS menu records on every public page (CMS pages, listings, jobs, sign-in and the 404), keyboard accessible, and links resolve to the configured pages or URLs."
     settings:
       - site.menus
     mvp: true
-    status: planned
+    status: built
     tests:
       - packages/launchpad/src/components/PageView.test.ts
       - packages/launchpad/src/pages/menus.test.ts
+      - apps/vwok/src/site-menus.test.ts
+      - packages/launchpad/src/components/launch-gaps.test.ts
 
   - id: S-003
     area: Public site
@@ -90,8 +92,10 @@ stories:
     settings:
       - pages.system
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - apps/vwok/src/page-route.test.ts
+      - packages/payload-jobs/src/collections/pages.integration.test.ts
 
   - id: S-005
     area: Public site
@@ -106,8 +110,12 @@ stories:
       - contact.recipient
       - security.turnstile
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - apps/vwok/src/contact-form.test.ts
+      - apps/vwok/src/components/FormBlock.test.ts
+      - apps/vwok/src/page-blocks.test.ts
+      - e2e/tests/journey.spec.ts
 
   - id: S-006
     area: Public site
@@ -236,8 +244,9 @@ stories:
     settings:
       - defaultLocale
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/launchpad/src/components/base-layout-tenant.test.ts
 
   - id: S-009
     area: Public site
@@ -264,8 +273,9 @@ stories:
     settings:
       - site.brand
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/launchpad/src/components/base-layout-tenant.test.ts
 
   - id: S-011
     area: Public site
@@ -363,6 +373,8 @@ stories:
     tests:
       - apps/vwok/src/jobs-listing-route.test.ts
       - packages/launchpad/src/jobs/listing.test.ts
+      - packages/payload-jobs/src/job-listing-settings.test.ts
+      - packages/launchpad/src/cms/tenant-settings.test.ts
 
   - id: S-017
     area: Search and listings
@@ -534,7 +546,7 @@ stories:
     steps:
       - "Enter a title."
       - "Write the description and format it with the toolbar or the markup (headings, lists, bold, italic, links)."
-    expected: "The title is required, the description saves as Lexical JSON and renders safely on the job page. A description formatted in the admin editor survives an edit of the title."
+    expected: "The title is required, the description saves as Lexical JSON and renders safely on the job page (links that are not http, https, mailto or site-relative are stripped when it is saved). A description formatted in the admin editor survives an edit of the title."
     settings:
       - jobs.descriptionEditor
     mvp: true
@@ -542,6 +554,7 @@ stories:
     tests:
       - packages/payload-jobs/src/job-form.test.ts
       - packages/payload-jobs/src/account-jobs-rich.integration.test.ts
+      - packages/payload-jobs/src/rich-text-safe.test.ts
       - apps/vwok/src/components/JobFormView.test.ts
       - e2e/tests/journey.spec.ts
 
@@ -694,8 +707,10 @@ stories:
     settings:
       - plans.enabled
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - apps/vwok/src/job-form-handlers.test.ts
+      - packages/payload-jobs/src/checkout.integration.test.ts
 
   - id: S-037
     area: Job posting
@@ -754,8 +769,9 @@ stories:
     settings:
       - organisations.trustedSwitch
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/checkout.integration.test.ts
 
   - id: S-041
     area: Job posting
@@ -768,8 +784,11 @@ stories:
     settings:
       - jobs.moderation
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - apps/vwok/src/checkout-handlers.test.ts
+      - e2e/tests/journey.spec.ts
+      - packages/payload-jobs/src/checkout.integration.test.ts
 
   - id: S-042
     area: Job posting
@@ -848,12 +867,14 @@ stories:
     story: "A site manager posts or edits a job for any organisation, and the organisation is invoiced."
     steps:
       - "Create a job in the admin and pick an organisation."
-    expected: "The job belongs to that organisation, appears in its dashboard, and the invoice goes to its billing details."
-    settings:
-      - organisations.allowAdminPosting
+      - "Press Invoice organisation on the job and pick a plan."
+    expected: "The job belongs to that organisation and appears in its dashboard. Pressing Invoice organisation raises the order from the plan's price on the server, for that organisation, and the invoice goes to its billing details, as for a job the organisation posted itself. Only the tenant's site managers can; an editor, an employer or another tenant's manager gets nothing. Asking twice returns the same order."
+    settings: []
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/checkout.integration.test.ts
+      - packages/payload-jobs/src/admin/InvoiceJobButton.test.ts
 
   # ---------------------------------------------------------------------------
   # Job page and applications
@@ -881,7 +902,7 @@ stories:
     settings:
       - seo.structuredData
     mvp: true
-    status: planned
+    status: built
     tests:
       - apps/vwok/src/job-route.test.ts
       - packages/launchpad/src/jobs/detail.test.ts
@@ -1016,8 +1037,10 @@ stories:
     settings:
       - jobs.publicViewCounter
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/launchpad/src/components/components.test.ts
+      - packages/payload-jobs/src/views.integration.test.ts
 
   - id: S-057
     area: Job page
@@ -1029,8 +1052,11 @@ stories:
     settings:
       - seo.shareImages
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - apps/vwok/src/og-handler.test.ts
+      - packages/launchpad/src/components/components.test.ts
+      - packages/launchpad/src/og/card.test.ts
 
   - id: S-058
     area: Job page
@@ -1041,8 +1067,9 @@ stories:
     expected: "The print stylesheet removes navigation, filters and the apply form while keeping title, organisation, location and description."
     settings: []
     mvp: false
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/launchpad/src/components/components.test.ts
 
   # ---------------------------------------------------------------------------
   # Organisations and roles
@@ -1058,7 +1085,7 @@ stories:
     settings:
       - organisations.profile
     mvp: true
-    status: planned
+    status: built
     tests:
       - packages/payload-jobs/src/account-organisation.integration.test.ts
       - packages/payload-jobs/src/organisation-profile.test.ts
@@ -1092,8 +1119,9 @@ stories:
     settings:
       - organisations.allowMembers
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/account-jobs.integration.test.ts
 
   - id: S-062
     area: Organisations
@@ -1183,8 +1211,11 @@ stories:
     settings:
       - organisations.trustedSwitch
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/checkout.integration.test.ts
+      - packages/payload-jobs/src/collections/organisations.integration.test.ts
+      - packages/payload-wp-import/src/importers/users.test.ts
 
   - id: S-068
     area: Organisations
@@ -1210,14 +1241,15 @@ stories:
     steps:
       - "Buy a job pack, post a job and end it."
       - "Open History."
-    expected: "Every event is listed newest first with a running credit balance and links to the affected job or order."
+    expected: "Every event is listed newest first with a running credit balance and links to the affected job (its preview) or order (/account/orders/{id}, which only the organisation's own members can open)."
     settings:
       - billing.history
     mvp: true
-    status: planned
+    status: built
     tests:
       - packages/payload-jobs/src/account-jobs.integration.test.ts
       - packages/launchpad/src/account/index.test.ts
+      - apps/vwok/src/account-orders.test.ts
 
   - id: S-070
     area: Organisations
@@ -1416,13 +1448,15 @@ stories:
     story: "A seeker creates an optional account with an email and password."
     steps:
       - "Register as a seeker with a valid email and an 8+ character password."
-    expected: "The account is created unverified on that tenant, a verification email is sent, and duplicate emails answer the same way."
+    expected: "The account is created unverified on that tenant, a verification email is sent, and duplicate emails answer the same way. The /account/register page checks Turnstile before any account lookup and answers the same for a new and a taken address."
     settings:
       - accounts.seekerSignup
     mvp: true
     status: built
     tests:
       - packages/payload-jobs/src/account-auth.test.ts
+      - apps/vwok/src/employer-handlers.test.ts
+      - e2e/tests/account-emails.spec.ts
 
   - id: S-075
     area: Accounts
@@ -1431,13 +1465,15 @@ stories:
     steps:
       - "Open the verification link, then sign in."
       - "Try to sign in before verifying."
-    expected: "The token works once, sign-in is refused until verification, and a token from another tenant is rejected."
+    expected: "The token works once, sign-in is refused until verification, and a token from another tenant is rejected. The emailed link opens /account/verify-email, which changes nothing until the button is pressed."
     settings:
       - accounts.emailVerification
     mvp: true
     status: built
     tests:
       - packages/payload-jobs/src/account-auth.test.ts
+      - apps/vwok/src/employer-handlers.test.ts
+      - e2e/tests/account-emails.spec.ts
 
   - id: S-076
     area: Accounts
@@ -1474,13 +1510,15 @@ stories:
     story: "A seeker resets a forgotten password and every older session is signed out."
     steps:
       - "Request a reset link, set a new password, then use an old token."
-    expected: "The reset link works once, unknown emails answer the same way, weak passwords are rejected, and old sessions stop working."
+    expected: "The reset link works once, unknown emails answer the same way, weak passwords are rejected, and old sessions stop working. The emailed link opens /account/reset-password, where a new password is chosen; the page only ever redirects to its own addresses."
     settings:
       - accounts.passwordReset
     mvp: true
     status: built
     tests:
       - packages/payload-jobs/src/account-auth.test.ts
+      - apps/vwok/src/employer-handlers.test.ts
+      - e2e/tests/account-emails.spec.ts
 
   - id: S-079
     area: Accounts
@@ -1553,8 +1591,10 @@ stories:
     settings:
       - organisations.accountDeletion
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - apps/vwok/src/no-self-deletion.test.ts
+      - packages/payload-jobs/src/anonymise-user.test.ts
 
   # ---------------------------------------------------------------------------
   # Job alerts
@@ -1646,13 +1686,15 @@ stories:
     story: "A site manager caps how many jobs one alert email lists and when alerts send."
     steps:
       - "Set max jobs and send hour; run the alert job."
-    expected: "The digest honours both settings, defaulting to 5 jobs and the old site's send hour."
+    expected: "The digest honours both settings, defaulting to 20 jobs and sending from 09:00 site time, as the digest always has. The task still runs hourly, so any hour needs no cron change."
     settings:
       - alerts.maxJobs
       - alerts.sendHour
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs-alerts/src/settings.test.ts
+      - packages/payload-jobs-alerts/src/digest.integration.test.ts
 
   - id: S-370
     area: Job alerts
@@ -1717,6 +1759,7 @@ stories:
       - apps/vwok/src/jobs-listing-route.test.ts
       - apps/vwok/src/listing-response.test.ts
       - .github/scripts/site-key-smoke.test.ts
+      - e2e/tests/listing-styles.spec.ts
 
   - id: S-374
     area: Job alerts
@@ -1756,12 +1799,14 @@ stories:
     story: "A site manager sees the alert run log and is warned when a run is missed."
     steps:
       - "Open the alert log after a run and after a skipped run."
-    expected: "Each run lists counts, the missed-run warning appears, and per-email detail is reachable through the email log."
+    expected: "Each run lists counts, newest first, the missed-run warning appears above the log for a site whose digest has not run, and per-email detail is reachable through the email log."
     settings:
       - alerts.runLog
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs-alerts/src/digest.integration.test.ts
+      - apps/cms/src/import-map.test.ts
 
   - id: S-091
     area: Job alerts
@@ -1818,8 +1863,12 @@ stories:
     settings:
       - billing.invoiceOnly
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - apps/cms/src/seed/vwok-xero.test.ts
+      - e2e/tests/journey.spec.ts
+      - packages/payload-jobs-xero/src/xero-invoicing.integration.test.ts
+      - packages/payload-jobs/src/checkout.integration.test.ts
 
   - id: S-095
     area: Commerce
@@ -1831,8 +1880,10 @@ stories:
     settings:
       - billing.manualMarkPaid
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/checkout.integration.test.ts
+      - packages/payload-jobs/src/email-engine/notifications.integration.test.ts
 
   - id: S-096
     area: Commerce
@@ -1840,13 +1891,16 @@ stories:
     story: "Xero payment sync marks an invoice paid and releases the job automatically."
     steps:
       - "Record the payment in Xero, then wait for the hourly sync."
-    expected: "The matching order becomes paid, the job releases, the email sends once, and overdue invoices are visible in the admin."
+    expected: "The matching order becomes paid with Xero's paid date, the job releases, the email sends once, and overdue invoices (past their due date with something owing) are listed on the site manager's dashboard, oldest first, for their own tenant only. A voided invoice cancels its order. Code merged (PJ-132), but the sync is off until a host sets `paymentSync` on the Xero add-on: enabling it in apps/cms is outstanding, so the story stays planned."
     settings:
       - xero.paymentSync
     mvp: true
     status: planned
     tests:
       - packages/payload-xero/src/payment-sync.test.ts
+      - packages/payload-jobs-xero/src/xero-invoicing.integration.test.ts
+      - packages/payload-jobs/src/admin/dashboard.test.ts
+      - packages/payload-jobs/src/admin/SiteManagerDashboard.test.tsx
 
   - id: S-097
     area: Commerce
@@ -1873,8 +1927,9 @@ stories:
     settings:
       - billing.creditsExpire
     mvp: true
-    status: planned
+    status: built
     tests:
+      - packages/payload-jobs/src/credits.test.ts
       - packages/payload-jobs/src/credits.integration.test.ts
 
   - id: S-099
@@ -1888,8 +1943,11 @@ stories:
       - billing.memberCanUseCredits
       - billing.memberCanBuy
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - apps/vwok/src/team-handlers.test.ts
+      - packages/launchpad/src/account/checkout.test.ts
+      - packages/payload-jobs/src/checkout.integration.test.ts
 
   - id: S-100
     area: Commerce
@@ -2088,14 +2146,17 @@ stories:
     role: site manager
     story: "A site manager edits the tenant's email templates and layout with variable chips."
     steps:
-      - "Edit a template, insert a variable, send a test."
-    expected: "Templates are stored per tenant, variables resolve, and every email uses the tenant's logo, colours and footer."
+      - "Edit a template, insert a variable, save it and press Send a test to me."
+      - "Trigger the other emails the site sends: a form notification, the sign-in code, an admin password reset."
+    expected: "Templates are stored per tenant, variables resolve, and every email uses the tenant's logo, colours and footer. The test arrives at the manager's own address, marked [Test], with each variable shown by name; values from visitors are escaped and cannot add headers."
     settings:
       - email.templates
     mvp: true
-    status: planned
+    status: built
     tests:
       - packages/payload-jobs/src/email-engine/email-engine.integration.test.ts
+      - packages/payload-jobs/src/email-engine/layout-coverage.integration.test.ts
+      - packages/payload-jobs/src/account-auth.test.ts
 
   - id: S-108
     area: Emails
@@ -2150,7 +2211,7 @@ stories:
     settings:
       - applications.adminCopy
     mvp: true
-    status: planned
+    status: built
     tests:
       - packages/payload-jobs/src/apply.test.ts
 
@@ -2165,8 +2226,11 @@ stories:
       - contact.recipient
       - security.turnstile
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - apps/vwok/src/contact-form.test.ts
+      - packages/payload-jobs/src/forms.integration.test.ts
+      - e2e/tests/journey.spec.ts
 
   - id: S-113
     area: Emails
@@ -2193,8 +2257,10 @@ stories:
     settings:
       - email.bounceSuppression
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs-alerts/src/digest.integration.test.ts
+      - packages/payload-jobs/src/email-engine/deliverability.integration.test.ts
 
   - id: S-115
     area: Emails
@@ -2205,9 +2271,14 @@ stories:
     expected: "The chosen transport sends from the tenant sender; vwok uses YCV Gmail OAuth2; non-production mail redirects to one inbox."
     settings:
       - email.transport
+      - email.smtp
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/email-engine/transport.integration.test.ts
+      - packages/payload-jobs/src/email-engine/transport.test.ts
+      - apps/cms/src/tenant-email.test.ts
+      - apps/cms/src/collections/tenant-test-email.test.ts
 
   # ---------------------------------------------------------------------------
   # Admin and moderation
@@ -2218,7 +2289,7 @@ stories:
     story: "A site manager approves or rejects jobs waiting for moderation."
     steps:
       - "Open the pending list, approve one job and reject another."
-    expected: "Approval publishes and emails the employer; rejection needs a reason, sends the job back to its employer as a draft, keeps it off the site and shows the reason on the employer's dashboard until they submit again."
+    expected: "Approval publishes and emails the employer; rejection needs a reason, sends the job back to its employer as a draft, keeps it off the site and shows the reason on the employer's dashboard until they submit again. The employer is emailed the reason, with a link to fix and resubmit."
     settings:
       - jobs.moderation
     mvp: true
@@ -2226,6 +2297,7 @@ stories:
     tests:
       - packages/payload-jobs/src/checkout.integration.test.ts
       - packages/payload-jobs/src/admin/RejectJobButton.test.ts
+      - packages/payload-jobs/src/email-engine/notifications.test.ts
 
   - id: S-117
     area: Admin
@@ -2360,8 +2432,10 @@ stories:
     settings:
       - plans.enabled
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-jobs/src/add-ons.test.ts
+      - packages/payload-jobs/src/plans.test.ts
 
   - id: S-119
     area: Admin
@@ -2469,8 +2543,9 @@ stories:
     settings:
       - seo.canonical
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/launchpad/src/components/base-layout-tenant.test.ts
 
   - id: S-126
     area: SEO and URLs
@@ -2559,7 +2634,7 @@ stories:
     steps:
       - "Open `/about-us/`, `/contact-2/`, `/employer/`, `/home-2/`, `/blog/` and `/?feed=`."
       - "Open `/login/?redirect_to=…&role=…`, `/register/`, `/sign-up/`, `/my-profile/` and `/submit/`."
-    expected: "A renamed page 301s to its new address and keeps its children with it; the account pages go to `/account` or `/account/login`; the feeds go to the site feed route; a page that kept its address (`/contact/`, `/organisations/`) is left to its own route rather than being redirected to itself."
+    expected: "A renamed page 301s to its new address and keeps its children with it; the account pages go to `/account` or `/account/sign-in`; the feeds go to the site feed route; a page that kept its address (`/contact/`, `/organisations/`) is left to its own route rather than being redirected to itself."
     settings:
       - seo.legacyRedirects
     mvp: true
@@ -2567,6 +2642,7 @@ stories:
     tests:
       - packages/launchpad/src/redirects/legacy-map.test.ts
       - apps/vwok/src/legacy-crawl.test.ts
+      - apps/vwok/src/redirect-targets.test.ts
 
   - id: S-355
     area: SEO and URLs
@@ -2615,6 +2691,7 @@ stories:
     tests:
       - packages/launchpad/src/redirects/legacy-map.test.ts
       - apps/vwok/src/legacy-routes.test.ts
+      - apps/vwok/src/redirect-targets.test.ts
 
   - id: S-358
     area: SEO and URLs
@@ -2727,8 +2804,9 @@ stories:
     settings:
       - import.jobs
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-wp-import/src/importers/jobs.test.ts
 
   - id: S-132
     area: Import and cutover
@@ -2740,8 +2818,9 @@ stories:
     settings:
       - import.orders
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - packages/payload-wp-import/src/importers/commerce.test.ts
 
   - id: S-133
     area: Import and cutover
@@ -2960,8 +3039,11 @@ stories:
     settings:
       - security.turnstile
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - apps/vwok/src/contact-form.test.ts
+      - apps/vwok/src/components/FormBlock.test.ts
+      - e2e/tests/journey.spec.ts
 
   - id: S-136
     area: Security
@@ -2999,12 +3081,17 @@ stories:
     story: "Uploaded logos, covers, CVs and PDFs are only reachable by the right people."
     steps:
       - "Open an application CV as the employer, as another employer and anonymously."
-    expected: "The employer can read its CVs, another organisation cannot, and anonymous reads are refused."
+      - "Open another organisation's draft job PDF as an employer, and as a site manager of the tenant."
+      - "Open a logo or cover anonymously."
+    expected: "The employer can read its CVs, another organisation cannot, and anonymous reads are refused. An employer reads only the job PDFs of jobs it can see and cannot upload, replace or delete documents; site managers keep their tenant's documents; a site key reads only a live job's PDF. Logos and covers (media) stay public to read."
     settings:
       - security.uploadAccess
     mvp: true
-    status: planned
-    tests: []
+    status: built
+    tests:
+      - apps/cms/src/media.test.ts
+      - packages/payload-jobs/src/collections/applications.test.ts
+      - packages/payload-jobs/src/account-jobs.integration.test.ts
 
   - id: S-139
     area: Security
@@ -4393,7 +4480,7 @@ stories:
     steps:
       - "Submit a job that creates an order."
       - "Have a site manager approve it, and edit a waiting job as the employer."
-    expected: "The employer gets ONE 'Job submitted' email that includes the order; the admin gets one copy; no standalone order email follows; 'live' is sent once, and not again when the job goes live in the same action as the submission; an edit to a waiting job tells the admin."
+    expected: "The employer gets ONE 'Job submitted' email that includes the order; the admin gets one copy; no standalone order email follows; 'live' is sent once, and not again when the job goes live in the same action as the submission; an edit to a waiting job tells the admin. The employer's emails link to the job in their account (the live email to the public page) and the admin's to the job in the admin."
     settings:
       - tenant.adminEmail
     mvp: true
@@ -4733,3 +4820,59 @@ stories:
     status: built
     tests:
       - packages/payload-wp-import/src/verify/verify.test.ts
+
+  - id: S-398
+    area: Security
+    role: employer
+    story: "An employer can change or delete only the logos and covers their own organisation uploaded."
+    steps:
+      - "Upload a logo as an employer, then try to replace and delete it as an employer of another organisation in the same site."
+      - "Do the same as a site editor and as a super admin, and try to hand the file to another organisation as the employer."
+    expected: "Anyone still reads the image. An employer's upload is owned by their organisation whatever the request says. Only that organisation's employers, the site's staff and super admins can update or delete it, and only staff can change the owner. Files with no owner (every file uploaded before this rule) are editable by staff only; nothing is deleted."
+    settings: []
+    mvp: true
+    status: built
+    tests:
+      - apps/cms/src/media.test.ts
+
+  - id: S-400
+    area: Site settings
+    role: site manager
+    story: "A site manager opens their site's settings from the admin menu and edits them."
+    steps:
+      - "Sign in as a site manager (tenant admin or editor) and choose Site settings in the menu."
+      - "Open the list link, then the document link, then the other collections in the menu."
+    expected: "Site settings opens the one settings document of the site the manager has selected, in the list and by id; asking for another site's document brings them to their own, never to the other site's; no menu link sends them back to the dashboard. What they set there shows on the site: the header banner, the footer text and tagline, the page language, and the logo and site name in the header."
+    settings:
+      - site.headerBanner
+      - site.footerText
+      - site.tagline
+      - site.lang
+      - site.siteName
+      - site.logo
+    mvp: true
+    status: built
+    tests:
+      - apps/cms/src/site-settings-admin.test.ts
+      - packages/payload-jobs/src/admin/global-view-redirect.test.ts
+      - packages/launchpad/src/cms/header-banner.test.ts
+      - apps/vwok/src/header-banner.test.ts
+      - packages/launchpad/src/components/launch-gaps.test.ts
+
+  - id: S-399
+    area: Admin
+    role: site manager
+    story: "A site manager reads a short how-to inside the admin, written from the finished screens, covering jobs, organisation pages, orders and Xero invoices, credits, coupons, pages/blocks/menus, alerts, reports, site settings, and privacy/deletion requests, with a screenshot of each finished screen."
+    steps:
+      - "Sign in as a site manager, open the dashboard and follow the how-to link, or the Help link after the nav collections."
+      - "Read each guide in turn and follow its links into the collections."
+      - "Try signing in as an employer, a seeker, and signed out, and open /admin/help directly."
+    expected: "The dashboard and nav link to /admin/help; the page shows every guide with ordered steps, tenant-neutral wording (no site name, currency or sender hard-coded), links built from the host's resolved collection slugs and admin route, and a capture of the finished screen per guide (from a throwaway demo tenant, in packages/payload-jobs/src/admin/screenshots/). Only site managers and super admins can read it; single-tenant mode and siteManagerAdmin: false leave the admin unchanged, and a host's own help view is kept. The dashboard traffic panel is not part of this story: it needs payload-cloudflare-analytics registered in apps/cms (launch gap L-11), and the guide says so."
+    settings:
+      - admin.siteManagerScope
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-jobs/src/admin/help.test.ts
+      - packages/payload-jobs/src/admin/HelpView.test.tsx
+      - packages/payload-jobs/src/index.test.ts

@@ -28,7 +28,13 @@ const route = await jobRoute({ cms, siteUrl: origin, slug })
 // No such job: it may be a filter page, served from the edge cache. Only then are the
 // taxonomies read, and only a listing's own 404 means the slug is nothing at all.
 if (route.kind === 'not-found') {
-  const listing = await listingResponse({ cms, origin, request: Astro.request, segments: [slug] })
+  const listing = await listingResponse({
+    cms,
+    origin,
+    page: { locals: Astro.locals, rewrite: (path) => Astro.rewrite(path) },
+    request: Astro.request,
+    segments: [slug],
+  })
   if (listing.status !== 404) return listing
 }
 

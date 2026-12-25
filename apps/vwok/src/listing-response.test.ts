@@ -121,3 +121,32 @@ describe('the listing response limits keyword searches @S-241', () => {
     }
   })
 })
+
+describe('a listing is drawn by a page, which is what carries its stylesheets @S-373', () => {
+  // PJ-141: drawn through the container, the listing had no CSS at all (production `/jobs` showed
+  // browser defaults, with the alert form's honeypot field visible).
+  it('hands the route to the listing page by rewrite when it is called from a page', async () => {
+    const locals = {} as App.Locals
+    const rewrite = vi.fn(async () => new Response('<html>drawn by the page</html>'))
+
+    const response = await listingResponse({
+      cms,
+      origin: 'https://vanuatuwok.vu',
+      page: { locals, rewrite },
+      request: new Request('https://vanuatuwok.vu/jobs/hospitality'),
+      segments: ['hospitality'],
+    })
+
+    expect(rewrite).toHaveBeenCalledWith('/listing-view')
+    expect(await response.text()).toContain('drawn by the page')
+    expect(locals.listingView).toMatchObject({ origin: 'https://vanuatuwok.vu', route: { kind: 'listing', path: '/jobs/hospitality' } })
+  })
+
+  it('has every listing route draw through that page', async () => {
+    const { readFileSync } = await import('node:fs')
+    for (const route of ['jobs/index.astro', 'jobs/[slug].astro', 'jobs/[slug]/[category].astro']) {
+      const source = readFileSync(new URL(`./pages/${route}`, import.meta.url), 'utf8')
+      expect(source, route).toContain('page: { locals: Astro.locals, rewrite: (path) => Astro.rewrite(path) }')
+    }
+  })
+})

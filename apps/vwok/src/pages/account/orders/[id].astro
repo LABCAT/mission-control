@@ -1,0 +1,76 @@
+---
+/**
+ * `/account/orders/{id}` (S-069): one order of the employer's organisation, linked from the
+ * history. Server-rendered, never cached, never indexed. The CMS says whose it is.
+ */
+import Container from '@labcat2020/rocketship/components/Container'
+import Table from '@labcat2020/rocketship/components/Table'
+import { accountJobPath, formatMoney } from '@mission-control/launchpad/account'
+
+import { loadAccountOrderPage, accountOrderPagePath } from '../../../account-orders'
+import { siteTenant } from '../../../brand'
+import { siteEnv } from '../../../env'
+import SiteLayout from '../../../layouts/SiteLayout.astro'
+
+export const prerender = false
+
+Astro.response.headers.set('cache-control', 'private, no-store')
+Astro.response.headers.set('referrer-policy', 'same-origin')
+Astro.response.headers.set('x-robots-tag', 'noindex, nofollow')
+
+const id = Astro.params.id ?? ''
+const page = await loadAccountOrderPage(Astro.request, await siteEnv(), id)
+if (page.kind === 'redirect') {
+  for (const cookie of page.cookies) Astro.response.headers.append('set-cookie', cookie)
+  return Astro.redirect(page.location, 303)
+}
+if (page.kind === 'not-found') Astro.response.status = 404
+if (page.kind === 'unavailable') Astro.response.status = 503
+
+const order = page.kind === 'ready' ? page.order : null
+const money = (minor: null | number) => (minor === null || !order?.currency ? '–' : formatMoney(minor, order.currency))
+---
+
+<SiteLayout noindex path={accountOrderPagePath(id)} title={`Order ${id} | ${siteTenant.name}`}>
+  <Container>
+    {order ? (
+      <>
+        <h1>Order {order.id}</h1>
+        <p><a href="/account?tab=history">Back to your history</a></p>
+        <dl>
+          <dt>Status</dt><dd>{order.status ?? '–'}</dd>
+          <dt>Placed</dt><dd>{order.createdAt ? order.createdAt.slice(0, 10) : '–'}</dd>
+          <dt>Payment</dt><dd>{order.paymentMethod ?? '–'}</dd>
+        </dl>
+        <div class="table-scroll"><Table>
+          <caption slot="caption">What this order cost</caption>
+          <tbody>
+            <tr><th scope="row">Subtotal</th><td>{money(order.subtotal)}</td></tr>
+            {order.couponCode && <tr><th scope="row">Coupon {order.couponCode}</th><td>−{money(order.discount)}</td></tr>}
+            <tr><th scope="row">Tax</th><td>{money(order.tax)}</td></tr>
+            <tr><th scope="row">Total</th><td>{money(order.total)}</td></tr>
+          </tbody>
+        </Table></div>
+        <h2>Jobs on this order</h2>
+        {order.jobs.length === 0 ? (
+          <p>No jobs are on this order.</p>
+        ) : (
+          <ul>
+            {order.jobs.map((job) => (
+              <li><a href={accountJobPath(job.id)}>{job.title ?? `Job ${job.id}`}</a> ({job.status ?? 'unknown'})</li>
+            ))}
+          </ul>
+        )}
+      </>
+    ) : (
+      <p role="alert">We could not show that order. <a href="/account?tab=history">Back to your history</a></p>
+    )}
+  </Container>
+</SiteLayout>
+
+<style>
+  /* Rocketship's table does not scroll, so a wide table pushed the page sideways on a phone (PJ-141). */
+  .table-scroll {
+    overflow-x: auto;
+  }
+</style>

@@ -22,9 +22,9 @@ Ranked by launch impact. Each ticket is independent unless it says otherwise.
 
 ### Blockers
 
-**L-1. Serve the job listing in vwok** — **done** (PJ-129 fixed `/jobs/{location}/{category}`, which the legacy job-child redirect sent to `/jobs/{location}` before the route ran) by merged #168, #174 and #175. `/jobs`, the clean category/type/location pages, the empty-page `noindex`, salary and date filters, the 301 for junk parameters and description and location search are on `main` with tagged tests. Featured jobs came with #178. Left: the alert form on the listing (open #177). The "volunteer jobs listed separately" rule is also hard-coded (S-016).
+**L-1. Serve the job listing in vwok** — **done** (PJ-129 fixed `/jobs/{location}/{category}`, which the legacy job-child redirect sent to `/jobs/{location}` before the route ran) by merged #168, #174 and #175. `/jobs`, the clean category/type/location pages, the empty-page `noindex`, salary and date filters, the 301 for junk parameters and description and location search are on `main` with tagged tests. Featured jobs came with #178. Left: the alert form on the listing (open #177). The "volunteer jobs listed separately" rule is now a tenant setting (S-016, PJ-133).
 
-**L-2. Employer posts a job** — **mostly done** by merged #166 (two-step form, plan chooser, checkout). Left: the rich-text editor (S-027), chip picker (S-030) and tenant settings for required and editable category (S-028); the Voluntary default band (S-029) is not confirmed.
+**L-2. Employer posts a job** — **done** by merged #166 (two-step form, plan chooser, checkout) and the job form finish (S-027..S-030): the description editor (a toolbar over a small markup, stored as Lexical), the tenant `jobForm` settings for required and editable category (S-028), the Voluntary default band for volunteer job types (S-029, a tenant salary band with the slug `voluntary`) and the location chip picker (S-030). Stored descriptions are cleaned on save by `rich-text-safe.ts`: a link that is not http, https, mailto or site-relative is unwrapped to its text (PJ-137).
 
 **L-3. Jobs expire on time** (site manager, employer). Stories: S-140, S-141, S-109 (expiring email).
 - Today: listings hide a job at `expiresAt`, but its status never moves to `expired`, so no expired email goes out and there are no reminders.
@@ -39,34 +39,80 @@ Ranked by launch impact. Each ticket is independent unless it says otherwise.
 **L-6. Job form leftovers** — **done** by merged #179 (PDF upload, preview, live-job edit with the `editingNeedsApproval` setting, migration `20261223_001355_job_editing_setting`). The setting defaults to on, the old site's rule, so employers cannot edit live jobs until a site manager switches it off.
 
 **L-7. Email transport and the missing mail** (super admin). Stories: S-115, S-108.
-- `apps/cms/src/payload.config.ts` wires Cloudflare Email Sending only. The SMTP/Gmail OAuth2 adapter is built but not selectable per tenant. 
+- **Transport choice done by PJ-131 (S-115):** each tenant sends through Cloudflare Email Sending (default) or its own SMTP, with Google OAuth2 (STARTTLS 587 or TLS 465) or a password (implicit TLS 465 only, so a login is never sent in the clear). Credentials are entered per tenant in the admin (super admin only), write-only and stored encrypted with a key derived from `PAYLOAD_SECRET`; rotating that secret means re-entering them. `POST /api/tenants/:id/test-email` sends a test to the signed-in super admin. The routing is `apps/cms/src/tenant-email.ts`; the redirect (PJ-94) applies to SMTP too. The welcome, verify and reset emails are done (PJ-126).
 - **Done (PJ-126):** the welcome, verify and password-reset emails are tenant templates and are sent through the Cloudflare transport. Verify and reset cannot be switched off.
-- Founder decision: is Cloudflare Email Sending on `vanuatuwok.vu` (PJ-03) enough for launch? If yes, L-7 is closed. If not, the per-tenant SMTP selection is what remains.
+- Founder decision: is Cloudflare Email Sending on `vanuatuwok.vu` (PJ-03) enough for launch? With PJ-131 either transport works, so L-7 is closed once vwok's Google OAuth2 credentials are entered.
 
 ### Can wait (site manager tools)
 
 **L-8. Moderation reject with reason** (S-116). Add a reject action and a stored reason; today only approve exists.
 
-**L-9. Alert settings and run log in admin** (S-089, S-090). Make the 20-job cap and the send hour tenant settings; show `alert-runs` and the missed-run flag in the admin.
+**L-9. Alert settings and run log in admin** (S-089, S-090) — **done** (PJ-133). Make the 20-job cap and the send hour tenant settings; show `alert-runs` and the missed-run flag in the admin.
 
 **L-10. Audit log breadth** (S-122) — **done** by PJ-125: approve, role change, job and organisation delete and mark-paid are recorded (`audit-actions.ts`). Job rejection is added by PJ-124.
 
-**L-11. Admin dashboard numbers** (S-106) and **overdue Xero invoices** (S-096): register `payload-cloudflare-analytics` in `apps/cms` and list overdue orders.
+**L-11. Admin dashboard numbers** (S-106) — register `payload-cloudflare-analytics` in `apps/cms`. **Overdue Xero invoices** (S-096) — **done** by PJ-132: the site manager's dashboard lists them. They are flagged by the hourly payment sync, which a host switches on with `paymentSync: true` on `payloadJobsXero` (off in `apps/cms` until Xero is connected for real; the founder decides when). New order field `overdueSince`; the PR carries `migration` and includes `20261224_032813_overdue_since` (additive nullable column and index, up/down verified by the round-trip).
+
+**L-14. Media ownership** (S-398) — **done** by PJ-135: `media` has an owning `organisation`. Update and delete are limited to that organisation's employers, the tenant's staff and super admins; read stays public. An employer's upload is stamped with their organisation, and only staff change the owner. Existing rows have no owner and are staff-only; no data is touched. The PR carries `migration` and includes `20261224_053846_media_owner` (additive nullable column and index, up/down verified by the round-trip). Access code: `payload-jobs/src/media-access.ts`.
 
 **L-12. Header banner (S-003) and recently viewed (S-007)** — **done** by merged #178 and #182.
 
 ### Agencies (MVP in the catalogue, usage unknown)
 
-**L-13. Agency posting** (S-045, S-070, S-071, S-046). Nothing exists beyond an `agency` organisation kind, and `docs/migration/USAGE.md` does not say whether the old site used it. Confirm with the client before building. Admin posting for a client (S-046) is possible in the Payload admin today but does not raise an order.
+**L-13. Agency posting** (S-045, S-070, S-071, S-046). Nothing exists beyond an `agency` organisation kind, and `docs/migration/USAGE.md` does not say whether the old site used it. Confirm with the client before building. Admin posting for an organisation (S-046) is done by PJ-132: the admin job screen has an Invoice organisation button that raises the order and its invoice. That is not the agency feature (S-045, S-070, S-071).
+
+**L-14. Upload access audit** — **done** by PJ-134 (S-138). CVs and cover letters (`application-files`) were already private: only staff, the job's organisation and the applicant read them, and the emailed links are signed and expire. Found and fixed: the multi-tenant plugin gave every member of a tenant, employers included, read, update and delete on the tenant's whole `documents` folder, so one employer could read (or replace) another organisation's draft job PDF. An employer now reads only the PDFs of jobs it can read and writes nothing there (the account endpoints upload as the system); staff are unchanged. Logos and covers (`media`) stay public. Left alone, no migration: any tenant member can still update or delete another organisation's `media` file, which has no organisation field to scope by.
 
 ### Not blocking
 (S-136 and S-139 now have tests, PJ-129.) The print stylesheet (S-058) and the salary and date filters landed in #174.
 
 ## Catalogue housekeeping (separate PR, not done here)
 
-Merged PRs flipped S-013..S-018, S-020, S-024, S-026, S-047, S-052, S-068 and S-137 to `built`. These planned stories also have tagged tests that prove them: **S-031, S-037, S-044, S-053, S-069, S-127**. S-096 and S-136 have tagged tests but are only partly built, so they stay `planned`. S-122 is now `built` (PJ-125). The `Built` rows below that are still `planned` and need a `@S-` tag on their existing tests, because CI fails an MVP `built` story with none. Re-point each to the finer story that already proves it.
+Merged PRs flipped S-013..S-018, S-020, S-024, S-026, S-047, S-052, S-068 and S-137 to `built`. These planned stories also have tagged tests that prove them: **S-031, S-037, S-044, S-053, S-069, S-127**. S-136 has tagged tests but is only partly built, so it stays `planned`. PJ-132 built S-046 and S-069; S-096's code is merged but it stays `planned` until `paymentSync` is enabled in `apps/cms`. S-122 is now `built` (PJ-125). The `Built` rows below that are still `planned` and need a `@S-` tag on their existing tests, because CI fails an MVP `built` story with none. Re-point each to the finer story that already proves it.
 
-PJ-127 flipped S-001, S-031, S-037, S-044, S-051, S-053, S-054, S-055, S-065, S-066, S-072, S-097, S-100, S-113, S-127, S-128, S-129, S-133, S-134 and S-143 to `built`, tagging the existing tests that prove them. The other `Built` rows stay `planned` until a test proves their expected text (S-069 stays planned because the history has no links to the job or order, S-048 because the JobPosting data carries no salary, S-059 because no test shows the organisation images served from R2, S-111 because no test shows the admin copy is on for vwok, S-098 because no test shows credits remain when expiry is off, S-107 because no test asserts the tenant logo and footer in the email, and S-002 because no test covers keyboard access to the menus; for example S-008 locale switcher, S-010 tenant isolation, S-021 alerts and sitemap, S-036, S-040/S-067, S-041 waiting message, S-056 reserved space, S-057 R2 cache, S-094 due date, S-099, S-103 invoice label, S-112 reply-to, S-125 OG tags, S-135 every form).
+PJ-127 flipped S-001, S-031, S-037, S-044, S-051, S-053, S-054, S-055, S-065, S-066, S-072, S-097, S-100, S-113, S-127, S-128, S-129, S-133, S-134 and S-143 to `built`, tagging the existing tests that prove them. The other `Built` rows stay `planned` until a test proves their expected text (S-048 because the JobPosting data carries no salary, S-059 because no test shows the organisation images served from R2, S-111 because no test shows the admin copy is on for vwok, S-098 because no test shows credits remain when expiry is off, S-107 because no test asserts the tenant logo and footer in the email, and S-002 because no test covers keyboard access to the menus; for example S-008 locale switcher, S-010 tenant isolation, S-021 alerts and sitemap, S-036, S-040/S-067, S-041 waiting message, S-056 reserved space, S-057 R2 cache, S-094 due date, S-099, S-103 invoice label, S-112 reply-to, S-125 OG tags, S-135 every form).
+
+## PJ-142: every email in the tenant layout (S-107)
+
+Every email the system sends, and how it now reaches the layout:
+
+| Email | Path | Editable by the site manager |
+| --- | --- | --- |
+| Job, order and organisation emails; applications; alerts; employer sign-up; welcome, verify, reset (site) | `sendTemplate` (already) | Settings > Email templates |
+| **Sign-in code** | `sendTemplate`, new event `account-sign-in-code` (was inline HTML) | Email templates; cannot be switched off |
+| **Form notifications** | the form builder's `beforeEmail` hook wraps the form's own message in the tenant layout, adds a plain-text part, makes the subject plain one-line text and every header one line | the message and subject are the form's own Emails tab, per form |
+| **Admin password reset and verification** (Payload sends these itself) | `auth.forgotPassword` / `auth.verify` `generateEmailHTML` and `generateEmailSubject` render the `account-password-reset` and `account-verify-email` events for the user's first tenant | Email templates |
+| **Transport test** (`POST /api/tenants/:id/test-email`) | wrapped in the tenant layout | not text |
+| Engine-off fallbacks (account links, sign-in code) | wrapped in the tenant layout | not text |
+
+Also finished from S-107's text: **Send a test to me** on the template screen (`POST /api/email-templates/:id/test`). It sends the saved template to the signed-in user's own address through the normal path (site sender, transport, email log, non-production redirect), shows each variable by name, starts the subject with `[Test]`, and works for a template the site has switched off.
+
+Fixes on the way:
+
+- **Form subject** arrived HTML-escaped (`O&#39;Brien`). It is now plain text, and one line, so a visitor's multi-line answer cannot add a header (Bcc). The To, Cc, Bcc and Reply-To values are one line too.
+- **Admin password reset** went out in Payload's default English text from the CMS default address. The text and layout are now the tenant's; the sender is still Payload's default, because Payload chooses it. The site's own reset and verify emails are unchanged.
+- Not added: expiry emails (#154). One migration (additive): the new template event label `account-sign-in-code` (Postgres enum). Its `down` leaves the label, as `20261224_025542_account_emails` does.
+
+## PJ-138: catalogue housekeeping
+
+PJ-138 tagged tests that prove each story's expected text and flipped these to `built`: **S-002, S-004, S-008, S-010, S-040, S-041, S-056, S-057, S-058, S-061, S-067, S-083, S-094, S-095, S-098, S-099, S-111, S-114, S-118, S-125, S-131, S-132**.
+
+Small fixes made on the way:
+
+- **S-067** The importer set `trusted` from nothing: the legacy `can_pay_by_bank_transfer` flag now sets `trusted` as well as `canPayByInvoice`, so imported organisations publish before payment. Organisations already imported need a re-import or a manual tick.
+- **S-041** After checkout of a job that waits for moderation the member now sees a "not live yet" notice (`checkout_pending`) instead of the generic one.
+- **S-099** The checkout page never offered "Use a job credit" on first load because the balance was only computed when the credit was already applied. `priceCheckout` now returns `creditBalance` and the page offers the credit.
+
+Real gaps found. These stories stay `planned`:
+
+- **S-048** JobPosting JSON-LD has no `baseSalary` (salary is free text or a band name, with no numeric data) and no `addressCountry`. Needs a salary data model, so a schema change.
+- **S-005, S-112, S-135 (contact form)** `apps/vwok` renders no `form` or `map` block (S-320/S-321) and no site route posts to the CMS `forms/submit` endpoint, so the contact form is not live. The CMS side is built and tested. The default notification has no reply-to for the visitor.
+- **S-036** The plan chooser lists every plan; only checkout refuses an ineligible plan. Needs a CMS eligibility endpoint.
+- **S-059** The public organisation page does not show the phone or socials an owner can edit, and the owner form has no logo or cover upload.
+- **S-103, S-121** Tenant business rules live on the `tenants` collection, whose `update` access is super admin only, so a site manager cannot change them. A role and permission decision for the founder.
+- **S-119** A site manager cannot change a member's role: the multi-tenant plugin only lets super admins write a user's `tenants`. Pinned by an `it.todo` in `apps/cms/src/personal-data-removal.test.ts`. A permission decision for the founder.
+- **S-107** — **done** (PJ-142). Form-builder notifications and Payload's own verify and reset-password emails bypassed the email engine, so they did not use the tenant layout. See the PJ-142 section below.
+- **S-109** The expiring-soon email depends on open #154. **S-096, S-106** need configuration or secrets. Agencies, S-021, S-140, S-141, S-027..S-030 were skipped as instructed.
 
 ## Per-story findings
 
@@ -95,23 +141,23 @@ Verdicts: **Built** = the code and a test exist; **Partly** = something real exi
 | S-021 | Built | Expired jobs never appear in listings, search, alerts or the sitemap | `liveJobsWhere` is shared by the routed listing, latest-jobs, sitemap and alerts. |
 | S-024 | Built | Junk query parameters and tracking parameters never create duplicate pages | Merged #174: 301 for junk and unsorted parameters; tagged tests. |
 | S-026 | Built | An employer completes the multi-step job form and can leave and resume a draft | Merged #166: two-step form, basics create the draft and details resume it (`apps/vwok/src/pages/account/jobs/new.astro`, `job-form-handlers.ts`); tagged tests. |
-| S-027 | Partly | An employer writes a job title and a rich description | Title and description save from #166. The description is plain text, not the rich editor the story names; not re-checked after the merge. |
-| S-028 | Partly | An employer picks a required category, and can change it after posting when the site allows | Merged #166 has a category multi-select. The `requireCategory`/`categoryEditable` tenant settings were not found. |
-| S-029 | Partly | An employer picks a job type and an optional salary band, with volunteer types defaulting to Voluntary | Merged #166 selects type and salary band. The Voluntary default is not confirmed. |
-| S-030 | Partly | An employer tags a job with one or more locations using the chip picker | Merged #166 uses a multi-select, not the chip picker. |
+| S-027 | Built | An employer writes a job title and a rich description | Description toolbar and markup stored as Lexical (`job-description.ts`); PJ-137 cleans unsafe links on save (`rich-text-safe.ts`); tagged tests. |
+| S-028 | Built | An employer picks a required category, and can change it after posting when the site allows | Tenant `jobForm` group (`job-form-settings.ts`, migration `20261224_022724_job_form_settings`); tagged tests. |
+| S-029 | Built | An employer picks a job type and an optional salary band, with volunteer types defaulting to Voluntary | The tenant's `voluntary` salary band is applied for volunteer types (`account-jobs.ts` `salaryBandFor`); tagged tests. |
+| S-030 | Built | An employer tags a job with one or more locations using the chip picker | `LocationChips.astro` (type-ahead chips, works without JavaScript); tagged tests. |
 | S-031 | Built | An employer chooses a close date up to the plan's maximum | Close-date input on `apps/vwok/src/pages/account/checkout/index.astro:102`; `checkout.ts` `closeDateProblem`; tagged `checkout.test.ts`, `job-status.test.ts`; JSON-LD `validThrough` via S-347. Ready to flip. |
 | S-034 | Built | An employer uploads a PDF job description and it appears on the job page | Merged #179: draft-only PDF upload (`pages/account/jobs/[id]/pdf.ts`); `.pdf`, `%PDF` and 10 MB checks; tagged tests. |
 | S-035 | Built | An employer previews the job before choosing a plan | Merged #179: `/account/jobs/{id}/preview` renders the real `JobDetail`, `noindex`, no JobPosting; tagged tests. |
-| S-036 | Built | An employer chooses a plan that applies to the job's category and type and sees the price | Merged #166: plan chooser at `/account/checkout/plan`; eligibility and price come from `pricing.ts`. |
+| S-036 | Built | An employer chooses a plan that applies to the job's category and type and sees the price | Merged #166 made the chooser; PJ-140: it listed every plan, so a plan checkout would refuse could be picked. The CMS endpoint `checkout/plans` (`eligiblePlansForJob`) now returns only the active plans the job's category, type and volunteer rules allow, and the chooser shows only those. Checkout still enforces the same rules (`quote()`), so a hand-typed plan id is refused. |
 | S-037 | Built | An employer applies a coupon and the quoted total is reduced correctly | Coupon field on the checkout page; tagged `coupons.test.ts`, `checkout.integration.test.ts`. Ready to flip. |
 | S-040 | Built | A trusted organisation's job goes live immediately and is invoiced afterwards | `publication.ts` (S-192/S-193), `organisations.ts` `trusted`; `publication.test.ts`. |
 | S-041 | Built | When moderation is on, a submitted job waits for a site manager before it goes live | `approval.ts`, `admin/ApproveJobButton.tsx` (S-194/S-195). |
 | S-042 | Built | An employer edits a live job and the edit goes live without re-approval | Merged #179: `jobPublication.editingNeedsApproval` (migration). The default is on, which blocks live edits as the old site did; switched off, an edit goes live at once. There is no re-approval queue. |
 | S-044 | Built | An employer ends a job early or cancels a draft | `job-actions.ts`, `pages/account/jobs/[id]/[action].ts`; tagged in four test files. Ready to flip. |
 | S-045 | Missing | An agency posts a job for a client, as confidential or for an existing organisation | `agency` is only an organisation-kind flag. No client-on-job fields, no Confidential. |
-| S-046 | Partly | A site manager posts or edits a job for any organisation, and the organisation is invoiced | Staff can create and edit jobs in the Payload admin (jobs access). No verified path that raises the order and invoice for an admin-posted job. |
+| S-046 | Built | A site manager posts or edits a job for any organisation, and the organisation is invoiced | PJ-132: `POST /api/<jobs>/:id/invoice` (`admin-posting.ts`) runs the employer's own checkout as a tenant admin; the Invoice organisation button (`admin/InvoiceJobButton.tsx`) calls it. Tagged `checkout.integration.test.ts`. The `organisations.allowAdminPosting` setting was never built, so it is no longer listed on the story: any tenant admin of the job's tenant may invoice it. |
 | S-047 | Built | A visitor reads a complete job page at a flat /jobs/{slug} URL | S-280 plus merged #174 print styles; `job-route.test.ts`. |
-| S-048 | Built | Search engines read valid JobPosting structured data for every live job | S-284/S-347: `launchpad/src/seo/structured-data.ts`; `structured-data.test.ts`. |
+| S-048 | Built | Search engines read valid JobPosting structured data for every live job | S-284/S-347: `launchpad/src/seo/structured-data.ts`; `structured-data.test.ts`. PJ-140: `baseSalary` is read from the job's salary line (`baseSalaryFromText`): a value or a min/max range with a pay period, in the line's own currency code or the tenant's. A line with no amount or no period ("Negotiable", "Voluntary") adds none, because a guessed period would be wrong. |
 | S-051 | Built | Applying sends the employer, the applicant and optionally the site admin an email with the CV | S-366/S-367: `payload-jobs/src/apply.ts`; `apply.test.ts`, `application-endpoints.test.ts`. |
 | S-052 | Built | An employer views applications for its jobs and exports them to CSV | Addressed by merged #170: `/account/job-applications` list and CSV export (`apps/vwok/src/job-applications-handlers.ts`), on the CMS endpoints from S-385/S-386. Tagged `applications.test.ts`. |
 | S-053 | Built | A seeker saves a job and returns to the saved list | `pages/account/saved/*`, `saved-jobs-endpoints.ts`; tagged in five test files. Ready to flip. |
@@ -120,22 +166,22 @@ Verdicts: **Built** = the code and a test exist; **Partly** = something real exi
 | S-056 | Built | A job page shows how many times it has been viewed when the tenant publishes counts | S-286/S-287/S-288: `pages/api/jobs/[id]/view.ts`, `JobViewTracker.astro`, `views.ts`. |
 | S-057 | Built | A visitor can share a job with a generated 1200x630 image | S-250..S-259: `pages/og/[...path].ts`, `launchpad/src/og/*`. |
 | S-058 | Built | A visitor prints a job from the browser | Merged #174: `@media print` in `packages/launchpad/src/components/JobDetail.astro:321`, tested in `components.test.ts`. Not an MVP story. |
-| S-059 | Built | An organisation owner edits the organisation's profile | Merged #173: `/account/organisation` for owners (`apps/vwok/src/pages/account/organisation/index.astro`); the public page is S-224. |
+| S-059 | Built | An organisation owner edits the organisation's profile | Merged #173: `/account/organisation` for owners (`apps/vwok/src/pages/account/organisation/index.astro`); the public page is S-224. PJ-140: phone and socials were already editable (the tagged integration test saves them); the missing piece was the logo and cover upload. The owner uploads or removes them on the same page (`account/organisation/logo` and `/cover`: PNG, JPEG or WebP up to 5 MB, bytes checked, no SVG). The file is stored as the tenant's media owned by the owner's organisation (PJ-135); a replaced file is deleted only if that organisation owns it. No schema change. |
 | S-061 | Partly | An organisation member posts and manages jobs for the organisation | Team and permissions are built (S-392; `/account/team`). The post-as-organisation flow depends on #166. |
 | S-065 | Built | An organisation page is private until the owner publishes it | Merged #173 lets the owner ask for a public page and for review; privacy and the duplicate block are S-220/S-221. |
 | S-066 | Built | Organisation pages need site-manager approval when the tenant turns that on | `organisations.ts` `approved`/`listingRequested`; S-220 and S-382 emails (`notifications.integration.test.ts`). |
 | S-067 | Built | A site manager marks an organisation as trusted, so its jobs publish before payment | `organisations.ts:667` `trusted`; `publication.ts`; imported flag kept by the importer. |
 | S-068 | Built | An organisation sets the billing email that receives invoices | Merged #173: billing email on `/account/organisation`; copies on order emails (S-383); the catalogue marks it built. |
-| S-069 | Partly | An owner sees the organisation history of orders, credit movements and job events with a running balance | `/account?tab=history` lists newest first with a running credit balance (tagged tests), and shows the job title as plain text. There are no links to the affected job or order. |
+| S-069 | Built | An owner sees the organisation history of orders, credit movements and job events with a running balance | `/account?tab=history` lists newest first with a running credit balance, and PJ-132 links each row to its order (`/account/orders/{id}`, `account-orders.ts`) and its job (the preview). |
 | S-070 | Missing | An agency keeps a reusable Clients list of names and logos | No Clients list. |
 | S-071 | Missing | A client organisation lists jobs that agencies posted for it, once linked | No agency-job link to a client organisation. |
 | S-072 | Built | Deleting a user removes personal data but keeps orders and invoices on an anonymised link | `anonymise-user.ts`, S-311 admin action; `anonymise-user.test.ts`, `personal-data-removal.test.ts`. |
 | S-083 | Built | A user asks support to delete their account; no self-service deletion exists | Removal is staff-only (S-311) and no "Delete me" control exists under `/account`. |
-| S-089 | Partly | A site manager caps how many jobs one alert email lists and when alerts send | Digest exists (PJ-48) but `DIGEST_MAX_JOBS = 20` and the run hour are constants, not tenant settings. |
-| S-090 | Partly | A site manager sees the alert run log and is warned when a run is missed | `alert-runs` collection and `isRunMissed` exist, and the digest uses them. No admin view or warning shows them. |
+| S-089 | Built | A site manager caps how many jobs one alert email lists and when alerts send | PJ-133: `alertsDigestMaxJobs` (default 20) and `alertsDigestHour` (default 9, site time) are tenant settings the digest reads. The digest task is hourly, so any hour needs no cron change. |
+| S-090 | Built | A site manager sees the alert run log and is warned when a run is missed | PJ-133: the `alert-runs` list (newest first) shows a missed-run warning above it, from the same `isRunMissed` rule the digest uses. |
 | S-094 | Built | Submitting a job creates an invoiced order instead of a card payment | Checkout settles by invoice (`checkout.ts` ~L671); Xero invoice sync (S-151). |
 | S-095 | Built | A site manager marks an order paid manually, releasing the job and sending the order-paid email | Order status edit fires `releaseJobsOnSettle` (`approval.ts:367`); S-146, S-210; `order-paid` email. |
-| S-096 | Partly | Xero payment sync marks an invoice paid and releases the job automatically | `payment-sync.ts` and its tagged test are built. Overdue invoices are computed but no admin view shows them. |
+| S-096 | Partly | Xero payment sync marks an invoice paid and releases the job automatically | `payment-sync.ts`, the orders store (`payload-jobs-xero/src/payment-store.ts`) and the dashboard's Overdue invoices panel (PJ-132), tested against a fake Xero. Code is merged, but the story stays `planned`: the sync is off until a host sets `paymentSync`, and `apps/cms` does not yet. |
 | S-097 | Built | Cancelling a job before it publishes returns the credit spent on it | `credits.ts:896` `refundCredit`, hook `refundCreditOnCancel` (`index.ts:902`); `credits.integration.test.ts`. |
 | S-098 | Built | Credits never expire by default, and the ledger is append-only with a running balance | S-149: append-only ledger, no expiry (`credits.ts:59`). |
 | S-099 | Built | An owner decides whether members may use credits and whether they may buy or invoice | Membership `useCredits`/`canBuy` (`organisations.ts:965`); edited on `/account/team` (#165). |

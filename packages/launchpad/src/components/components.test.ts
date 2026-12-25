@@ -597,7 +597,7 @@ describe('JobDetailPage @S-280 @S-282 @S-285', () => {
     expect(html).toContain('<link rel="icon" href="/brand/icon-32.png">')
   })
 
-  it('is indexable, carries JobPosting and the share tags, and has an apply button when live', async () => {
+  it('is indexable, carries JobPosting and the share tags, and has an apply button when live @S-057', async () => {
     const html = await render('live')
 
     expect(html).not.toContain('noindex')
@@ -608,7 +608,7 @@ describe('JobDetailPage @S-280 @S-282 @S-285', () => {
     expect(html).toContain('href="/jobs/head-chef/apply"')
   })
 
-  it('prints as a clean sheet: no site chrome or screen-only controls, every fact kept @S-047', async () => {
+  it('prints as a clean sheet: no site chrome or screen-only controls, every fact kept @S-047 @S-058', async () => {
     // A component's own CSS is not part of the rendered string, so this checks the two halves the
     // print sheet depends on: the markup carries the hooks, and `@media print` hides exactly those.
     const detail = toJobDetail(doc, {})!
@@ -646,7 +646,38 @@ describe('JobDetailPage @S-280 @S-282 @S-285', () => {
     expect(hidden).not.toMatch(/\bh1\b|\bsection\b|\bmain\b/)
   })
 
-  it('counts a live view even when the tenant does not show the number, and shows no number then', async () => {
+  it('keeps the title, organisation, location and description on the printed page @S-058', async () => {
+    const detail = toJobDetail(
+      { ...doc, location: [{ id: 1, name: 'Port Vila', slug: 'port-vila' }] } as DetailJob,
+      { descriptionHtml: '<p>Run the kitchen.</p>' },
+    )!
+    const html = await container.renderToString(JobDetailPage, {
+      props: {
+        applyHref: '/jobs/head-chef/apply',
+        saveAction: '/account/saved/save',
+        view: jobDetailView({ detail, settings: tenantJobPageSettings({}), status: 'live', tenant }),
+        viewEndpoint: '/api/jobs/7/view',
+      },
+    })
+
+    // Everything the printout is for is in the page, in markup the print sheet does not hide.
+    expect(html).toMatch(/<h1[^>]*>Head Chef<\/h1>/)
+    expect(html).toContain('Santo Bakery')
+    expect(html).toContain('Port Vila')
+    expect(html).toContain('Run the kitchen.')
+
+    const source = readFileSync(new URL('./JobDetail.astro', import.meta.url), 'utf8')
+    const print = /@media print \{([\s\S]*?)\n {2}\}\n<\/style>/.exec(source)?.[1] ?? ''
+    const hidden = /([^{}]*)\{\s*display:\s*none\s*!important;?\s*\}/.exec(print)?.[1] ?? ''
+    // The sheet drops the navigation (header and footer), the apply form and the save control.
+    for (const selector of [':global(.lp-header)', ':global(.lp-footer)', '.lp-detail__apply', '.lp-detail__save']) {
+      expect(hidden).toContain(selector)
+    }
+    // And none of the parts above is hidden.
+    for (const kept of ['h1', 'lp-detail__description', 'rs-card', 'lp-detail__facts']) expect(hidden).not.toContain(kept)
+  })
+
+  it('counts a live view even when the tenant does not show the number, and shows no number then @S-056', async () => {
     const hidden = await render('live', { publicJobViews: false })
     expect(hidden).toMatch(/<p[^>]*data-job-views[^>]*data-view-endpoint="\/api\/jobs\/7\/view"[^>]*hidden/)
     expect(hidden).not.toContain('data-job-views-count')

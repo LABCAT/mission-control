@@ -11,7 +11,8 @@
 import { defineMiddleware } from 'astro:middleware'
 
 import { siteEnv } from './env'
-import { headerBannerLoader } from './header-banner'
+import { headerBannerLoader, siteSettingsLoader } from './header-banner'
+import { siteMenus } from './site-menus'
 import { vwokLegacyAnswer } from './legacy-routes'
 import { servePublic } from './public-cache'
 
@@ -19,6 +20,10 @@ export const onRequest = defineMiddleware(async (context, next) => {
   // The header banner (S-003), as a loader the theme's layout calls when it draws a page. Nothing
   // is read here, so a redirect or an API answer never costs a CMS request for it.
   context.locals.headerBanner = headerBannerLoader()
+  // The footer text, tagline and language from the same settings document (PJ-141).
+  context.locals.siteSettings = siteSettingsLoader()
+  // The site's menus for the pages that do not draw their own (PJ-141); read only when one asks.
+  context.locals.siteMenus = () => siteMenus()
 
   const answer = vwokLegacyAnswer(context.request)
 

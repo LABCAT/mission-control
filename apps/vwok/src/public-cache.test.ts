@@ -23,6 +23,7 @@ describe('which paths the public edge cache serves @S-242', () => {
     ['/account/view-as', false],
     ['/api/me', false],
     ['/health', false],
+    ['/listing-view', false],
     ['/_astro/app.abc123.css', false],
     ['/sitemap.xml', false],
     ['/robots.txt', false],

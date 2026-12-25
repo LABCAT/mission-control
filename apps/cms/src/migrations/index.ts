@@ -53,6 +53,13 @@ import * as migration_20261223_001355_job_editing_setting from './20261223_00135
 import * as migration_20261224_000110_job_rejection_reason from './20261224_000110_job_rejection_reason';
 import * as migration_20261224_022724_job_form_settings from './20261224_022724_job_form_settings';
 import * as migration_20261224_025542_account_emails from './20261224_025542_account_emails';
+import * as migration_20261224_032813_overdue_since from './20261224_032813_overdue_since';
+import * as migration_20261224_040314_tenant_email_transport from './20261224_040314_tenant_email_transport';
+import * as migration_20261224_051327_tenant_alert_and_listing_settings from './20261224_051327_tenant_alert_and_listing_settings';
+import * as migration_20261224_053846_media_owner from './20261224_053846_media_owner';
+import * as migration_20261224_094720_form_purge_task_slug from './20261224_094720_form_purge_task_slug';
+import * as migration_20261224_185500_sign_in_email_event from './20261224_185500_sign_in_email_event';
+import * as migration_20261224_195908_job_rejected_email from './20261224_195908_job_rejected_email';
 
 export const migrations = [
   {
@@ -328,6 +335,41 @@ export const migrations = [
   {
     up: migration_20261224_025542_account_emails.up,
     down: migration_20261224_025542_account_emails.down,
-    name: '20261224_025542_account_emails'
+    name: '20261224_025542_account_emails',
+  },
+  {
+    up: migration_20261224_032813_overdue_since.up,
+    down: migration_20261224_032813_overdue_since.down,
+    name: '20261224_032813_overdue_since',
+  },
+  {
+    up: migration_20261224_040314_tenant_email_transport.up,
+    down: migration_20261224_040314_tenant_email_transport.down,
+    name: '20261224_040314_tenant_email_transport',
+  },
+  {
+    up: migration_20261224_051327_tenant_alert_and_listing_settings.up,
+    down: migration_20261224_051327_tenant_alert_and_listing_settings.down,
+    name: '20261224_051327_tenant_alert_and_listing_settings',
+  },
+  {
+    up: migration_20261224_053846_media_owner.up,
+    down: migration_20261224_053846_media_owner.down,
+    name: '20261224_053846_media_owner',
+  },
+  {
+    up: migration_20261224_094720_form_purge_task_slug.up,
+    down: migration_20261224_094720_form_purge_task_slug.down,
+    name: '20261224_094720_form_purge_task_slug',
+  },
+  {
+    up: migration_20261224_185500_sign_in_email_event.up,
+    down: migration_20261224_185500_sign_in_email_event.down,
+    name: '20261224_185500_sign_in_email_event',
+  },
+  {
+    up: migration_20261224_195908_job_rejected_email.up,
+    down: migration_20261224_195908_job_rejected_email.down,
+    name: '20261224_195908_job_rejected_email'
   },
 ];

@@ -39,8 +39,15 @@ export const EMPTY_ORGANISATION_FORM: OrganisationForm = {
 
 export type SelectOption = { label: string; value: string }
 
+export type OrganisationImageKind = 'cover' | 'logo'
+export const ORGANISATION_IMAGE_KINDS: readonly OrganisationImageKind[] = ['logo', 'cover']
+
+/** A stored image, as the page shows it. */
+export type OrganisationImage = { alt: null | string; url: string }
+
 export type Organisation = {
   form: OrganisationForm
+  images: Record<OrganisationImageKind, null | OrganisationImage>
   options: { sizes: SelectOption[]; types: SelectOption[] }
   page: OrganisationPage
   /** The page address, for a link once the page is live. */
@@ -64,15 +71,21 @@ type CmsResult = { body: null | Record<string, any>; status: number }
 const call = async (
   client: JobFormClient,
   token: string,
-  method: 'GET' | 'POST',
-  body?: Record<string, unknown>,
+  method: 'DELETE' | 'GET' | 'POST',
+  body?: FormData | Record<string, unknown>,
+  path = 'organisation',
 ): Promise<CmsResult> => {
   try {
     const response = await (client.fetch ?? fetch)(
-      `${client.cmsUrl.replace(/\/$/, '')}/api/tenants/${encodeURIComponent(client.tenantSlug)}/account/organisation`,
+      `${client.cmsUrl.replace(/\/$/, '')}/api/tenants/${encodeURIComponent(client.tenantSlug)}/account/${path}`,
       {
-        body: body === undefined ? undefined : JSON.stringify(body),
-        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', 'x-site-key': client.siteKey },
+        // A file goes as multipart: the runtime sets the content type and its boundary.
+        body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
+        headers: {
+          authorization: `Bearer ${token}`,
+          ...(body instanceof FormData ? {} : { 'content-type': 'application/json' }),
+          'x-site-key': client.siteKey,
+        },
         method,
       },
     )
@@ -116,6 +129,20 @@ export const formOf = (organisation: Record<string, any>): OrganisationForm => (
   website: text(organisation.website),
 })
 
+const imageOf = (value: unknown): null | OrganisationImage => {
+  const { alt, url } = (value ?? {}) as { alt?: unknown; url?: unknown }
+
+  return typeof url === 'string' && url ? { alt: typeof alt === 'string' && alt ? alt : null, url } : null
+}
+
+const viewOf = (organisation: Record<string, any>, result: CmsResult): Organisation => ({
+  form: formOf(organisation),
+  images: { cover: imageOf(organisation.cover), logo: imageOf(organisation.logo) },
+  options: { sizes: optionsOf(result.body?.options?.sizes), types: optionsOf(result.body?.options?.types) },
+  page: organisation.page === 'live' || organisation.page === 'requested' ? organisation.page : 'private',
+  slug: typeof organisation.slug === 'string' && organisation.slug ? organisation.slug : null,
+})
+
 export type LoadOrganisationResult = { ok: true; organisation: Organisation } | { code: OrganisationFailure; ok: false }
 
 export const loadOrganisation = async (client: JobFormClient, token: string): Promise<LoadOrganisationResult> => {
@@ -127,13 +154,44 @@ export const loadOrganisation = async (client: JobFormClient, token: string): Pr
 
   return {
     ok: true,
-    organisation: {
-      form: formOf(organisation),
-      options: { sizes: optionsOf(result.body?.options?.sizes), types: optionsOf(result.body?.options?.types) },
-      page: organisation.page === 'live' || organisation.page === 'requested' ? organisation.page : 'private',
-      slug: typeof organisation.slug === 'string' && organisation.slug ? organisation.slug : null,
-    },
+    organisation: viewOf(organisation, result),
   }
+}
+
+const problemsOf = (result: CmsResult): OrganisationProblem[] =>
+  Array.isArray(result.body?.error?.problems)
+    ? result.body.error.problems.flatMap((problem: Record<string, unknown>) =>
+        typeof problem?.field === 'string' && typeof problem.message === 'string'
+          ? [{ field: problem.field, message: problem.message }]
+          : [],
+      )
+    : []
+
+/** Upload (or replace) the organisation's logo or cover. The CMS checks the bytes and who owns the file. */
+export const uploadOrganisationImage = async (
+  client: JobFormClient,
+  token: string,
+  kind: OrganisationImageKind,
+  file: File,
+): Promise<SaveOrganisationResult> => {
+  const body = new FormData()
+  body.set(kind, file)
+  const result = await call(client, token, 'POST', body, `organisation/${kind}`)
+  if (result.status === 200 && result.body?.organisation) return { ok: true }
+
+  return { code: failureOf(result), ok: false, problems: problemsOf(result) }
+}
+
+/** Take the logo or cover off the organisation. */
+export const removeOrganisationImage = async (
+  client: JobFormClient,
+  token: string,
+  kind: OrganisationImageKind,
+): Promise<SaveOrganisationResult> => {
+  const result = await call(client, token, 'DELETE', undefined, `organisation/${kind}`)
+  if (result.status === 200 && result.body?.organisation) return { ok: true }
+
+  return { code: failureOf(result), ok: false, problems: problemsOf(result) }
 }
 
 export type SaveOrganisationResult =
@@ -150,15 +208,7 @@ export const saveOrganisation = async (
   const result = await call(client, token, 'POST', { ...rest, ...socials })
   if (result.status === 200 && result.body?.organisation) return { ok: true }
 
-  const problems: OrganisationProblem[] = Array.isArray(result.body?.error?.problems)
-    ? result.body.error.problems.flatMap((problem: Record<string, unknown>) =>
-        typeof problem?.field === 'string' && typeof problem.message === 'string'
-          ? [{ field: problem.field, message: problem.message }]
-          : [],
-      )
-    : []
-
-  return { code: failureOf(result), ok: false, problems }
+  return { code: failureOf(result), ok: false, problems: problemsOf(result) }
 }
 
 /** What the page says: one place, so the page and the tests agree. */
@@ -168,6 +218,8 @@ export const ORGANISATION_NOTICES: Record<string, string> = {
   invalid_request: 'That request was not valid.',
   not_found: 'We could not find your organisation.',
   rate_limited: 'Too many attempts. Wait a minute and try again.',
+  image_saved: 'Your image was saved.',
+  image_removed: 'Your image was removed.',
   saved: 'Your organisation was saved.',
   unavailable: 'Something went wrong. Try again in a few minutes.',
   view_as_blocked: 'The organisation cannot be changed while viewing as a user.',

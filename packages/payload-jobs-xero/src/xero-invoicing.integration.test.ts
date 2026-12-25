@@ -30,6 +30,7 @@ import {
   syncXeroInvoice,
   XERO_INVOICE_SYNC_QUEUE,
   XERO_INVOICE_SYNC_TASK_SLUG,
+  XERO_PAYMENT_SYNC_TASK_SLUG,
   XeroInvoiceError,
 } from '@mission-control/payload-xero'
 
@@ -133,6 +134,8 @@ describe('Xero invoicing for orders', () => {
     process.env.PAYLOAD_FORCE_DRIZZLE_PUSH = 'true'
 
     const xeroOptions = {
+      // The payment sync is on here so its task is registered; it reads the fake Xero only.
+      paymentSync: true,
       xero: { oauth: { encryptionKey: ENCRYPTION_KEY, fetch: xero.fetch } },
     }
     const built = await buildConfig({
@@ -296,7 +299,7 @@ describe('Xero invoicing for orders', () => {
     expect(await syncRow(order.id)).toMatchObject({ attempts: 0, invoiceId: invoice!.InvoiceID, lastError: null, status: 'DRAFT' })
   })
 
-  it('authorises the invoice when the order is invoiced, with the due date and the online link @S-102', async () => {
+  it('authorises the invoice when the order is invoiced, with the due date and the online link @S-102 @S-094', async () => {
     const order = await createOrder(tenants.a, orgs.a)
     await setStatus(order.id, 'invoiced')
 
@@ -501,5 +504,149 @@ describe('Xero invoicing for orders', () => {
       expect(await syncRow(order.id)).toBeUndefined()
       expect((await readOrder(order.id)).externalRefs).toEqual([])
     }
+  })
+  describe('payment sync (S-096)', () => {
+    /** An invoiced order whose Xero invoice is authorised, as checkout leaves it. */
+    const invoicedOrder = async (tenant: Doc, organisation: Doc): Promise<{ invoiceId: string; order: Doc }> => {
+      const order = await createOrder(tenant, organisation)
+      await setStatus(order.id, 'invoiced')
+      const [invoice] = invoicesFor(order.id, tenant.id === tenants.a.id ? ORG_A : ORG_B)
+      return { invoiceId: invoice!.InvoiceID as string, order }
+    }
+    /** Play Xero: change what it reports about an invoice. */
+    const inXero = (invoiceId: string, change: Record<string, unknown>) => Object.assign(xero.invoices.get(invoiceId)!, change)
+    /** The hourly task, run as the queue would run it. */
+    const runSync = async (): Promise<Record<string, number>> => {
+      const task = (payload.config.jobs.tasks ?? []).find((candidate) => candidate.slug === XERO_PAYMENT_SYNC_TASK_SLUG) as unknown as {
+        handler: (args: unknown) => Promise<{ output: Record<string, number> }>
+      }
+      expect(task).toBeTruthy()
+      return (await task.handler({ req: { payload } })).output
+    }
+    const statusEntries = (order: Doc, to: string) => (order.log as Doc[]).filter((entry) => entry.event === 'status' && entry.to === to)
+
+    it('registers the sync task when a host turns it on', () => {
+      expect((payload.config.jobs.tasks ?? []).some((task) => task.slug === XERO_PAYMENT_SYNC_TASK_SLUG)).toBe(true)
+    })
+
+    it('marks a paid invoice’s order paid with Xero’s date, releasing its job, once @S-096', async () => {
+      // A job waiting on payment: pending, with the plan and the order it is paid by. Tenant A
+      // publishes a job once its order is paid.
+      await payload.update({
+        collection: 'tenants',
+        data: { jobPublication: { moderation: 'never', newEmployerGoLive: 'after-payment', trustOnApproval: false, trustedGoLive: 'after-payment' } } as never,
+        id: tenants.a.id,
+        overrideAccess: true,
+      })
+      const job = (await payload.create({
+        collection: 'jobs',
+        data: { organisation: orgs.a.id, plan: planA.id, status: 'pending', tenant: tenants.a.id, title: `Waiting ${runId}` } as never,
+        overrideAccess: true,
+      })) as unknown as Doc
+      const { invoiceId, order } = await invoicedOrder(tenants.a, orgs.a)
+      await payload.update({ collection: ORDERS_SLUG, data: { jobs: [job.id] } as never, id: order.id, overrideAccess: true })
+      await payload.update({ collection: 'jobs', data: { order: order.id } as never, id: job.id, overrideAccess: true })
+      inXero(invoiceId, { AmountPaid: 3900, FullyPaidOnDate: '2026-12-10T00:00:00', Status: 'PAID' })
+
+      expect((await runSync()).paid).toBeGreaterThanOrEqual(1)
+      expect(((await payload.findByID({ collection: 'jobs', depth: 0, id: job.id, overrideAccess: true })) as unknown as Doc).status).toBe('published')
+      const paid = await readOrder(order.id)
+      expect(paid).toMatchObject({ overdueSince: null, status: 'paid' })
+      expect(new Date(paid.paidAt).toISOString().slice(0, 10)).toBe('2026-12-10')
+      expect(statusEntries(paid, 'paid')).toHaveLength(1)
+
+      // A second run no longer offers the order: nothing changes.
+      await runSync()
+      const again = await readOrder(order.id)
+      expect(again.paidAt).toBe(paid.paidAt)
+      expect(statusEntries(again, 'paid')).toHaveLength(1)
+    })
+
+    it('flags an invoice past its due date as overdue, keeps the first day, and clears it when paid @S-096', async () => {
+      const { invoiceId, order } = await invoicedOrder(tenants.a, orgs.a)
+      const quiet = await invoicedOrder(tenants.a, orgs.a)
+      inXero(invoiceId, { DueDate: '2026-11-01' })
+      inXero(quiet.invoiceId, { DueDate: '2999-01-01' })
+
+      const first = await runSync()
+      expect(first.overdue).toBeGreaterThanOrEqual(1)
+      const flagged = await readOrder(order.id)
+      expect(flagged.status).toBe('invoiced')
+      expect(flagged.overdueSince).toBeTruthy()
+      // Not yet due: left alone.
+      expect((await readOrder(quiet.order.id)).overdueSince ?? null).toBeNull()
+
+      // Still overdue on the next run: the stamp is not rewritten.
+      await runSync()
+      expect((await readOrder(order.id)).overdueSince).toBe(flagged.overdueSince)
+
+      // Paid in Xero: the order is paid and no longer overdue.
+      inXero(invoiceId, { AmountPaid: 3900, FullyPaidOnDate: '2026-12-12T00:00:00', Status: 'PAID' })
+      await runSync()
+      expect(await readOrder(order.id)).toMatchObject({ overdueSince: null, status: 'paid' })
+    })
+
+    it('does not call an invoice with nothing owing overdue @S-096', async () => {
+      const { invoiceId, order } = await invoicedOrder(tenants.a, orgs.a)
+      inXero(invoiceId, { AmountDue: 0, DueDate: '2026-11-01' })
+
+      await runSync()
+      expect((await readOrder(order.id)).overdueSince ?? null).toBeNull()
+    })
+
+    it('cancels the order of a voided invoice @S-096', async () => {
+      const { invoiceId, order } = await invoicedOrder(tenants.a, orgs.a)
+      inXero(invoiceId, { Status: 'VOIDED' })
+
+      await runSync()
+      expect(await readOrder(order.id)).toMatchObject({ overdueSince: null, status: 'cancelled' })
+    })
+
+    it('reads each tenant’s orders in its own Xero organisation only @S-096', async () => {
+      const a = await invoicedOrder(tenants.a, orgs.a)
+      const b = await invoicedOrder(tenants.b, orgs.b)
+      inXero(a.invoiceId, { DueDate: '2026-11-01' })
+      inXero(b.invoiceId, { DueDate: '2999-01-01' })
+
+      await runSync()
+      expect((await readOrder(a.order.id)).overdueSince).toBeTruthy()
+      expect((await readOrder(b.order.id)).overdueSince ?? null).toBeNull()
+      const reads = xero.calls.filter((call) => call.path.includes(`IDs=${a.invoiceId}`) || call.path.includes(a.invoiceId))
+      expect(new Set(reads.map((call) => call.xeroTenantId))).toEqual(new Set([ORG_A]))
+    })
+
+    it('keeps the overdue flag from the organisation, and from a paid or cancelled order @S-096', async () => {
+      const { invoiceId, order } = await invoicedOrder(tenants.a, orgs.a)
+      inXero(invoiceId, { DueDate: '2026-11-01' })
+      await runSync()
+      expect((await readOrder(order.id)).overdueSince).toBeTruthy()
+
+      // As the organisation's own member, the field is not there.
+      const member = (await payload.create({
+        collection: 'users',
+        data: {
+          email: `member-${runId}@example.invalid`,
+          organisation: orgs.a.id,
+          organisationRole: 'owner',
+          password: 'test-password',
+          role: 'user',
+          tenants: [{ role: 'employer', tenant: tenants.a.id }],
+        } as never,
+        overrideAccess: true,
+      })) as unknown as Doc
+      const seen = (await payload.findByID({
+        collection: ORDERS_SLUG,
+        depth: 0,
+        id: order.id,
+        overrideAccess: false,
+        user: { ...member, collection: 'users' } as never,
+      })) as unknown as Doc
+      expect(seen.id).toBe(order.id)
+      expect('overdueSince' in seen).toBe(false)
+
+      // Marking it paid by hand clears the flag too, whoever does it.
+      await setStatus(order.id, 'paid')
+      expect((await readOrder(order.id)).overdueSince).toBeNull()
+    })
   })
 })

@@ -10,9 +10,12 @@ import type { SiteEnv } from './env'
 /**
  * Which requests the public edge cache may serve (PJ-41). Pages only: the account area, the API,
  * `/health` and anything with a file extension (sitemaps, robots, assets) answer for themselves.
+ * `/listing-view` is the page a listing route rewrites to (PJ-141): the middleware runs again on a
+ * rewrite, and what that page draws depends on the route that asked, so storing it under its own
+ * key would answer the next listing with the wrong one. `serveJobListing` caches the listing itself.
  * `/account` and forms are never cached; a form is a POST, which this never touches.
  */
-const UNCACHED_PREFIXES = ['/account', '/alerts', '/api', '/employer', '/health', '/_'] as const
+const UNCACHED_PREFIXES = ['/account', '/alerts', '/api', '/employer', '/health', '/listing-view', '/_'] as const
 
 /**
  * The apply form (`/jobs/<slug>/apply`) is per visitor and reads its own query, so like the other

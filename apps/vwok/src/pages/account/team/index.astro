@@ -51,6 +51,7 @@ const nameOf = (member: { email: string; firstName: null | string; lastName: nul
         <>
           <section aria-labelledby="members-heading">
             <h2 id="members-heading">Members</h2>
+            <div class="table-scroll">
             <Table striped>
               <caption slot="caption">People in your organisation</caption>
               <thead>
@@ -91,6 +92,7 @@ const nameOf = (member: { email: string; firstName: null | string; lastName: nul
                 ))}
               </tbody>
             </Table>
+            </div>
           </section>
 
           <section aria-labelledby="invites-heading">
@@ -98,6 +100,7 @@ const nameOf = (member: { email: string; firstName: null | string; lastName: nul
             {page.team.invites.length === 0 ? (
               <p>No invites are waiting.</p>
             ) : (
+              <div class="table-scroll">
               <Table striped>
                 <caption slot="caption">Invites that have not been accepted</caption>
                 <thead>
@@ -118,6 +121,7 @@ const nameOf = (member: { email: string; firstName: null | string; lastName: nul
                   ))}
                 </tbody>
               </Table>
+              </div>
             )}
           </section>
 
@@ -145,3 +149,10 @@ const nameOf = (member: { email: string; firstName: null | string; lastName: nul
     }
   </Container>
 </SiteLayout>
+
+<style>
+  /* Rocketship's table does not scroll, so a table wider than a phone pushed the whole page sideways (PJ-141). */
+  .table-scroll {
+    overflow-x: auto;
+  }
+</style>

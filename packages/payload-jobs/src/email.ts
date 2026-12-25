@@ -6,6 +6,8 @@ import type { Payload } from 'payload'
  * these two fields satisfies it.
  */
 export type TenantEmailSender = {
+  /** Lets the transport find the sending tenant without guessing from the sender address. */
+  id?: null | number | string
   emailFromName?: null | string
   emailFromAddress?: null | string
 }
@@ -23,6 +25,7 @@ export type TenantEmailMessage = {
  * comes from the tenant rather than a hardcoded sender.
  */
 export type MappedTenantEmail = {
+  tenant?: number | string
   from: { name?: string; address: string }
   to: string
   subject: string
@@ -42,6 +45,7 @@ export const mapTenantEmailMessage = ({
   subject,
   html,
 }: TenantEmailMessage): MappedTenantEmail => ({
+  ...(tenant.id !== undefined && tenant.id !== null ? { tenant: tenant.id } : {}),
   from: {
     ...(tenant.emailFromName ? { name: tenant.emailFromName } : {}),
     address: tenant.emailFromAddress ?? '',

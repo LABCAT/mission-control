@@ -12,12 +12,14 @@ import Cta from '@mission-control/rocketship-payload/astro/cta'
 import Faq from '@mission-control/rocketship-payload/astro/faq'
 import FeatureBoxes from '@mission-control/rocketship-payload/astro/feature-boxes'
 import Hero from '@mission-control/rocketship-payload/astro/hero'
+import MapBlock from '@mission-control/rocketship-payload/astro/map'
 import RichText from '@mission-control/rocketship-payload/astro/rich-text'
 import type { BlockComponentMap } from '@mission-control/rocketship-payload/render'
 import PageView from '@mission-control/launchpad/components/PageView'
 
 import { TIME_DERIVED_HEADER } from '@mission-control/launchpad/tenant/page-cache'
 import BrandHead from '../components/BrandHead.astro'
+import FormBlock from '../components/FormBlock.astro'
 import HomeShell from '../components/HomeShell.astro'
 import JobSearchBlock from '../components/JobSearchBlock.astro'
 import NotFoundPage from '../components/NotFoundPage.astro'
@@ -36,8 +38,10 @@ const components: BlockComponentMap = {
   cta: Cta,
   faq: Faq,
   'feature-boxes': FeatureBoxes,
+  form: FormBlock,
   hero: Hero,
   'job-search': JobSearchBlock,
+  map: MapBlock,
   'rich-text': RichText,
 }
 

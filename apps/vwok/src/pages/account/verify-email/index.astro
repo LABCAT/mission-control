@@ -1,0 +1,50 @@
+---
+/**
+ * `/account/verify-email?token=…` (S-075): where the verification email lands. Opening the link
+ * changes nothing (mail scanners open links): the person presses a button, and the form posts the
+ * token. Never cached, never indexed, and the token never leaves the page in a Referer.
+ */
+import Button from '@labcat2020/rocketship/components/Button'
+import Container from '@labcat2020/rocketship/components/Container'
+import { SIGN_IN_PATH } from '@mission-control/launchpad/sign-in'
+
+import SiteLayout from '../../../layouts/SiteLayout.astro'
+import { siteTenant } from '../../../brand'
+
+export const prerender = false
+
+Astro.response.headers.set('cache-control', 'private, no-store')
+Astro.response.headers.set('referrer-policy', 'origin')
+
+// The token is only ever put back into the form, never printed.
+const token = (Astro.url.searchParams.get('token') ?? '').slice(0, 200)
+const error = Astro.url.searchParams.get('error')
+const done = Astro.url.searchParams.get('done') === '1'
+const messages: Record<string, string> = {
+  invalid_token: 'This link is invalid, has expired or was already used. Create your account again to get a new one.',
+  rate_limited: 'Too many attempts. Wait a minute and try again.',
+  unavailable: 'Something went wrong. Try again in a few minutes.',
+}
+---
+
+<SiteLayout noindex path="/account/verify-email" title={`Confirm your email | ${siteTenant.name}`}>
+  <Container>
+    <h1>Confirm your email</h1>
+    {error && messages[error] && <p role="alert">{messages[error]}</p>}
+    {
+      done ? (
+        <p role="status">
+          Your email address is confirmed. <a href={SIGN_IN_PATH}>Sign in</a>.
+        </p>
+      ) : token ? (
+        <form action="/account/verify-email/submit" method="post">
+          <input type="hidden" name="token" value={token} />
+          <p>Press the button to confirm your email address.</p>
+          <Button type="submit">Confirm my email</Button>
+        </form>
+      ) : (
+        !error && <p>Open the link in your verification email to confirm your address.</p>
+      )
+    }
+  </Container>
+</SiteLayout>

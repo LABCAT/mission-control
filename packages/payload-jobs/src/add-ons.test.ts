@@ -197,7 +197,7 @@ describe('add-ons', () => {
       expect(await visible({ req: await anonymousReq('sk_unknown') })).toEqual([])
     })
 
-    it('lets editors write, but not employers; and only super admins delete', async () => {
+    it('lets editors write, but not employers; and only super admins delete @S-118', async () => {
       const created = (await harness.payload.create({
         collection: ADD_ONS_SLUG,
         data: { ...addOnData({ key: 'editor-made' }), tenant: harness.tenantA.id },
@@ -255,7 +255,7 @@ describe('add-ons', () => {
   })
 
   describe('grants', () => {
-    it('stores Premium granting 30 days of Enhanced, and quote() gives it for free', async () => {
+    it('stores Premium granting 30 days of Enhanced, and quote() gives it for free @S-118', async () => {
       const premium = await createAddOn(harness.tenantA.id, {
         grants: [{ addOn: docs.enhancedA.id, durationDays: 30 }],
         key: 'premium',
@@ -359,7 +359,7 @@ describe('add-ons', () => {
   })
 
   describe('plans include add-ons', () => {
-    it('includes an add-on from the plan’s tenant, but not another tenant’s or one twice', async () => {
+    it('includes an add-on from the plan’s tenant, but not another tenant’s or one twice @S-118', async () => {
       const ok = (await harness.payload.create({
         collection: PLANS_SLUG,
         data: {

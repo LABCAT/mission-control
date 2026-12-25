@@ -9,9 +9,11 @@ import {
   checkoutJob,
   CheckoutError,
   declinePurchase,
+  eligiblePlansForJob,
   previewCheckout,
   type CheckoutInput,
 } from './checkout'
+import { raiseJobOrderEndpoint } from './admin-posting'
 import { ApprovalError, approveJob, approveJobEndpoint, rejectJob, rejectJobEndpoint, releaseJobsOnSettle } from './approval'
 import { createEmailEventRegistry } from './email-engine/events'
 import { emailLogCollection } from './email-engine/log'
@@ -570,6 +572,21 @@ describe('checkout integration', () => {
       expect(coupon.useCount).toBe(1)
     })
 
+    it('creates an invoiced order for the organisation with one line per plan and add-on @S-094', async () => {
+      const listing = await job(orgs.brew)
+      const result = await checkout(users.owner, { addOnIds: [enhanced.id], jobId: listing.id })
+
+      const order = await read('orders', result.order.id as number)
+      expect(order).toMatchObject({ organisation: orgs.brew.id, paymentMethod: 'invoice', status: 'invoiced' })
+      expect(order.quote.lines.map((line: Doc) => [line.kind, line.name, line.amount])).toEqual([
+        ['plan', 'Regular', 3900],
+        ['add-on', 'Enhanced', 2000],
+      ])
+      expect(order.subtotal).toBe(5900)
+      // Card payment is not offered: the order never goes through a provider.
+      expect(order.paymentProvider).toBe('invoice')
+    })
+
     it('ignores any amount the client sends; the price comes from the plan @S-152', async () => {
       const listing = await job(orgs.brew)
       const result = await checkout(users.owner, { jobId: listing.id, total: 1, price: 1 } as never)
@@ -618,6 +635,25 @@ describe('checkout integration', () => {
       expect(await ordersOf(listing.id)).toHaveLength(0)
     })
 
+    it('offers only the active plans the job’s category allows, and refuses a stranger @S-036', async () => {
+      const listing = await job(orgs.brew)
+      const offered = async (user: null | User, jobId: number) =>
+        (await eligiblePlansForJob({ jobId, options, payload, req: await reqFor(user), tenantID: harness.tenantA.id, user })).map((doc) => doc.id)
+
+      const ids = await offered(users.owner, listing.id)
+      expect(ids).toEqual(expect.arrayContaining([plans.regular.id, plans.pack.id, plans.free.id]))
+      expect(ids).not.toContain(plans.finance.id) // other category
+      expect(ids).not.toContain(plans.archived.id)
+      expect(ids).not.toContain(plans.b.id) // other tenant
+
+      const finance = await job(orgs.brew, { categories: [otherCategory.id] })
+      const financeIds = await offered(users.owner, finance.id)
+      expect(financeIds).toContain(plans.finance.id)
+      expect(financeIds).toContain(plans.regular.id)
+
+      await expect(offered(users.stranger, listing.id)).rejects.toSatisfy(refused('not_found'))
+    })
+
     it('refuses a coupon that is unknown, inactive, used up or from another tenant, and charges nothing @S-037', async () => {
       const listing = await job(orgs.brew)
       for (const couponCode of ['NOPE', 'OLD', 'BONLY']) {
@@ -654,6 +690,68 @@ describe('checkout integration', () => {
       })
       expect(preview).toMatchObject({ needsApproval: true, paymentMethod: 'invoice', quote: { total: 4000 } })
       expect(await ordersOf(listing.id)).toHaveLength(0)
+    })
+  })
+
+  describe('what a member may do with credits and purchases @S-099', () => {
+    const preview = async (user: User, listing: Doc, useCredit = false) =>
+      previewCheckout({
+        input: { addOnIds: [], closeDate: null, couponCode: null, jobId: listing.id, planId: plans.regular.id, useCredit },
+        options,
+        payload,
+        req: await reqFor(user),
+        tenantID: harness.tenantA.id,
+        user,
+      })
+
+    it('offers the credit balance without being asked, only to someone the owner let use credits', async () => {
+      const organisation = await org(harness.tenantA.id, 'Offerco')
+      const listing = await job(organisation)
+      await giveCredits(organisation, 3)
+      const owner = await makeUser('offer-owner', [{ role: 'employer', tenant: harness.tenantA.id }], { organisation: organisation.id, organisationRole: 'owner' })
+      const member = await makeUser('offer-member', [{ role: 'employer', tenant: harness.tenantA.id }], { organisation: organisation.id, organisationRole: 'member' })
+      const blocked = await makeUser('offer-blocked', [{ role: 'employer', tenant: harness.tenantA.id }], { organisation: organisation.id, organisationRole: 'member', useCredits: false })
+
+      // Nobody asked to use a credit, so the price is the cash price; the page can still offer it.
+      for (const user of [owner, member]) {
+        const quoted = await preview(user, listing)
+        expect(quoted.creditBalance).toBe(3)
+        expect(quoted.quote.credits).toMatchObject({ available: 0, used: 0 })
+        expect(quoted.quote.total).toBe(3900)
+      }
+      // A member the owner switched off sees no credit to use.
+      expect((await preview(blocked, listing)).creditBalance).toBe(0)
+      await expect(preview(blocked, listing, true)).rejects.toSatisfy(refused('forbidden'))
+      // Asking for it uses one.
+      expect((await preview(member, listing, true)).quote.credits).toMatchObject({ available: 3, used: 1 })
+    })
+
+    it('lets each member do exactly what the owner allowed: use credits, buy, both or neither', async () => {
+      const organisation = await org(harness.tenantA.id, 'Rightsco')
+      await giveCredits(organisation, 5)
+      const make = (name: string, extra: Record<string, unknown>) =>
+        makeUser(name, [{ role: 'employer', tenant: harness.tenantA.id }], { organisation: organisation.id, organisationRole: 'member', ...extra })
+      const both = await make('rights-both', { canBuy: true })
+      const creditsOnly = await make('rights-credits', {})
+      const buyOnly = await make('rights-buy', { canBuy: true, useCredits: false })
+      const neither = await make('rights-neither', { useCredits: false })
+
+      // Credits only: a credit pays, but a cash purchase waits for the owner.
+      const withCredit = await checkout(creditsOnly, { jobId: (await job(organisation)).id, useCredit: true })
+      expect(withCredit.order).toMatchObject({ paymentMethod: 'credit', status: 'paid' })
+      expect((await checkout(creditsOnly, { jobId: (await job(organisation)).id })).waitingForPurchase).toBe(true)
+
+      // Buy only: invoiced at once, and no credit.
+      expect((await checkout(buyOnly, { jobId: (await job(organisation)).id })).order.status).toBe('invoiced')
+      await expect(checkout(buyOnly, { jobId: (await job(organisation)).id, useCredit: true })).rejects.toSatisfy(refused('forbidden'))
+
+      // Both: either way.
+      expect((await checkout(both, { jobId: (await job(organisation)).id, useCredit: true })).order.paymentMethod).toBe('credit')
+      expect((await checkout(both, { jobId: (await job(organisation)).id })).order.status).toBe('invoiced')
+
+      // Neither: can only ask the owner, and cannot use a credit.
+      expect((await checkout(neither, { jobId: (await job(organisation)).id })).waitingForPurchase).toBe(true)
+      await expect(checkout(neither, { jobId: (await job(organisation)).id, useCredit: true })).rejects.toSatisfy(refused('forbidden'))
     })
   })
 
@@ -899,6 +997,65 @@ describe('checkout integration', () => {
       )
     })
 
+    it('raises the order and invoice for a job a site manager posted for an organisation @S-046', async () => {
+      const manager = await makeUser('poster', [{ role: 'tenant-admin', tenant: harness.tenantA.id }])
+      const otherManager = await makeUser('poster-b', [{ role: 'tenant-admin', tenant: harness.tenantB.id }])
+      const editor = await makeUser('poster-editor', [{ role: 'editor', tenant: harness.tenantA.id }])
+
+      // The site manager posts it in the admin, under the organisation, as themselves.
+      const posted = (await payload.create({
+        collection: 'jobs',
+        data: { categories: [category.id], organisation: orgs.bank.id, status: 'draft', tenant: harness.tenantA.id, title: 'Posted by staff' },
+        overrideAccess: false,
+        user: manager as never,
+      })) as Doc
+      expect((posted.organisation as Doc).id ?? posted.organisation).toBe(orgs.bank.id)
+      expect(posted.order ?? null).toBeNull()
+
+      const endpoint = raiseJobOrderEndpoint({ ...options, slugs: DEFAULT_PAYLOAD_JOBS_SLUGS })
+      expect(endpoint).toMatchObject({ method: 'post', path: '/:id/invoice' })
+      const call = async (user: null | User, id: number, body: unknown) => {
+        const req = await createPayloadRequest({
+          payload,
+          req: { headers: new Headers(), json: async () => body, routeParams: { id: String(id) } } as never,
+          user: user as never,
+        })
+        const response = (await endpoint.handler(req)) as Response
+        return { body: (await response.json()) as Record<string, any>, status: response.status }
+      }
+      const input = { closeDate: null, planId: plans.regular.id }
+
+      // Only the tenant's site managers: not an editor, the organisation's owner, another tenant's manager or a visitor.
+      expect((await call(null, posted.id, input)).status).toBe(401)
+      expect((await call(editor, posted.id, input)).status).toBe(404)
+      expect((await call(users.stranger, posted.id, input)).status).toBe(404)
+      expect((await call(otherManager, posted.id, input)).status).toBe(404)
+      expect(await ordersOf(posted.id)).toHaveLength(0)
+
+      const eventsBefore = orderEvents.length
+      // An amount in the body is ignored: the plan is priced on the server.
+      const first = await call(manager, posted.id, { ...input, total: 1, useCredit: true })
+      expect(first.status).toBe(201)
+      expect(first.body).toMatchObject({ created: true, order: { paymentMethod: 'invoice', status: 'invoiced', total: 3900 } })
+
+      const [order] = await ordersOf(posted.id)
+      expect(order).toMatchObject({ organisation: orgs.bank.id, status: 'invoiced', tenant: harness.tenantA.id, total: 3900 })
+      expect((await read('jobs', posted.id)).order).toBe(order!.id)
+      expect((await read('jobs', posted.id)).plan).toBe(plans.regular.id)
+      // The invoice-sync adapters heard about it, as for any checkout, so Xero invoices the organisation.
+      expect(orderEvents.length).toBeGreaterThan(eventsBefore)
+      expect(orderEvents.some((event) => String(event.orderID) === String(order!.id) && event.kind === 'created')).toBe(true)
+      // The organisation sees it in its own history.
+      const history = await organisationHistory({ organisation: orgs.bank.id, payload })
+      expect(history.entries.some((entry) => entry.kind === 'order' && String(entry.order?.id) === String(order!.id))).toBe(true)
+
+      // Repeating it is the same order; a different plan is refused.
+      expect((await call(manager, posted.id, input)).status).toBe(200)
+      expect(await ordersOf(posted.id)).toHaveLength(1)
+      expect((await call(manager, posted.id, { ...input, planId: plans.free.id })).body.error.code).toBe('already_checked_out')
+      expect((await call(manager, posted.id, { planId: 'x y' })).body.error.code).toBe('invalid_request')
+    })
+
     it('refuses jobs that are no longer drafts or pending @S-152', async () => {
       const live = await job(orgs.brew, { status: 'published' })
       await expect(checkout(users.owner, { jobId: live.id })).rejects.toSatisfy(refused('job_not_checkoutable'))
@@ -1087,7 +1244,7 @@ describe('checkout integration', () => {
     const approve = async (user: null | User, jobId: number, tenantID: null | number = harness.tenantA.id) =>
       approveJob({ jobId, payload, req: await reqFor(user), slugs: DEFAULT_PAYLOAD_JOBS_SLUGS, tenantID, user })
 
-    it('holds a new employer’s job for a site manager by default, and publishes a trusted one at once @S-192 @S-193', async () => {
+    it('holds a new employer’s job for a site manager by default, and publishes a trusted one at once @S-192 @S-193 @S-040 @S-067', async () => {
       await setPublication(harness.tenantA.id, {})
       await setTrusted(orgs.brew, false)
       const held = await job(orgs.brew)
@@ -1109,7 +1266,7 @@ describe('checkout integration', () => {
       await setTrusted(orgs.brew, false)
     })
 
-    it('follows another tenant’s settings, not this one’s @S-193', async () => {
+    it('follows another tenant’s settings, not this one’s @S-193 @S-041', async () => {
       await setPublication(harness.tenantA.id, { moderation: 'always' })
       await setTrusted(orgs.brew, true)
       const stays = await job(orgs.brew)
@@ -1138,7 +1295,34 @@ describe('checkout integration', () => {
       await setTrusted(orgs.brew, false)
     })
 
-    it('publishes on approval, trusts the organisation when the tenant turns that on, and logs the site manager @S-194', async () => {
+    it('releases a job waiting for payment when a site manager marks its order paid @S-095', async () => {
+      await setPublication(harness.tenantA.id, { trustedGoLive: 'after-payment' })
+      await setTrusted(orgs.brew, true)
+      const listing = await job(orgs.brew)
+      const result = await checkout(users.owner, { jobId: listing.id })
+      expect(result.order.status).toBe('invoiced')
+      expect((await read('jobs', listing.id)).status).toBe('pending')
+
+      // The site manager's own edit, through access control: no system context.
+      await payload.update({
+        collection: 'orders',
+        data: { status: 'paid' } as never,
+        id: result.order.id as number,
+        overrideAccess: false,
+        user: admin as never,
+      })
+
+      const order = await read('orders', result.order.id as number)
+      expect(order.status).toBe('paid')
+      expect(order.paidAt).toBeTruthy()
+      const released = await read('jobs', listing.id)
+      expect(released.status).toBe('published')
+      expect(released.publishedAt).toBeTruthy()
+      await setPublication(harness.tenantA.id, {})
+      await setTrusted(orgs.brew, false)
+    })
+
+    it('publishes on approval, trusts the organisation when the tenant turns that on, and logs the site manager @S-194 @S-041', async () => {
       await setPublication(harness.tenantA.id, { trustOnApproval: true })
       const listing = await job(orgs.brew)
       await checkout(users.owner, { jobId: listing.id })

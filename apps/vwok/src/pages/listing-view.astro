@@ -1,0 +1,24 @@
+---
+/**
+ * Draws a job listing for the listing routes (`/jobs`, `/jobs/{filter}`, `/jobs/{location}/{category}`),
+ * which reach it by `Astro.rewrite` after reading the CMS and checking the cache (PJ-141).
+ *
+ * It is a page, not a container render, because only a page carries its components' stylesheets.
+ * A visitor who asks for `/listing-view` has no listing to draw and gets a 404.
+ */
+import JobsListingView from '../components/JobsListingView.astro'
+import NotFoundPage from '../components/NotFoundPage.astro'
+
+export const prerender = false
+
+const state = Astro.locals.listingView
+if (!state) Astro.response.status = 404
+---
+
+{
+  state ? (
+    <JobsListingView alerts={state.alerts} origin={state.origin} route={state.route} />
+  ) : (
+    <NotFoundPage path={Astro.url.pathname} />
+  )
+}
