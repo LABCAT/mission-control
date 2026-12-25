@@ -11,7 +11,7 @@ import { Users } from './collections/Users'
 import { multiTenantOptions } from './tenancy'
 
 type GlobalRole = 'super-admin' | 'user'
-type TenantRole = 'editor' | 'employer' | 'tenant-admin'
+type TenantRole = 'editor' | 'employer' | 'seeker' | 'tenant-admin'
 
 type TestTenant = { id: number }
 /** The caller identity the local API accepts, mirroring what a JWT puts on `req.user`. */
@@ -245,5 +245,27 @@ describe('users access', () => {
         user: otherMemberA as never,
       }),
     ).rejects.toThrow()
+  })
+  it('lets an employer or seeker read only their own user, not the tenant\'s other accounts (PJ-144) @S-401', async () => {
+    const seekerA = await createUser({
+      email: 'seeker-a',
+      role: 'user',
+      tenants: [{ role: 'seeker', tenant: tenantA.id }],
+    })
+    const read = async (user: Caller) =>
+      (await payload.find({ collection: 'users', limit: 100, overrideAccess: false, user: user as never })).docs.map((doc) => doc.id)
+
+    expect(await read(memberA)).toEqual([memberA.id])
+    expect(await read(seekerA)).toEqual([seekerA.id])
+  })
+
+  it('keeps the tenant-scoped read for staff (PJ-144) @S-401', async () => {
+    const ids = (
+      await payload.find({ collection: 'users', limit: 100, overrideAccess: false, user: tenantAdminA as never })
+    ).docs.map((doc) => doc.id)
+
+    expect(ids).toContain(memberA.id)
+    expect(ids).toContain(otherMemberA.id)
+    expect(ids).not.toContain(memberB.id)
   })
 })

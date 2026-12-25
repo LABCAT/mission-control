@@ -25,6 +25,9 @@ export const RETURN_FIELD = '_return'
 
 const FALLBACK_RETURN = '/contact'
 
+/** A post larger than this is refused before it is read (PJ-144); the CMS caps it again. */
+export const FORM_POST_MAX_BYTES = 120_000
+
 /** Keys the route reads itself; every other field is an answer to the form. */
 const RESERVED = new Set(['form', HONEYPOT_FIELD, TURNSTILE_FIELD, RETURN_FIELD])
 
@@ -93,7 +96,11 @@ export const submitForm = async ({
   env: FormsEnv
   request: Request
 }): Promise<Response> => {
-  const data = await request.formData().catch(() => null)
+  // A declared size past the cap is never parsed. A post with no length (chunked) is read, then
+  // the CMS refuses it if it is still too large.
+  const declared = Number(request.headers.get('content-length'))
+  const oversize = Number.isFinite(declared) && declared > FORM_POST_MAX_BYTES
+  const data = oversize ? null : await request.formData().catch(() => null)
   const back = safeReturnPath(data?.get(RETURN_FIELD))
 
   if (!data) return redirect(back, 'invalid')

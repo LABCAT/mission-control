@@ -98,6 +98,13 @@ const ANSWERED_KINDS = new Set([
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
+/**
+ * Size caps (PJ-144). A visitor who passes Turnstile could otherwise post megabytes into a
+ * stored row and the notification email. A whole post is capped, and so is each answer.
+ */
+export const FORM_BODY_MAX_BYTES = 100_000
+export const FORM_VALUE_MAX_LENGTH = 10_000
+
 const empty = (value: unknown): boolean =>
   value === undefined ||
   value === null ||
@@ -126,6 +133,11 @@ export const formValueErrors = (
 
     const value = values[name]
     const label = field.label?.trim() || name
+
+    if (typeof value === 'string' && value.length > FORM_VALUE_MAX_LENGTH) {
+      errors.push({ message: `${label} is too long`, path: name })
+      continue
+    }
 
     if (field.required === true && empty(value)) {
       errors.push({ message: `${label} is required`, path: name })
@@ -476,6 +488,7 @@ const ERRORS = {
     message: 'The form endpoint is not configured.',
     status: 500,
   },
+  tooLarge: { code: 'payload_too_large', message: 'The form is too large.', status: 413 },
   turnstile: {
     code: 'turnstile_failed',
     message: 'The verification did not pass. Reload the page and try again.',
@@ -624,7 +637,13 @@ const submit: (
       tenant,
     })
 
+    // Refuse a declared oversize body before reading it, and an undeclared one after.
+    const declared = Number(req.headers.get('content-length'))
+    if (Number.isFinite(declared) && declared > FORM_BODY_MAX_BYTES) throw new AccountAuthError(ERRORS.tooLarge)
+
     const raw = await req.text?.()
+    if ((raw?.length ?? 0) > FORM_BODY_MAX_BYTES) throw new AccountAuthError(ERRORS.tooLarge)
+
     const body = parseFormSubmission(req.headers.get('content-type'), raw ?? '')
 
     // A bot that fills the trap gets the same answer as a person and nothing is stored.

@@ -4812,3 +4812,24 @@ stories:
       - packages/payload-jobs/src/admin/help.test.ts
       - packages/payload-jobs/src/admin/HelpView.test.tsx
       - packages/payload-jobs/src/index.test.ts
+
+  - id: S-401
+    area: Security
+    role: super admin
+    story: "A pre-launch security review closes the gaps found in tenant isolation, account sign-in and public forms."
+    steps:
+      - "As an employer or seeker, list the users of the site over the API."
+      - "Register an address you do not own with a password, then sign in to it by emailed code as the owner."
+      - "Post a contact form with a very long answer, or a very large body."
+      - "Request any page and read its headers."
+    expected: "A site account reads only its own user record, staff keep the tenant-scoped read. The password set before the address was proven stops working once the owner signs in by code. A form answer over 10,000 characters or a post over 100 KB is refused and nothing is stored. Every page answer carries X-Frame-Options and X-Content-Type-Options."
+    settings: []
+    mvp: true
+    status: built
+    tests:
+      - apps/cms/src/users-access.test.ts
+      - packages/payload-jobs/src/sign-in.test.ts
+      - packages/payload-jobs/src/forms.integration.test.ts
+      - apps/vwok/src/contact-form.test.ts
+      - apps/vwok/src/security-headers.test.ts
+      - packages/payload-jobs/src/security.integration.test.ts

@@ -6,7 +6,6 @@ import {
   adminPanelAccess,
   getUserTenantIDsByRole,
   globalRoleOptions,
-  isSeekerOnly,
   isSuperAdmin,
   payloadAuthEmails,
   PERSONAL_DATA_REMOVAL_CONTEXT,
@@ -40,14 +39,21 @@ export const usersUpdateAccess: Access = ({ req }) => {
   } as Where
 }
 
-// mission-control: seekers (site accounts) may only read their own user. Other roles keep the
-// tenant-scoped read access the multi-tenant plugin adds.
+// mission-control: site accounts (seekers and employers) may only read their own user (PJ-144).
+// The multi-tenant plugin lets every member of a tenant read that tenant's users, which would show
+// each seeker's and employer's email and name to any other account. Staff (tenant-admin, editor)
+// keep the tenant-scoped read the plugin adds, plus their own record; super admins read all.
 export const usersReadAccess: Access = ({ req }) => {
   const user = req.user as MissionControlUser | null | undefined
   if (!user) return false
-  if (isSeekerOnly(user)) return { id: { equals: user.id } } as Where
+  if (isSuperAdmin(user)) return true
 
-  return true
+  const staffTenantIDs = getUserTenantIDsByRole(user, ['tenant-admin', 'editor'])
+  if (staffTenantIDs.length === 0) return { id: { equals: user.id } } as Where
+
+  return {
+    or: [{ id: { equals: user.id } }, { 'tenants.tenant': { in: staffTenantIDs } }],
+  } as Where
 }
 
 // mission-control: a tenant-admin may edit another member's profile, but not their login.

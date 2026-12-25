@@ -690,7 +690,25 @@ describe('email sign-in (PJ-109)', () => {
       emails.length = 0
       await request(tenantA, email)
       expect((await verify(tenantA, { code: lastCode(), email })).status).toBe(200)
-      expect((await password(tenantA, email)).status).toBe(200)
+    })
+
+    it('replaces the password chosen before the address was proven, so a stranger who registered it cannot sign in (PJ-144) @S-401', async () => {
+      const email = newEmail('preregistered')
+      // Someone else registers the address with a password they know; the owner never sees it.
+      await register(tenantA, email)
+
+      emails.length = 0
+      await request(tenantA, email)
+      expect((await verify(tenantA, { code: lastCode(), email })).status).toBe(200)
+
+      const attempt = await password(tenantA, email)
+      expect(attempt.status).toBe(401)
+      expect(attempt.body.error.code).toBe('invalid_credentials')
+
+      // The owner still signs in with a code.
+      emails.length = 0
+      await request(tenantA, email)
+      expect((await verify(tenantA, { code: lastCode(), email })).status).toBe(200)
     })
 
     it('treats the address case-insensitively', async () => {
