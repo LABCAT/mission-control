@@ -1,6 +1,8 @@
 ---
 import Card from '@labcat2020/rocketship/components/Card'
 
+import Picture from '@mission-control/rocketship-payload/astro/picture'
+
 import type { OrgSummary } from '../types'
 
 type Props = {
@@ -18,13 +20,14 @@ const hasJobs = typeof org.jobCount === 'number'
     org.logo?.url ? (
       // Lazy, with its intrinsic size so the card never shifts while the logo loads. The name is
       // the link text, so the logo is decorative.
-      <img
+      <Picture
         slot="media"
         class="rs-card__media"
-        src={org.logo.url}
+        image={org.logo}
         alt=""
         loading="lazy"
         decoding="async"
+        sizes="(min-width: 48rem) 320px, 100vw"
         width={org.logo.width ?? undefined}
         height={org.logo.height ?? undefined}
       />

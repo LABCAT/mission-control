@@ -232,7 +232,7 @@ describe('seeker sign-up, email verification and password reset (PJ-143) @S-074 
     ).toBe('/account/verify-email?error=invalid_token')
   })
 
-  it('sends an expired link to the page that offers a new one, without the token @S-405', async () => {
+  it('sends an expired link to the page that offers a new one, without the token @S-408', async () => {
     mockCMS({ body: { error: { code: 'token_expired' } }, status: 400 })
     const response = await handleVerifyEmail(
       post('/x', { password: 'a-long-password', passwordAgain: 'a-long-password', token: 'old-token' }),
@@ -242,7 +242,7 @@ describe('seeker sign-up, email verification and password reset (PJ-143) @S-074 
     expect(response.headers.get('location')).toBe('/account/verify-email?error=token_expired')
   })
 
-  it('asks the CMS for a new link and says the same whatever the answer about the address @S-405', async () => {
+  it('asks the CMS for a new link and says the same whatever the answer about the address @S-408', async () => {
     const spy = mockCMS({ status: 202 })
     const response = await handleResendVerification(
       post('/account/verify-email/resend', { 'cf-turnstile-response': 'tok', email: 'Sam@Example.test' }),
@@ -255,7 +255,7 @@ describe('seeker sign-up, email verification and password reset (PJ-143) @S-074 
     expect(response.headers.get('location')).not.toMatch(/sam|tok/i)
   })
 
-  it('shows a failed Turnstile check, a limit and a missing address on the resend form @S-405', async () => {
+  it('shows a failed Turnstile check, a limit and a missing address on the resend form @S-408', async () => {
     const form = { 'cf-turnstile-response': 'tok', email: 'sam@example.test' }
 
     mockCMS({ body: { error: { code: 'turnstile_failed' } }, status: 400 })

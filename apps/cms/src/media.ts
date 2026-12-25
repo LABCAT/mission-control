@@ -1,22 +1,9 @@
-import type { Config, ImageSize, UploadTransformer } from 'payload'
+import type { Config, UploadTransformer } from 'payload'
 
-// mission-control: responsive image variants for a PageSpeed score of 100. Four widths, each
-// as AVIF (smallest, newest) and WebP (wide support), so a site can serve `<picture>` with
-// `srcset`. The original stays as the fallback. Never enlarge a small upload.
-export const MEDIA_WIDTHS = [320, 640, 960, 1280] as const
-export const MEDIA_FORMATS = ['avif', 'webp'] as const
+import { cloudflareImagesTransformer, type ImagesGetter } from './media-images'
+import { MEDIA_FORMATS, MEDIA_WIDTHS, mediaVariants } from './media-variants'
 
-export const mediaVariants: ImageSize[] = MEDIA_WIDTHS.flatMap((width) =>
-  MEDIA_FORMATS.map(
-    (format): ImageSize => ({
-      name: `w${width}-${format}`,
-      width,
-      fit: 'inside',
-      formatOptions: { format, options: format === 'avif' ? { quality: 60 } : { quality: 78 } },
-      withoutEnlargement: true,
-    }),
-  ),
-)
+export { MEDIA_FORMATS, MEDIA_WIDTHS, mediaVariants }
 
 /**
  * Declares the `variants` fields on `media` without processing anything, so the database
@@ -44,13 +31,18 @@ const variantFieldsOnly: UploadTransformer = {
 }
 
 /**
- * Resizing needs sharp, a native module that cannot load in workerd (importing it there
- * crashes the whole Worker), so it is only imported under Node: the CLI, tests and import
- * scripts. In Workers uploads keep the original only until an image binding is chosen
- * (see docs/INFRA.md); the schema is identical either way.
+ * Resizing with sharp needs a native module that cannot load in workerd (importing it there
+ * crashes the whole Worker), so sharp is only imported under Node: the CLI, tests and import
+ * scripts. In Workers the variants come from the Cloudflare Images binding instead (PJ-85,
+ * `./media-images`); `images` is a getter because workerd forbids reading a binding at module
+ * scope, and without a binding an upload keeps its original only. The schema is identical
+ * everywhere.
  */
-export const createMediaTransformers = async (isWorkers: boolean): Promise<UploadTransformer[]> => {
-  if (isWorkers) return [variantFieldsOnly]
+export const createMediaTransformers = async (
+  isWorkers: boolean,
+  images: ImagesGetter = () => undefined,
+): Promise<UploadTransformer[]> => {
+  if (isWorkers) return [variantFieldsOnly, cloudflareImagesTransformer({ images })]
 
   const { sharpTransformer } = await import('@payloadcms/transformer-sharp')
 

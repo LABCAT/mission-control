@@ -1122,7 +1122,7 @@ describe('account auth endpoints', () => {
     })
   })
 
-  describe('verification links expire after seven days (PJ-149) @S-405', () => {
+  describe('verification links expire after seven days (PJ-149) @S-408', () => {
     const DAY = 24 * 60 * 60 * 1000
 
     const find = async (email: string) =>
@@ -1298,7 +1298,7 @@ describe('account auth endpoints', () => {
     })
   })
 
-  describe("Payload's own auth routes are no way round the site endpoints (PJ-150) @S-406", () => {
+  describe("Payload's own auth routes are no way round the site endpoints (PJ-150) @S-409", () => {
     const native = async (
       method: 'GET' | 'POST',
       path: string,

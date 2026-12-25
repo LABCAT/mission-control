@@ -8,6 +8,7 @@ import FeatureBoxes from './feature-boxes.astro'
 import Form from './form.astro'
 import Hero from './hero.astro'
 import Map from './map.astro'
+import { pictureSources } from '../media'
 
 let container: Awaited<ReturnType<typeof AstroContainer.create>>
 
@@ -17,6 +18,13 @@ beforeAll(async () => {
 
 const unsafe = 'javascript:alert(1)'
 const image = { alt: 'Banner', height: 400, url: '/banner.jpg', width: 1200 }
+
+const variants = {
+  'w320-avif': { url: '/m/b-320x107.avif', width: 320 },
+  'w320-webp': { url: '/m/b-320x107.webp', width: 320 },
+  'w640-avif': { url: '/m/b-640x213.avif', width: 640 },
+  'w640-webp': { url: '/m/b-640x213.webp', width: 640 },
+}
 
 const render = (Component: Parameters<typeof container.renderToString>[0], block: object) =>
   container.renderToString(Component, { props: { block } })
@@ -180,5 +188,65 @@ describe('map renderer @S-321', () => {
 
     expect(html).not.toContain('<iframe')
     expect(html).not.toContain('Find us')
+  })
+})
+
+describe('image variants @S-407', () => {
+  it('lists AVIF before WebP, narrowest first, once per file and width', () => {
+    expect(pictureSources({ variants })).toEqual([
+      { srcset: '/m/b-320x107.avif 320w, /m/b-640x213.avif 640w', type: 'image/avif' },
+      { srcset: '/m/b-320x107.webp 320w, /m/b-640x213.webp 640w', type: 'image/webp' },
+    ])
+    // A small image shares one file between sizes.
+    expect(
+      pictureSources({
+        variants: {
+          'w320-webp': { url: '/m/s-320x200.webp', width: 320 },
+          'w640-webp': { url: '/m/s-400x250.webp', width: 400 },
+          'w960-webp': { url: '/m/s-400x250.webp', width: 400 },
+        },
+      }),
+    ).toEqual([{ srcset: '/m/s-320x200.webp 320w, /m/s-400x250.webp 400w', type: 'image/webp' }])
+    // Nothing: no variants, empty entries (a failed conversion) or none with a url.
+    expect(pictureSources({})).toEqual([])
+    expect(pictureSources({ variants: { 'w320-avif': { url: null, width: null }, 'w640-avif': null } })).toEqual([])
+  })
+
+  it('draws the banner as picture with variant sources and the original as the fallback', async () => {
+    const html = await render(Banner, { blockType: 'banner', desktopImage: { ...image, variants } })
+
+    expect(html).toContain('type="image/avif"')
+    expect(html).toContain('srcset="/m/b-320x107.avif 320w, /m/b-640x213.avif 640w"')
+    expect(html.indexOf('image/avif')).toBeLessThan(html.indexOf('image/webp'))
+    expect(html).toContain('src="/banner.jpg"')
+  })
+
+  it('puts the phone banner sources first, behind their media query', async () => {
+    const html = await render(Banner, {
+      blockType: 'banner',
+      desktopImage: { ...image, variants },
+      mobileImage: { alt: 'Phone', height: 600, url: '/phone.jpg', variants: { 'w320-webp': { url: '/m/p-320x200.webp', width: 320 } }, width: 400 },
+    })
+
+    expect(html).toMatch(/<source media="\(max-width: 47.99rem\)"[^>]*srcset="\/m\/p-320x200.webp 320w"/)
+    expect(html.indexOf('/m/p-320x200.webp')).toBeLessThan(html.indexOf('/m/b-320x107.avif'))
+    expect(html).toContain('srcset="/phone.jpg"')
+  })
+
+  it('draws a banner without variants as before', async () => {
+    const html = await render(Banner, { blockType: 'banner', desktopImage: image })
+
+    expect(html).not.toContain('type="image/')
+    expect(html).toContain('src="/banner.jpg"')
+  })
+
+  it('serves hero and card images through variants too', async () => {
+    const hero = await render(Hero, { blockType: 'hero', heading: 'Hi', image: { ...image, variants } })
+    expect(hero).toContain('type="image/avif"')
+    expect(hero).toContain('src="/banner.jpg"')
+
+    const cards = await render(CardGrid, { blockType: 'card-grid', cards: [{ image: { ...image, variants }, title: 'A' }] })
+    expect(cards).toContain('type="image/webp"')
+    expect(cards).toContain('src="/banner.jpg"')
   })
 })

@@ -10,6 +10,7 @@ import type { BannerBlock } from '@mission-control/rocketship-payload/types'
 
 import { cacheTag, cached, type CacheLike } from './cache'
 import type { CmsClient } from './client'
+import type { MediaImage } from '../types'
 
 /** Same hold as the listing HTML (`JOB_LISTING_HTML_TTL_SECONDS`): a banner change shows within it. */
 export const HEADER_BANNER_TTL_SECONDS = 5 * 60
@@ -45,7 +46,7 @@ export type SiteSettingsView = {
   tagline: null | string
 }
 
-export type SiteLogo = { alt?: string; height?: number; url: string; width?: number }
+export type SiteLogo = { alt?: string; height?: number; url: string; variants?: MediaImage['variants']; width?: number }
 
 export type SiteSettingsLoader = () => Promise<SiteSettingsView>
 
@@ -61,13 +62,15 @@ const NO_SETTINGS: SiteSettingsView = {
 /** An uploaded logo, populated by `depth`. An id (not populated) or an upload with no url is none. */
 const logoOrNull = (value: unknown): null | SiteLogo => {
   if (!value || typeof value !== 'object') return null
-  const { alt, height, url, width } = value as Record<string, unknown>
+  const { alt, height, url, variants, width } = value as Record<string, unknown>
   if (typeof url !== 'string' || !url) return null
 
   return {
     ...(typeof alt === 'string' && alt ? { alt } : {}),
     ...(typeof height === 'number' && height > 0 ? { height } : {}),
     url,
+    // The resized copies (PJ-85), when the upload has any.
+    ...(variants && typeof variants === 'object' ? { variants: variants as MediaImage['variants'] } : {}),
     ...(typeof width === 'number' && width > 0 ? { width } : {}),
   }
 }

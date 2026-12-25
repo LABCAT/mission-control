@@ -285,8 +285,8 @@ describe('organisation directory block (PJ-38)', () => {
   it('lazy-loads logos with their size and falls back to initials @S-224', async () => {
     const html = await render()
 
-    expect(html).toMatch(/<img[^>]*src="https:\/\/cdn\/logo\.png"[^>]*loading="lazy"/)
-    expect(html).toMatch(/<img[^>]*width="160"[^>]*height="80"/)
+    expect(html).toMatch(/<img(?=[^>]*src="https:\/\/cdn\/logo\.png")(?=[^>]*loading="lazy")[^>]*>/)
+    expect(html).toMatch(/<img(?=[^>]*width="160")(?=[^>]*height="80")[^>]*>/)
     expect(html).toContain('>ET<')
   })
 
