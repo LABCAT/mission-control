@@ -35,4 +35,14 @@ describe('SiteLayout', () => {
     expect(html).toContain('class="lp-brand"')
     expect(html).not.toContain('aria-label="Main"')
   })
+
+  it('advertises both job feeds in the head of every page @S-408', async () => {
+    const html = await container.renderToString(SiteLayout, {
+      props: { path: '/', title: 'Vanuatu Wok' },
+      slots: { default: '' },
+    })
+
+    expect(html).toContain('href="/feed/jobs.xml" rel="alternate" title="Vanuatu Wok – Jobs" type="application/rss+xml"')
+    expect(html).toContain('href="/feed/voluntary-jobs.xml" rel="alternate"')
+  })
 })

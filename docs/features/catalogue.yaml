@@ -19,7 +19,7 @@
 meta:
   title: Mission Control features catalogue
   version: 1
-  updated: 2026-12-24
+  updated: 2026-12-25
   sources:
     - docs/migration/STATUS.md
     - docs/migration/PROPOSAL-ROLES.md
@@ -5034,6 +5034,26 @@ stories:
       - packages/launchpad/src/cms/header-banner.test.ts
 
   - id: S-408
+    area: SEO and URLs
+    role: seeker
+    story: "A reader subscribes to the site's job feed and sees only the jobs open on that site."
+    steps:
+      - "Open the home page and look for the feed link; open /feed/jobs.xml and /feed/voluntary-jobs.xml."
+      - "Publish a job, then expire one and set another to draft; fetch the feed again."
+      - "Open the old /feed/, /rss-feed/ and /volunteer-jobs/rss-feed/ URLs."
+    expected: "Every page advertises both feeds, and the home page's latest-jobs block links the job feed. The feed is RSS 2.0, newest first, at most 20 jobs, with company, location, salary and closing date in each item and every link absolute on the site's own domain. Only published, unexpired jobs of this site appear: a draft, an expired job or another site's job never does, and paid and voluntary jobs have a feed each. Titles and descriptions are XML-escaped. A feed is cached like a page (content version, short browser max-age), answers 503 rather than an empty feed when the CMS is down, and the old WordPress feed URLs redirect to the new ones."
+    settings: []
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-rss/src/render.test.ts
+      - packages/payload-rss/src/handler.test.ts
+      - packages/payload-rss/src/plugin.test.ts
+      - apps/vwok/src/feed.test.ts
+      - apps/vwok/src/layouts/SiteLayout.test.ts
+      - apps/vwok/src/page-route.test.ts
+
+  - id: S-409
     area: Accounts
     role: seeker
     story: "A verification link that has expired says so, and the seeker asks for a new one."
@@ -5050,7 +5070,7 @@ stories:
       - packages/payload-jobs/src/account-auth.test.ts
       - apps/vwok/src/employer-handlers.test.ts
 
-  - id: S-409
+  - id: S-410
     area: Accounts
     role: super admin
     story: "Payload's own sign-in, reset and verify routes cannot be used to get round the site's Turnstile and rate limits, and admin sign-in keeps working."
