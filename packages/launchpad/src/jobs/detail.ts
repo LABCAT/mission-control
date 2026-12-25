@@ -96,6 +96,25 @@ export const jobPageState = ({
   return time > expiry + settings.goneAfterMonths * MONTH_MS ? 'gone' : 'expired'
 }
 
+/**
+ * Seconds until an expired job's page becomes a 410, or `undefined` when it never does (the tenant
+ * keeps closed pages for good, or the job has no expiry). At least one, so a page that is about to
+ * turn is still held briefly rather than rendered for every visitor.
+ */
+export const secondsUntilGone = ({
+  expiresAt,
+  now = new Date(),
+  settings,
+}: Pick<JobPageStateOptions, 'expiresAt' | 'now' | 'settings'>): number | undefined => {
+  if (settings.goneAfterMonths === null || !expiresAt) return undefined
+  const expiry = Date.parse(expiresAt)
+  if (Number.isNaN(expiry)) return undefined
+
+  const goneAt = expiry + settings.goneAfterMonths * MONTH_MS
+
+  return Math.max(1, Math.floor((goneAt - now.getTime()) / 1000))
+}
+
 /** The slice of a job document the detail page reads; refs may be ids or populated documents. */
 export type DetailJobRef = { id?: number | string; name?: null | string; slug?: null | string }
 
@@ -344,6 +363,11 @@ export type JobDetailView = {
   /** Live jobs shown under a closed one. */
   similar: JobSummary[]
   status: 'expired' | 'live'
+  /**
+   * Seconds an edge cache may hold this page: set on an expired job that turns into a 410 once the
+   * tenant's window passes, because nothing is saved then to bump the content version.
+   */
+  edgeMaxAge?: number
   /** The tenant the job belongs to, settings and branding included. */
   tenant: SiteTenant & TenantJobPageSource
   /** Title for the document: the job and the organisation. */
@@ -480,19 +504,24 @@ export const loadJobDetail = async (options: LoadJobDetailOptions): Promise<JobD
       ? await similarJobs({ cms, detail, locale, now })
       : []
 
+  const goneIn = status === 'expired' ? secondsUntilGone({ expiresAt: doc.expiresAt, now, settings }) : undefined
+
   return {
     found: true,
     status,
-    view: jobDetailView({
-      applyOnline: doc.applyOnline !== false,
-      detail,
-      jobTypeSlug: populated(doc.jobType)?.slug,
-      settings,
-      similar,
-      siteUrl,
-      status,
-      tenant,
-    }),
+    view: {
+      ...jobDetailView({
+        applyOnline: doc.applyOnline !== false,
+        detail,
+        jobTypeSlug: populated(doc.jobType)?.slug,
+        settings,
+        similar,
+        siteUrl,
+        status,
+        tenant,
+      }),
+      ...(goneIn === undefined ? {} : { edgeMaxAge: goneIn }),
+    },
   }
 }
 

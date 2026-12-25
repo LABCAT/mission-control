@@ -433,6 +433,28 @@ describe('loadJobDetail @S-282 @S-283', () => {
     expect(result.view.similar[0]?.title).toBe('Baker')
   })
 
+  it('says how long an expired page may be held, because it turns into a 410 with no write @S-283', async () => {
+    const result = await loadJobDetail({ cms: cmsWith({ jobs: [expired] }), now: NOW, slug: 'closed-chef', tenant })
+    if (!result.found || result.status === 'gone') throw new Error('expected an expired page')
+
+    const goneAt = Date.parse('2026-06-01T00:00:00.000Z') + 12 * 30 * 24 * 60 * 60 * 1000
+    expect(result.view.edgeMaxAge).toBe(Math.floor((goneAt - NOW.getTime()) / 1000))
+
+    // A tenant that never turns it into a 410, and a live job, have no such limit.
+    const never = await loadJobDetail({
+      cms: cmsWith({ jobs: [expired] }),
+      now: NOW,
+      slug: 'closed-chef',
+      tenant: { ...tenant, expiredJobGoneAfterMonths: 0 },
+    })
+    if (!never.found || never.status === 'gone') throw new Error('expected an expired page')
+    expect(never.view.edgeMaxAge).toBeUndefined()
+
+    const liveResult = await loadJobDetail({ cms: cmsWith({ jobs: [live] }), now: NOW, slug: 'head-chef', tenant })
+    if (!liveResult.found || liveResult.status === 'gone') throw new Error('expected a live page')
+    expect(liveResult.view.edgeMaxAge).toBeUndefined()
+  })
+
   it('answers gone after the tenant’s window, and for a draft', async () => {
     const ages = await loadJobDetail({ cms: cmsWith({ jobs: [old] }), now: NOW, slug: 'ancient-chef', tenant })
     expect(ages).toEqual({ found: true, status: 'gone' })

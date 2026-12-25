@@ -181,6 +181,20 @@ describe('cachedResponse', () => {
     expect(entry.headers.get('cache-tag')).toBe('site:vwok,site:vwok:jobs')
   })
 
+  it('holds a page no longer than the render asks with x-edge-max-age, and does not leak the header', async () => {
+    const cache = memoryCache()
+    let n = 0
+    const render = async () => html(`<p>${++n}</p>`, { 'x-edge-max-age': '60' })
+
+    const first = await cachedResponse('k', 300, render, { cache })
+    expect(first.headers.has('x-edge-max-age')).toBe(false)
+    const entry = [...cache.store.entries()].find(([url]) => url.includes('/page/'))![1]
+    expect(entry.headers.get('cache-control')).toBe('public, max-age=60')
+
+    vi.advanceTimersByTime(61_000)
+    expect(await (await cachedResponse('k', 300, render, { cache })).text()).toBe('<p>2</p>')
+  })
+
   it('expires the page after the ttl and renders again', async () => {
     const cache = memoryCache()
     let n = 0
