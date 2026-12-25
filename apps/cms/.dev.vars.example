@@ -30,3 +30,23 @@ PAYLOAD_SECRET=change-me-to-a-long-random-string
 # and POST /api/tenants/:slug/alerts/subscribe answer an error. In production set it as a
 # Worker secret (`wrangler secret put TURNSTILE_SECRET_KEY`), never committed.
 # TURNSTILE_SECRET_KEY=
+
+# Off-site backups (PJ-114). All optional: with none of them set nothing runs and the admin page
+# at /admin/backups says what is missing. In production these are Worker secrets
+# (`wrangler secret put BACKUP_...`), never committed. Steps, cost and restore: docs/BACKUPS.md.
+# S3-compatible bucket on a DIFFERENT provider from Cloudflare (e.g. Backblaze B2). Set all five.
+# BACKUP_S3_ENDPOINT=https://s3.us-west-004.backblazeb2.com
+# BACKUP_S3_BUCKET=
+# BACKUP_S3_ACCESS_KEY_ID=
+# BACKUP_S3_SECRET_ACCESS_KEY=
+# Base64 of 32 random bytes (`openssl rand -base64 32`). Encrypts every backup before upload.
+# Keep a copy outside this system: without it a backup cannot be opened.
+# BACKUP_ENCRYPTION_KEY=
+# Optional. The signing region (default us-east-1; B2 needs its own, e.g. us-west-004).
+# BACKUP_S3_REGION=
+# Optional. Folder inside the bucket (default mission-control/).
+# BACKUP_S3_PREFIX=
+# Optional. Extra address for failure emails; super admins always get them.
+# BACKUP_ALERT_EMAIL=
+# Optional. UTC hour after which the daily run starts (default 14, early morning in NZ).
+# BACKUP_HOUR_UTC=

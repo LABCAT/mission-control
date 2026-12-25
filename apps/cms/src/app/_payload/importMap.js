@@ -53,6 +53,7 @@ import { HierarchySidebarTabServer as HierarchySidebarTabServer_ab83ff7e88da8d35
 import { TagIcon as TagIcon_3817bf644402e67bfe6577f60ef982de } from '@payloadcms/ui'
 import { HelpView as HelpView_478f6bf352b2552ad379004e5cb84be7 } from '@mission-control/payload-jobs/rsc'
 import { ReportsView as ReportsView_e8b7a9da7806fea83b4e3df37f89b441 } from '@mission-control/payload-jobs-reports/client'
+import { BackupsView as BackupsView_04da3f494ef902bf5cb6c3616506eefe } from '@mission-control/payload-backups/client'
 import { WelcomeWidget as WelcomeWidget_ab83ff7e88da8d3530831f296ec4756a } from '@payloadcms/ui/rsc'
 import { CollectionCards as CollectionCards_ab83ff7e88da8d3530831f296ec4756a } from '@payloadcms/ui/rsc'
 import { CollectionQueryWidget as CollectionQueryWidget_ab83ff7e88da8d3530831f296ec4756a } from '@payloadcms/ui/rsc'
@@ -120,6 +121,7 @@ export const importMap = {
   "@payloadcms/ui#TagIcon": TagIcon_3817bf644402e67bfe6577f60ef982de,
   "@mission-control/payload-jobs/rsc#HelpView": HelpView_478f6bf352b2552ad379004e5cb84be7,
   "@mission-control/payload-jobs-reports/client#ReportsView": ReportsView_e8b7a9da7806fea83b4e3df37f89b441,
+  "@mission-control/payload-backups/client#BackupsView": BackupsView_04da3f494ef902bf5cb6c3616506eefe,
   "@payloadcms/ui/rsc#WelcomeWidget": WelcomeWidget_ab83ff7e88da8d3530831f296ec4756a,
   "@payloadcms/ui/rsc#CollectionCards": CollectionCards_ab83ff7e88da8d3530831f296ec4756a,
   "@payloadcms/ui/rsc#CollectionQueryWidget": CollectionQueryWidget_ab83ff7e88da8d3530831f296ec4756a,

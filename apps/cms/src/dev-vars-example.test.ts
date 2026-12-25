@@ -11,4 +11,21 @@ describe('.dev.vars.example documents the secrets the config reads @S-324', () =
     expect(config).toContain('TURNSTILE_SECRET_KEY')
     expect(example).toMatch(/^# TURNSTILE_SECRET_KEY=$/m)
   })
+
+  it('lists every BACKUP_ variable the backups read, commented out so nothing is required @S-402', () => {
+    expect(config).toContain('BACKUP_ENV_NAMES')
+    for (const name of [
+      'BACKUP_S3_ENDPOINT',
+      'BACKUP_S3_BUCKET',
+      'BACKUP_S3_ACCESS_KEY_ID',
+      'BACKUP_S3_SECRET_ACCESS_KEY',
+      'BACKUP_ENCRYPTION_KEY',
+      'BACKUP_S3_REGION',
+      'BACKUP_S3_PREFIX',
+      'BACKUP_ALERT_EMAIL',
+      'BACKUP_HOUR_UTC',
+    ]) {
+      expect(example).toMatch(new RegExp(`^# ${name}=`, 'm'))
+    }
+  })
 })

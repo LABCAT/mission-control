@@ -4926,3 +4926,64 @@ stories:
       - packages/launchpad/src/jobs/apply.test.ts
       - packages/payload-jobs/src/account-auth.test.ts
       - apps/vwok/src/employer-handlers.test.ts
+
+  - id: S-402
+    area: Platform
+    role: super admin
+    story: "The database and the uploaded files are copied every day to a bucket on another provider, encrypted, and old copies are pruned to 7 daily, 4 weekly and 12 monthly."
+    steps:
+      - "Set the five BACKUP_* secrets on the Worker (docs/BACKUPS.md) and let the hourly cron run, or press Back up now."
+      - "Open the bucket at the other provider and look at the objects."
+      - "Upload a new file to the media bucket and let the next run finish."
+      - "Cut the destination's connection during a run, then restore it."
+    expected: "Nothing runs and nothing is written until all five secrets are set. A run exports every collection and global (all locales, relationships as ids, password hashes) as gzipped NDJSON in parts, encrypts each part with AES-256-GCM before upload, and writes a manifest last. Personal data is in no object but encrypted ones. A run too big for one tick saves a cursor and carries on at the next. Only new or changed files are copied, encrypted, and a large file goes up in parts. A destination outage retries three times, then the run fails and the super admins and BACKUP_ALERT_EMAIL are emailed; a run where some files were not copied is partial and emailed too. Retention keeps the newest run of each of the last 7 days, 4 ISO weeks and 12 months and deletes the rest, only under its own run folders; mirrored files are never deleted."
+    settings:
+      - BACKUP_S3_ENDPOINT
+      - BACKUP_S3_BUCKET
+      - BACKUP_S3_ACCESS_KEY_ID
+      - BACKUP_S3_SECRET_ACCESS_KEY
+      - BACKUP_ENCRYPTION_KEY
+      - BACKUP_S3_REGION
+      - BACKUP_S3_PREFIX
+      - BACKUP_ALERT_EMAIL
+      - BACKUP_HOUR_UTC
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-backups/src/crypto.test.ts
+      - packages/payload-backups/src/s3.test.ts
+      - packages/payload-backups/src/retention.test.ts
+      - packages/payload-backups/src/backup.integration.test.ts
+      - packages/payload-backups/src/files-paging.integration.test.ts
+      - packages/payload-backups/src/plugin.integration.test.ts
+
+  - id: S-403
+    area: Admin
+    role: super admin
+    story: "A super admin sees the last backups, their sizes and any failure on one admin page, downloads a run's encrypted export, and can start a backup now."
+    steps:
+      - "Open /admin/backups as a super admin before and after setting the secrets."
+      - "Press Back up now, then Download on the finished run."
+      - "Try the page and the /api/backups endpoints as a site manager and signed out."
+    expected: "Before setup the page lists the missing secrets. After, it lists the last 30 runs with status, trigger, times, database documents and bytes, and files copied, checked and failed, warns when there has been no good run for 36 hours, and shows the destination without its secrets. Back up now starts a run or carries on the running one. Download gives 15-minute links to the manifest and the encrypted parts. Anyone but a super admin gets 401 or 403 and starts nothing."
+    settings: []
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-backups/src/plugin.integration.test.ts
+      - apps/cms/src/import-map.test.ts
+
+  - id: S-404
+    area: Platform
+    role: super admin
+    story: "A super admin restores the newest backup into an empty database and an empty bucket, and the site works as it did."
+    steps:
+      - "Create an empty Postgres, run the migrations, and set the BACKUP_* secrets."
+      - "Run pnpm --filter cms restore:backup with RESTORE_CONFIRM=1 (and RESTORE_FILES_* for the bucket)."
+      - "Sign in with an existing account and open a job and its files."
+    expected: "The restore refuses a wrong key, a non-empty database and a missing confirmation before writing anything. It restores every collection with its original ids, all locales, relationships (including required ones, cycles and polymorphic ones), password hashes (existing sign-ins work), globals, and moves the id sequences past the restored ids; and it puts the files back decrypted with their content types. Files that were not written by the backup are reported, not restored."
+    settings: []
+    mvp: true
+    status: built
+    tests:
+      - packages/payload-backups/src/backup.integration.test.ts
