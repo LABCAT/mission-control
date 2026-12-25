@@ -11,7 +11,12 @@ import {
 
 import { getTenantRole, type MissionControlUser, type TenantRole } from './access'
 import { createTenantEmailSender, type TenantEmailSender } from './email'
-import { spendVerificationToken } from './account-verified'
+import {
+  isVerificationTokenExpired,
+  spendVerificationToken,
+  VERIFICATION_RESEND_INTERVAL_MS,
+  verificationIssuedAt,
+} from './account-verified'
 import { isDisposableEmail } from './employer-signup-rules'
 import { readEmployerSignupSettings } from './employer-signup-settings'
 import type { FormTurnstileOptions } from './forms'
@@ -152,6 +157,11 @@ export const ERRORS = {
     message: 'This link is invalid or has expired.',
     status: 400,
   },
+  tokenExpired: {
+    code: 'token_expired',
+    message: 'This verification link has expired. Request a new one.',
+    status: 400,
+  },
   notAuthenticated: { code: 'not_authenticated', message: 'Not signed in.', status: 401 },
   tenantMismatch: {
     code: 'tenant_mismatch',
@@ -233,6 +243,8 @@ export const resolveOptions = (options: AccountAuthOptions = {}): ResolvedOption
 
 export type RawUser = MissionControlUser & {
   _verificationToken?: null | string
+  /** When the current verification link was issued (PJ-149). */
+  verificationSentAt?: Date | null | string
   email: string
   firstName?: null | string
   id: number | string
@@ -324,8 +336,13 @@ const limiterFor = (
   return configured ?? memoryLimiter
 }
 
-const clientIP = (req: PayloadRequest): string =>
-  req.headers.get(END_USER_IP_HEADER)?.trim() ||
+/**
+ * The visitor's address. `x-end-user-ip` is the site's word for who its visitor is, so it counts
+ * only after the site key has authenticated the caller. Without one (Payload's own routes, PJ-150)
+ * anyone could rotate it per request, so only Cloudflare's header is used.
+ */
+const clientIP = (req: PayloadRequest, trustEndUserIP = true): string =>
+  (trustEndUserIP ? req.headers.get(END_USER_IP_HEADER)?.trim() : undefined) ||
   req.headers.get('cf-connecting-ip')?.trim() ||
   'unknown'
 
@@ -339,16 +356,19 @@ export const enforceRateLimit = async ({
   options,
   req,
   tenant,
+  trustEndUserIP = true,
 }: {
   action: string
   identifier?: null | string
   options: Pick<ResolvedOptions, 'rateLimiter'>
   req: PayloadRequest
   tenant: Pick<AccountTenant, 'id'>
+  /** False for callers with no site key: the visitor is then only who Cloudflare says it is. */
+  trustEndUserIP?: boolean
 }): Promise<void> => {
   const limiter = limiterFor(req, options)
   const prefix = `${action}:${tenant.id}`
-  const keys = [`${prefix}:ip:${clientIP(req)}`]
+  const keys = [`${prefix}:ip:${clientIP(req, trustEndUserIP)}`]
 
   if (identifier) keys.push(`${prefix}:id:${identifier}`)
 
@@ -599,12 +619,8 @@ export const registerAccountUser = async ({
   const existing = await findUserByEmail(payload, options, email)
 
   if (existing) {
-    const unverifiedMember =
-      (existing as { _verified?: boolean })._verified === false &&
-      getTenantRole(existing, tenant.id) === role
-
-    if (unverifiedMember && existing._verificationToken) {
-      await sendVerificationEmail(payload, options, tenant, existing, existing._verificationToken)
+    if (isUnverifiedMemberOf(existing, tenant.id, role)) {
+      await resendVerification(payload, options, tenant, existing)
     }
 
     return null
@@ -632,10 +648,52 @@ export const registerAccountUser = async ({
   })) as unknown as RawUser | null
 
   if (stored?._verificationToken) {
+    // The link's clock starts when it is issued; the token Payload made is the one emailed.
+    await payload.db.updateOne({
+      id: created.id,
+      collection: options.usersSlug as CollectionSlug,
+      data: { verificationSentAt: new Date().toISOString() },
+      returning: false,
+    })
     await sendVerificationEmail(payload, options, tenant, created, stored._verificationToken)
   }
 
   return created
+}
+
+const isUnverifiedMemberOf = (user: RawUser, tenantID: number | string, role: TenantRole): boolean =>
+  (user as { _verified?: boolean })._verified === false && getTenantRole(user, tenantID) === role
+
+/**
+ * Email a fresh verification link to an unverified member (PJ-149). A new random token replaces
+ * the old one, so an earlier link stops working, and the seven days run from now. Asking again
+ * within a minute of the last link sends nothing, so the form cannot flood an inbox.
+ */
+export const resendVerification = async (
+  payload: Payload,
+  options: ResolvedOptions,
+  tenant: AccountTenant,
+  user: RawUser,
+  now: number = Date.now(),
+): Promise<boolean> => {
+  const issued = verificationIssuedAt(user)
+  if (user._verificationToken && issued !== null && now - issued < VERIFICATION_RESEND_INTERVAL_MS) {
+    return false
+  }
+
+  const token = Array.from(crypto.getRandomValues(new Uint8Array(20)), (byte) =>
+    byte.toString(16).padStart(2, '0'),
+  ).join('')
+
+  await payload.db.updateOne({
+    id: user.id,
+    collection: options.usersSlug as CollectionSlug,
+    data: { _verificationToken: token, verificationSentAt: new Date(now).toISOString() },
+    returning: false,
+  })
+  await sendVerificationEmail(payload, options, tenant, user, token)
+
+  return true
 }
 
 const findByToken = async (
@@ -1002,6 +1060,10 @@ const verifyEmail: Handler = async ({ options, req, tenant }) => {
     throw new AccountAuthError(ERRORS.invalidToken)
   }
 
+  // PJ-149: a link works for seven days. The answer is different from "invalid" so the page can
+  // offer a new one; the token is a secret only the inbox holds, so saying it expired reveals nothing.
+  if (isVerificationTokenExpired(owner)) throw new AccountAuthError(ERRORS.tokenExpired)
+
   // One statement spends the token and confirms the address, so it works once and only the
   // request that did it sends the welcome email.
   const spent = await spendVerificationToken(req.payload, options.usersSlug, body.token as string)
@@ -1022,6 +1084,38 @@ const verifyEmail: Handler = async ({ options, req, tenant }) => {
   if (spent !== null) await sendWelcomeEmail(req.payload, options, tenant, owner)
 
   return accountResponse(SUBMITTED_OK)
+}
+
+/**
+ * Ask for a new verification link (PJ-149). Turnstile and the rate limit apply as on `register`,
+ * and the answer is the same whether or not the address has an unverified account here, so it
+ * cannot be used to find out who is registered.
+ */
+const resendVerificationLink: Handler = async ({ options, req, tenant }) => {
+  await assertNotViewingAs(req, 'account.resend-verification')
+  const body = await readBody(req)
+  const email = normaliseEmail(body.email)
+
+  if (!email) throw new AccountAuthError(ERRORS.invalidBody)
+
+  await enforceRateLimit({ action: 'resend-verification', identifier: email, options, req, tenant })
+
+  const { checkTurnstile, requestIP } = await import('./sign-in')
+  await checkTurnstile(options, body, requestIP(req.headers))
+
+  if (!tenantSiteURL(tenant)) throw new AccountAuthError(ERRORS.tenantNotConfigured)
+
+  const existing = await findUserByEmail(req.payload, options, email)
+
+  if (existing && canSignInOn(existing, tenant.id, options)) {
+    const role = getTenantRole(existing, tenant.id)
+
+    if (role && isUnverifiedMemberOf(existing, tenant.id, role)) {
+      await resendVerification(req.payload, options, tenant, existing)
+    }
+  }
+
+  return accountResponse(SUBMITTED_OK, 202)
 }
 
 /**
@@ -1074,6 +1168,7 @@ export const accountAuthEndpoints = (incoming: AccountAuthOptions = {}): Endpoin
     endpoint(options, 'post', 'reset-password', resetPassword),
     endpoint(options, 'post', 'register', register),
     endpoint(options, 'post', 'verify-email', verifyEmail),
+    endpoint(options, 'post', 'resend-verification', resendVerificationLink),
     endpoint(options, 'post', 'view-as/redeem', viewAsRedeem),
     endpoint(options, 'post', 'view-as/exit', viewAsExit),
   ]

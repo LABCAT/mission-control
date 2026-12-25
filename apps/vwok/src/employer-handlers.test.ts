@@ -6,6 +6,7 @@ import {
   handleJoinRequest,
   handleRegister,
   handleResetPassword,
+  handleResendVerification,
   handleVerifyEmail,
   type EmployerEnv,
 } from './employer-handlers'
@@ -231,6 +232,56 @@ describe('seeker sign-up, email verification and password reset (PJ-143) @S-074 
     ).toBe('/account/verify-email?error=invalid_token')
   })
 
+  it('sends an expired link to the page that offers a new one, without the token @S-409', async () => {
+    mockCMS({ body: { error: { code: 'token_expired' } }, status: 400 })
+    const response = await handleVerifyEmail(
+      post('/x', { password: 'a-long-password', passwordAgain: 'a-long-password', token: 'old-token' }),
+      env,
+    )
+
+    expect(response.headers.get('location')).toBe('/account/verify-email?error=token_expired')
+  })
+
+  it('asks the CMS for a new link and says the same whatever the answer about the address @S-409', async () => {
+    const spy = mockCMS({ status: 202 })
+    const response = await handleResendVerification(
+      post('/account/verify-email/resend', { 'cf-turnstile-response': 'tok', email: 'Sam@Example.test' }),
+      env,
+    )
+
+    expect(String(spy.mock.calls[0]![0])).toMatch(/\/api\/tenants\/[^/]+\/account\/resend-verification$/)
+    expect(sentBody(spy)).toEqual({ email: 'sam@example.test', turnstileToken: 'tok' })
+    expect(response.headers.get('location')).toBe('/account/verify-email?resent=1')
+    expect(response.headers.get('location')).not.toMatch(/sam|tok/i)
+  })
+
+  it('shows a failed Turnstile check, a limit and a missing address on the resend form @S-409', async () => {
+    const form = { 'cf-turnstile-response': 'tok', email: 'sam@example.test' }
+
+    mockCMS({ body: { error: { code: 'turnstile_failed' } }, status: 400 })
+    expect((await handleResendVerification(post('/x', form), env)).headers.get('location')).toBe(
+      '/account/verify-email?error=resend_turnstile_failed',
+    )
+
+    mockCMS({ status: 429 })
+    expect((await handleResendVerification(post('/x', form), env)).headers.get('location')).toBe(
+      '/account/verify-email?error=resend_rate_limited',
+    )
+
+    const spy = mockCMS({ status: 202 })
+    expect((await handleResendVerification(post('/x', { ...form, email: '' }), env)).headers.get('location')).toBe(
+      '/account/verify-email?error=resend_invalid_request',
+    )
+    expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('refuses a cross-site resend', async () => {
+    mockCMS({ status: 202 })
+    expect(
+      (await handleResendVerification(post('/x', { email: 'a@example.test' }, { origin: 'https://evil.example' }), env)).status,
+    ).toBe(403)
+  })
+
   it('asks again, keeping the token, when the two passwords differ, and sends nothing @S-401', async () => {
     const spy = mockCMS({ status: 200 })
     const response = await handleVerifyEmail(
@@ -301,6 +352,7 @@ describe('seeker sign-up, email verification and password reset (PJ-143) @S-074 
     it.each([
       ['register', handleRegister, { 'cf-turnstile-response': 'tok', email: 'a@example.test', password: 'a-long-password', passwordAgain: 'a-long-password' }, '/account/register'],
       ['verify-email', handleVerifyEmail, { password: 'a-long-password', passwordAgain: 'a-long-password', token: 'tok' }, '/account/verify-email'],
+      ['resend-verification', handleResendVerification, { 'cf-turnstile-response': 'tok', email: 'a@example.test' }, '/account/verify-email'],
       ['reset-password', handleResetPassword, { password: 'a-long-password', passwordAgain: 'a-long-password', token: 'tok' }, '/account/reset-password'],
     ] as const)('%s only ever redirects to its own page, whatever the form says', async (_name, handler, fields, path) => {
       for (const evil of ['https://evil.example/', '//evil.example', '/\\evil.example', 'javascript:alert(1)']) {

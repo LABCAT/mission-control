@@ -92,6 +92,8 @@ describe('payloadJobs tenancy modes', () => {
       'post /:slug/account/reset-password',
       'post /:slug/account/register',
       'post /:slug/account/verify-email',
+      // A new verification link, once the old one has expired (PJ-149).
+      'post /:slug/account/resend-verification',
       'post /:slug/account/view-as/redeem',
       'post /:slug/account/view-as/exit',
       // The employer's jobs and history for /account (PJ-82).

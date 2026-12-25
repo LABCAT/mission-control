@@ -73,18 +73,18 @@ export type LexicalNodes_FD1CD0FA =
   | SerializedLinkNode<LexicalNodes_FD1CD0FA, LexicalLinkFields>;
 /**
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "LexicalNodes_9DC5A45B".
+ * via the `definition` "LexicalNodes_320411AA".
  */
-export type LexicalNodes_9DC5A45B =
+export type LexicalNodes_320411AA =
   | SerializedTextNode
   | SerializedTabNode
   | SerializedLineBreakNode
-  | SerializedParagraphNode<LexicalNodes_9DC5A45B>
+  | SerializedParagraphNode<LexicalNodes_320411AA>
   | SerializedHorizontalRuleNode
   | SerializedUploadNode<'media'>
   | SerializedUploadNode<'documents'>
   | SerializedUploadNode<'application-files'>
-  | SerializedQuoteNode<LexicalNodes_9DC5A45B>
+  | SerializedQuoteNode<LexicalNodes_320411AA>
   | SerializedRelationshipNode<
       | 'users'
       | 'folders'
@@ -122,11 +122,11 @@ export type LexicalNodes_9DC5A45B =
       | 'payload-preferences'
       | 'payload-migrations'
     >
-  | SerializedAutoLinkNode<LexicalNodes_9DC5A45B, LexicalLinkFields>
-  | SerializedLinkNode<LexicalNodes_9DC5A45B, LexicalLinkFields>
-  | SerializedListNode<LexicalNodes_9DC5A45B>
-  | SerializedListItemNode<LexicalNodes_9DC5A45B>
-  | SerializedHeadingNode<LexicalNodes_9DC5A45B>;
+  | SerializedAutoLinkNode<LexicalNodes_320411AA, LexicalLinkFields>
+  | SerializedLinkNode<LexicalNodes_320411AA, LexicalLinkFields>
+  | SerializedListNode<LexicalNodes_320411AA>
+  | SerializedListItemNode<LexicalNodes_320411AA>
+  | SerializedHeadingNode<LexicalNodes_320411AA>;
 /**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "LexicalNodes_C0EC2B4B".
@@ -861,6 +861,7 @@ export interface User {
    * May pay for listings at checkout. Owners and site managers always can.
    */
   canBuy?: boolean | null;
+  verificationSentAt?: string | null;
   tenants?:
     | {
         tenant: number | Tenant;
@@ -1117,7 +1118,7 @@ export interface FeatureBoxesBlock {
  */
 export interface RichTextBlock {
   heading?: string | null;
-  content: LexicalRichText<LexicalNodes_9DC5A45B>;
+  content: LexicalRichText<LexicalNodes_320411AA>;
   id?: string | null;
   blockName?: string | null;
   blockType: 'rich-text';
@@ -1172,7 +1173,7 @@ export interface FaqBlock {
   heading?: string | null;
   items: {
     question: string;
-    answer: LexicalRichText<LexicalNodes_9DC5A45B>;
+    answer: LexicalRichText<LexicalNodes_320411AA>;
     id?: string | null;
   }[];
   id?: string | null;
@@ -1232,7 +1233,7 @@ export interface Form {
   fields?: (Checkbox | Country | Email | Message | Number | Select | State | Text | Textarea)[] | null;
   submitButtonLabel?: string | null;
   confirmationType?: ('message' | 'redirect') | null;
-  confirmationMessage?: LexicalRichText<LexicalNodes_9DC5A45B>;
+  confirmationMessage?: LexicalRichText<LexicalNodes_320411AA>;
   redirect?: {
     url: string;
   };
@@ -1244,7 +1245,7 @@ export interface Form {
         replyTo?: string | null;
         emailFrom?: string | null;
         subject: string;
-        message?: LexicalRichText<LexicalNodes_9DC5A45B> | null;
+        message?: LexicalRichText<LexicalNodes_320411AA> | null;
         id?: string | null;
       }[]
     | null;
@@ -1304,7 +1305,7 @@ export interface Email {
  * via the `definition` "Message".
  */
 export interface Message {
-  message?: LexicalRichText<LexicalNodes_9DC5A45B> | null;
+  message?: LexicalRichText<LexicalNodes_320411AA> | null;
   id?: string | null;
   blockName?: string | null;
   blockType: 'message';
@@ -2021,7 +2022,7 @@ export interface Job {
   rejectionReason?: string | null;
   rejectedAt?: string | null;
   organisation: number | Organisation;
-  description?: LexicalRichText<LexicalNodes_9DC5A45B> | null;
+  description?: LexicalRichText<LexicalNodes_320411AA> | null;
   jobType?: (number | null) | JobType;
   categories?: (number | JobCategory)[] | null;
   salaryBand?: (number | null) | SalaryBand;
@@ -3294,6 +3295,7 @@ export interface UsersSelect<T extends boolean = true> {
   organisationRole?: T;
   useCredits?: T;
   canBuy?: T;
+  verificationSentAt?: T;
   tenants?:
     | T
     | {

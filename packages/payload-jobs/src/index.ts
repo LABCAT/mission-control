@@ -9,6 +9,7 @@ import type {
 } from 'payload'
 
 import { accountAuthEndpoints } from './account-auth'
+import { withAccountSecurity } from './account-security'
 import { accountJobsEndpoints } from './account-jobs'
 import { seekerAccountEndpoints } from './seeker-account'
 import { withApplicationEndpoints } from './application-endpoints'
@@ -147,6 +148,7 @@ export * from './collections/site-settings'
 export * from './coupons'
 export * from './credit-settings'
 export * from './credits'
+export * from './account-security'
 export * from './account-verified'
 export * from './email'
 export * from './email-engine'
@@ -778,6 +780,9 @@ const jobBoardPlugin =
         ]
       })()
 
+      const securedUsersSlug =
+        options.accountAuth === false ? null : (options.accountAuth?.usersSlug ?? 'users')
+
       config = {
         ...config,
         collections: config.collections?.map((collection) => {
@@ -871,6 +876,12 @@ const jobBoardPlugin =
               ...collection,
               indexes: [...(collection.indexes ?? []), locationsTenantSlugIndex],
             }
+          }
+
+          // PJ-149 and PJ-150: the verification link's clock, and a guard on Payload's own auth
+          // routes so they cannot be used to get round the site endpoints.
+          if (securedUsersSlug && collection.slug === securedUsersSlug) {
+            return withAccountSecurity(collection, { tenantsSlug, ...options.accountAuth })
           }
 
           return collection
