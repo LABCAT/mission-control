@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { JOB_ACTION_NOTICES } from '@mission-control/launchpad/account'
+
 import { checkoutUrl, handleCheckoutSubmit, loadCheckoutPage, type CheckoutEnv } from './checkout-handlers'
 
 const env: CheckoutEnv = { CMS_URL: 'https://cms.example', SITE_KEY: 'sk_test' }
@@ -150,6 +152,21 @@ describe('checkout submit @S-043', () => {
     mockCMS({ body: { order: { id: 5, status: 'waiting_for_purchase' }, waitingForPurchase: true }, status: 201 })
 
     expect((await handleCheckoutSubmit(post(fields), env)).headers.get('location')).toBe('/account?notice=checkout_waiting')
+  })
+
+  it('tells the employer a job waiting for approval is not live yet, and one that went live that it is placed @S-041', async () => {
+    mockCMS({
+      body: { created: true, job: { id: 31, status: 'pending' }, order: { id: 5, status: 'invoiced' }, waitingForPurchase: false },
+      status: 201,
+    })
+    expect((await handleCheckoutSubmit(post(fields), env)).headers.get('location')).toBe('/account?notice=checkout_pending')
+    expect(JOB_ACTION_NOTICES.checkout_pending).toMatch(/not live yet/)
+
+    mockCMS({
+      body: { created: true, job: { id: 31, status: 'published' }, order: { id: 5, status: 'invoiced' }, waitingForPurchase: false },
+      status: 201,
+    })
+    expect((await handleCheckoutSubmit(post(fields), env)).headers.get('location')).toBe('/account?notice=checkout')
   })
 
   it('treats a repeat of an earlier checkout as done, not as a second charge', async () => {

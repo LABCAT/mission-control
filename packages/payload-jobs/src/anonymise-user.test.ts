@@ -65,7 +65,7 @@ describe('personal data removal rules @S-311', () => {
   } as Actor
   const member = { id: 3, role: 'user', tenants: [{ role: 'seeker', tenant: 7 }] } as Actor
 
-  it('lets a super admin remove anyone but themselves', () => {
+  it('lets a super admin remove anyone but themselves @S-083', () => {
     expect(canRemovePersonalData({ target: member, user: superAdmin })).toBe(true)
     expect(canRemovePersonalData({ target: superAdmin, user: superAdmin })).toBe(false)
   })
@@ -105,7 +105,7 @@ describe('personal data removal rules @S-311', () => {
     ).toBe(false)
   })
 
-  it('refuses an anonymous caller and an ordinary member', () => {
+  it('refuses an anonymous caller and an ordinary member @S-083', () => {
     expect(canRemovePersonalData({ target: member, user: null })).toBe(false)
     expect(canRemovePersonalData({ target: member, user: member })).toBe(false)
   })
@@ -304,7 +304,7 @@ describe('personal data removal in Postgres @S-311', () => {
     if (harness) await harness.destroy()
   })
 
-  it('removes the profile, applications, files and subscriptions, keeping the row @S-311', async () => {
+  it('removes the profile, applications, files and subscriptions, keeping the row @S-311 @S-072 @S-083', async () => {
     const result = await anonymiseUser({
       actorID: harness.superAdmin.id,
       alertSubscriptionsSlug: ALERTS,
@@ -345,7 +345,7 @@ describe('personal data removal in Postgres @S-311', () => {
     expect((await read('users', ids.other))?.email).toBe(emails.other)
   })
 
-  it('keeps orders pointing at the same user id @S-311', async () => {
+  it('keeps orders pointing at the same user id @S-311 @S-072', async () => {
     const order = await read(ORDERS, ids.order)
 
     expect(order).not.toBeNull()

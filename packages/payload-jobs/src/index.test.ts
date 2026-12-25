@@ -2,7 +2,13 @@ import type { CollectionConfig, Config, Field } from 'payload'
 import { describe, expect, it } from 'vitest'
 
 import type { MissionControlUser } from './access'
-import { DASHBOARD_COMPONENT_PATH } from './admin'
+import {
+  DASHBOARD_COMPONENT_PATH,
+  HELP_NAV_LINK_COMPONENT_PATH,
+  HELP_VIEW_COMPONENT_PATH,
+  HELP_VIEW_PATH,
+} from './admin'
+import { helpSectionsFor } from './admin/help'
 import { SITE_MANAGER_NAV_COLLECTIONS, siteManagerVisibleCollections } from './admin/nav'
 import { EXPIRE_JOBS_TASK, EXPIRE_PLACEMENTS_TASK, jobsTenantCollections, payloadJobs } from './index'
 import { EMAIL_LOG_RETENTION_TASK } from './email-engine/log-jobs'
@@ -79,7 +85,7 @@ describe('payloadJobs', () => {
         email: expect.any(Object),
         paymentProviders: ['invoice'],
         registry: expect.any(Object),
-        slugs: { ...DEFAULT_PAYLOAD_JOBS_SLUGS, tenants: 'tenants' },
+        slugs: { ...DEFAULT_PAYLOAD_JOBS_SLUGS, tenants: 'tenants', usersSlug: 'users' },
         tenancy: 'single',
       },
     })
@@ -119,7 +125,7 @@ describe('payloadJobs', () => {
         email: expect.any(Object),
         paymentProviders: ['invoice'],
         registry: expect.any(Object),
-        slugs: { ...DEFAULT_PAYLOAD_JOBS_SLUGS, tenants: 'tenants' },
+        slugs: { ...DEFAULT_PAYLOAD_JOBS_SLUGS, tenants: 'tenants', usersSlug: 'users' },
         tenancy: 'single',
       },
     })
@@ -301,6 +307,75 @@ describe('payloadJobs', () => {
     expect(siteManagerVisibleCollections(off, { role: 'user', tenants: [{ role: 'tenant-admin', tenant: 1 }] })).toEqual(
       off.collections?.map((collection) => collection.slug),
     )
+  })
+
+  it('registers the help page and nav link for site managers only @S-399', async () => {
+    const result = await payloadJobs({ accountAuth: false, tenancy: 'multi' })(multiConfig)
+
+    expect(result.admin?.components?.afterNavLinks).toEqual([{ path: HELP_NAV_LINK_COMPONENT_PATH }])
+    expect(result.admin?.components?.views?.help).toMatchObject({
+      Component: HELP_VIEW_COMPONENT_PATH,
+      path: HELP_VIEW_PATH,
+    })
+    // No schema change: the help page adds no collection or global.
+    expect(result.collections?.some((collection) => collection.slug === 'help')).toBe(false)
+
+    const single = await payloadJobs()(baseConfig)
+    const off = await payloadJobs({ siteManagerAdmin: false, accountAuth: false, tenancy: 'multi' })(multiConfig)
+
+    expect(single.admin?.components?.views?.help).toBeUndefined()
+    expect(single.admin?.components?.afterNavLinks).toBeUndefined()
+    expect(off.admin?.components?.views?.help).toBeUndefined()
+    expect(off.admin?.components?.afterNavLinks).toBeUndefined()
+  })
+
+  it('records the host collections the how-to links to, so renamed ones keep their links @S-399', async () => {
+    const host = {
+      collections: [
+        { slug: 'members', fields: [] },
+        { slug: 'tenants', fields: [] },
+        { slug: 'uploads', fields: [] },
+        { slug: 'files', fields: [] },
+      ],
+      custom: {},
+      secret: 'test',
+    } as unknown as Config
+
+    const result = await payloadJobs({
+      accountAuth: false,
+      documentsSlug: 'files',
+      mediaSlug: 'uploads',
+      tenancy: 'multi',
+      usersSlug: 'members',
+    })(host)
+    const slugs = (result.custom as { payloadJobs: { slugs: Record<string, unknown> } }).payloadJobs.slugs
+
+    expect(slugs).toMatchObject({ documentsSlug: 'files', mediaSlug: 'uploads', usersSlug: 'members' })
+
+    const sections = helpSectionsFor(result, ['members', 'uploads', 'files'])
+    const hrefs = sections.flatMap((entry) => entry.links.map((link) => link.href))
+
+    expect(hrefs).toContain('/admin/collections/members')
+    expect(hrefs).toContain('/admin/collections/uploads')
+    expect(hrefs).toContain('/admin/collections/files')
+    expect(hrefs).not.toContain('/admin/collections/users')
+    expect(hrefs).not.toContain('/admin/collections/media')
+  })
+
+  it('keeps a host’s own help view when one already exists @S-399', async () => {
+    const withHelp = {
+      admin: { components: { views: { help: { Component: 'custom', path: '/help' } } } },
+      collections: [
+        { slug: 'users', fields: [] },
+        { slug: 'tenants', fields: [] },
+      ],
+      custom: {},
+      secret: 'test',
+    } as unknown as Config
+
+    const result = await payloadJobs({ accountAuth: false, tenancy: 'multi' })(withHelp)
+
+    expect(result.admin?.components?.views?.help).toMatchObject({ Component: 'custom' })
   })
 
   it('keeps a host collection in the menu when the host asks for it', async () => {

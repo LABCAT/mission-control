@@ -107,6 +107,27 @@ describe('legacyRedirect: job taxonomies → clean filter URLs @S-351', () => {
     expect(locationOf(legacyRedirect({ pathname: '/job-salary/' }))).toBe('/jobs')
   })
 
+  it('leaves the employer sign-up page and its POST alone (PJ-71)', () => {
+    expect(legacyRedirect({ pathname: '/employer/sign-up' })).toBeNull()
+    expect(legacyRedirect({ pathname: '/employer/sign-up/submit' })).toBeNull()
+    expect(locationOf(legacyRedirect({ pathname: '/employer/about' }))).toBe('/employers')
+  })
+
+  it('leaves the apply form of a job alone, but still sends other job children to the job (PJ-71)', () => {
+    expect(legacyRedirect({ pathname: '/jobs/head-chef/apply' })).toBeNull()
+    expect(locationOf(legacyRedirect({ pathname: '/jobs/head-chef/logo/' }))).toBe('/jobs/head-chef')
+  })
+
+  it('leaves /jobs/{a}/{b} to the app when the site serves it, except the feed @S-350', () => {
+    const route = { twoSegmentJobPaths: 'route' } as const
+    expect(legacyRedirect({ pathname: '/jobs/port-vila/hospitality' }, route)).toBeNull()
+    expect(legacyRedirect({ pathname: '/jobs/head-chef/apply' }, route)).toBeNull()
+    expect(locationOf(legacyRedirect({ pathname: '/jobs/enumerator/feed/' }, route))).toBe('/jobs/enumerator')
+    expect(locationOf(legacyRedirect({ pathname: '/jobs/a/b/c/' }, route))).toBe('/jobs/a')
+    // The default is unchanged: without that route every child belongs to the job.
+    expect(locationOf(legacyRedirect({ pathname: '/jobs/port-vila/hospitality' }))).toBe('/jobs/port-vila')
+  })
+
   it('keeps a taxonomy feed on its taxonomy page @S-351', () => {
     expect(locationOf(legacyRedirect({ pathname: '/job-category/education/feed/' }))).toBe('/jobs/education')
     expect(locationOf(legacyRedirect({ pathname: '/job-type/contract/feed/' }))).toBe('/jobs/contract')
@@ -204,7 +225,7 @@ describe('legacyRedirect: pages and WordPress machinery @S-354', () => {
   })
 
   it('maps the legacy account pages onto the dashboard @S-354', () => {
-    expect(locationOf(legacyRedirect({ pathname: '/login/' }))).toBe('/account/login')
+    expect(locationOf(legacyRedirect({ pathname: '/login/' }))).toBe('/account/sign-in')
     expect(locationOf(legacyRedirect({ pathname: '/register/' }))).toBe('/account/register')
     expect(locationOf(legacyRedirect({ pathname: '/dashboard/' }))).toBe('/account')
     expect(locationOf(legacyRedirect({ pathname: '/my-profile/' }))).toBe('/account')

@@ -19,6 +19,8 @@ export const PUBLIC_TENANT_SETTINGS_FIELDS = [
   'defaultLocale',
   'expiredJobGoneAfterMonths',
   'expiredJobMode',
+  'jobForm',
+  'jobListing',
   'locales',
   'name',
   'publicJobViews',
@@ -37,6 +39,10 @@ export type PublicTenantSettings = {
   defaultLocale?: string
   expiredJobGoneAfterMonths?: number
   expiredJobMode?: string
+  /** What the job form requires and lets an employer change (S-028). */
+  jobForm?: { categoryEditable?: boolean; requireCategory?: boolean }
+  /** How the public listing treats jobs (S-016). */
+  jobListing?: { typesListedSeparately: boolean }
   /** Resolved slug of the jobs collection (PJ-80), so a site never hard-codes one. */
   jobsSlug?: string
   locales?: { locale?: string }[]
@@ -87,6 +93,16 @@ export const publicTenantSettings = (tenant: TenantDoc): PublicTenantSettings | 
       ? { expiredJobGoneAfterMonths: number(tenant.expiredJobGoneAfterMonths) }
       : {}),
     ...(text(tenant.expiredJobMode) ? { expiredJobMode: text(tenant.expiredJobMode) } : {}),
+    // Only the two switches the form reads, as booleans, never the stored group as it is.
+    jobForm: {
+      categoryEditable: (tenant.jobForm as { categoryEditable?: unknown } | null | undefined)?.categoryEditable !== false,
+      requireCategory: (tenant.jobForm as { requireCategory?: unknown } | null | undefined)?.requireCategory !== false,
+    },
+    // A boolean for the one rule the site reads, never the stored group as it is.
+    jobListing: {
+      typesListedSeparately:
+        (tenant.jobListing as { typesListedSeparately?: unknown } | null | undefined)?.typesListedSeparately !== false,
+    },
     ...(locales && locales.length > 0 ? { locales } : {}),
     name,
     ...(tenant.publicJobViews === true ? { publicJobViews: true } : {}),

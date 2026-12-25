@@ -172,6 +172,76 @@ describe('content version hooks @S-240', () => {
     expect(await read(store, ALL_CONTENT_SCOPE)).toBeNull()
   })
 
+  it('publishes the version only after the transaction commits, never while the rows are unreadable @S-240', async () => {
+    const store = createMemoryContentVersionStore()
+    const db = { commitTransaction: vi.fn(async (_id?: unknown) => undefined), rollbackTransaction: vi.fn(async (_id?: unknown) => undefined) }
+    const req = {
+      payload: { db, findByID: vi.fn(async ({ id }: { id: number | string }) => tenants[String(id)] ?? null) },
+      transactionID: 'tx-9',
+    } as unknown as PayloadRequest
+    const hooks = contentVersionHooks(optionsFor(store))
+
+    await write(hooks.afterChange, req, { doc: { id: 10, tenant: 1 } })
+    // The hook has run inside the write, but the rows are not committed yet: no version to read.
+    expect(await read(store, 'vwok')).toBeNull()
+
+    await db.commitTransaction('tx-9')
+
+    expect(await read(store, 'vwok')).toBe('bumped')
+    expect(await read(store, ALL_CONTENT_SCOPE)).toBe('bumped')
+  })
+
+  it('publishes nothing when the transaction rolls back @S-240', async () => {
+    const store = createMemoryContentVersionStore()
+    const db = { commitTransaction: vi.fn(async (_id?: unknown) => undefined), rollbackTransaction: vi.fn(async (_id?: unknown) => undefined) }
+    const req = {
+      payload: { db, findByID: vi.fn(async ({ id }: { id: number | string }) => tenants[String(id)] ?? null) },
+      transactionID: 'tx-9',
+    } as unknown as PayloadRequest
+
+    await write(contentVersionHooks(optionsFor(store)).afterChange, req, { doc: { id: 10, tenant: 1 } })
+    await db.rollbackTransaction('tx-9')
+
+    expect(await read(store, 'vwok')).toBeNull()
+  })
+
+  it('tries a failed KV write again, so a transient error does not pin stale pages for seven days @S-240', async () => {
+    const memory = createMemoryContentVersionStore()
+    let calls = 0
+    const flaky: ContentVersionStore = {
+      get: memory.get,
+      put: async (key, value) => {
+        calls += 1
+        if (calls <= 2) throw new Error('KV unavailable')
+        await memory.put(key, value)
+      },
+    }
+
+    await write(contentVersionHooks({ ...optionsFor(flaky), tenantsSlug: 'tenants' }).afterChange, requestWith(flaky), {
+      doc: { id: 10, tenant: 1 },
+    })
+
+    expect(await read(memory, 'vwok')).toBe('bumped')
+    expect(await read(memory, ALL_CONTENT_SCOPE)).toBe('bumped')
+  })
+
+  it('gives up after a few attempts and never fails the save @S-240', async () => {
+    let calls = 0
+    const down: ContentVersionStore = {
+      get: async () => null,
+      put: async () => {
+        calls += 1
+        throw new Error('KV unavailable')
+      },
+    }
+
+    await expect(
+      write(contentVersionHooks(optionsFor(down)).afterChange, requestWith(down), { doc: { id: 10, tenant: 1 } }),
+    ).resolves.toEqual({ id: 10, tenant: 1 })
+    // Two scopes (the tenant and `all`), three attempts each.
+    expect(calls).toBe(6)
+  })
+
   it('is a no-op without a store, which is the Node CLI and a test without KV', async () => {
     const hooks = contentVersionHooks({ ...optionsFor(createMemoryContentVersionStore()), store: () => undefined })
 
@@ -246,6 +316,32 @@ describe('site settings hooks @S-240', () => {
 
     expect(await read(store, 'vanuatu-wok')).toBe('bumped')
     expect(await read(store, 'vwok')).toBe('bumped')
+  })
+
+  it('follows a renamed tenant: the next content write bumps the new slug, not the remembered old one', async () => {
+    const store = createMemoryContentVersionStore()
+    const options = optionsFor(store)
+    const rows: Record<string, Doc> = { 1: { id: 1, slug: 'vwok' } }
+    const req = requestWith(store, rows)
+    const hooks = contentVersionHooks(options)
+
+    await write(hooks.afterChange, req, { doc: { id: 9, tenant: 1 } })
+    expect(await read(store, 'vwok')).toBe('bumped')
+
+    rows['1'] = { id: 1, slug: 'vanuatu-wok' }
+    await tenantContentVersionHook(options)({
+      doc: rows['1'],
+      previousDoc: { id: 1, slug: 'vwok' },
+      req,
+    } as never)
+
+    const fresh = createMemoryContentVersionStore()
+    const freshOptions = optionsFor(fresh)
+    // The same request/payload, a different store, so only the new scope can show up here.
+    await write(contentVersionHooks(freshOptions).afterChange, req, { doc: { id: 9, tenant: 1 } })
+
+    expect(await read(fresh, 'vanuatu-wok')).toBe('bumped')
+    expect(await read(fresh, 'vwok')).toBeNull()
   })
 
   it('bumps only the aggregate scope for the hub’s own row', async () => {

@@ -10,6 +10,7 @@ import type { TenantBranding } from './types'
  * | colorHover      | `--rs-color-accent-hover`, `--rs-color-link-hover`   |
  * | colorAccent     | `--rs-color-focus-ring`                              |
  * | (derived)       | `--rs-color-accent-contrast`, readable on the primary |
+ * | (derived)       | `--rs-color-accent-text`, when the primary is too pale as text |
  */
 export type BrandingTokens = Record<`--rs-color-${string}`, string>
 
@@ -48,6 +49,40 @@ export const relativeLuminance = (hex: string): number => {
 export const readableOn = (hex: string): string =>
   relativeLuminance(hex) > 0.179 ? '#000000' : '#ffffff'
 
+/** WCAG contrast ratio of two normalised hex colours, 1 to 21. */
+export const contrastRatio = (foreground: string, background: string): number => {
+  const [lighter, darker] = [relativeLuminance(foreground), relativeLuminance(background)].toSorted((a, b) => b - a)
+
+  return (lighter! + 0.05) / (darker! + 0.05)
+}
+
+/** AA for normal-size text. */
+const TEXT_CONTRAST = 4.5
+
+/** Rocketship's light surface, which the accent is drawn on as text (`color-surface`, light). */
+const LIGHT_SURFACE = '#ffffff'
+
+const toHex = (channels: number[]): string =>
+  `#${channels.map((channel) => Math.round(channel).toString(16).padStart(2, '0')).join('')}`
+
+/**
+ * The primary, darkened just enough to read as text on the light surface, or the primary itself
+ * when it already does. A brand colour is chosen for a logo or a button fill, and a mid-tone one
+ * (Vanuatu Wok's green is 4.1:1 on white) fails AA as a label. Mixing toward black keeps the hue.
+ */
+export const readableTextOnLight = (hex: string): string => {
+  const base = normaliseHex(hex)
+  if (!base) throw new TypeError(`Not a hex colour: ${hex}`)
+
+  const channels = [1, 3, 5].map((start) => Number.parseInt(base.slice(start, start + 2), 16))
+  for (let step = 0; step <= 100; step += 1) {
+    const candidate = toHex(channels.map((channel) => channel * (1 - step / 100)))
+    if (contrastRatio(candidate, LIGHT_SURFACE) >= TEXT_CONTRAST) return candidate
+  }
+
+  return '#000000'
+}
+
 export const brandingTokens = (branding?: null | TenantBranding): BrandingTokens => {
   const tokens: BrandingTokens = {}
 
@@ -59,6 +94,11 @@ export const brandingTokens = (branding?: null | TenantBranding): BrandingTokens
     tokens['--rs-color-accent'] = primary
     tokens['--rs-color-link'] = primary
     tokens['--rs-color-accent-contrast'] = readableOn(primary)
+
+    // Secondary and ghost buttons write their label in the accent. Only the light scheme is
+    // adjusted: dark keeps the primary, as it always has, so a dark page is not made darker.
+    const text = readableTextOnLight(primary)
+    if (text !== primary) tokens['--rs-color-accent-text'] = `light-dark(${text}, ${primary})`
   }
 
   if (hover) {

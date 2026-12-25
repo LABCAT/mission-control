@@ -180,6 +180,8 @@ export interface Config {
     tenants: Tenant;
     'site-keys': SiteKey;
     documents: Document;
+    forms: Form;
+    'form-submissions': FormSubmission;
     locations: Location;
     organisations: Organisation;
     pages: Page;
@@ -205,8 +207,6 @@ export interface Config {
     'alert-runs': AlertRun;
     'xero-settings': XeroSetting;
     'xero-invoices': XeroInvoice;
-    forms: Form;
-    'form-submissions': FormSubmission;
     'payload-kv': PayloadKv;
     'payload-jobs': PayloadJob;
     'payload-locked-documents': PayloadLockedDocument;
@@ -223,6 +223,8 @@ export interface Config {
     tenants: TenantsSelect<false> | TenantsSelect<true>;
     'site-keys': SiteKeysSelect<false> | SiteKeysSelect<true>;
     documents: DocumentsSelect<false> | DocumentsSelect<true>;
+    forms: FormsSelect<false> | FormsSelect<true>;
+    'form-submissions': FormSubmissionsSelect<false> | FormSubmissionsSelect<true>;
     locations: LocationsSelect<false> | LocationsSelect<true>;
     organisations: OrganisationsSelect<false> | OrganisationsSelect<true>;
     pages: PagesSelect<false> | PagesSelect<true>;
@@ -248,8 +250,6 @@ export interface Config {
     'alert-runs': AlertRunsSelect<false> | AlertRunsSelect<true>;
     'xero-settings': XeroSettingsSelect<false> | XeroSettingsSelect<true>;
     'xero-invoices': XeroInvoicesSelect<false> | XeroInvoicesSelect<true>;
-    forms: FormsSelect<false> | FormsSelect<true>;
-    'form-submissions': FormSubmissionsSelect<false> | FormSubmissionsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-jobs': PayloadJobsSelect<false> | PayloadJobsSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
@@ -282,6 +282,7 @@ export interface Config {
     tasks: {
       heartbeat: TaskHeartbeat;
       'expire-job-placements': TaskExpireJobPlacements;
+      'purge-form-submissions': TaskPurgeFormSubmissions;
       'delete-expired-applications': TaskDeleteExpiredApplications;
       'email-log-retention': TaskEmailLogRetention;
       'expire-jobs': TaskExpireJobs;
@@ -345,6 +346,10 @@ export interface Media {
   alt: string;
   _h_folders?: (number | null) | Folder;
   _h_tags?: (number | Tag)[] | null;
+  /**
+   * Who may edit or delete this file besides staff. Empty: staff only.
+   */
+  organisation?: (number | null) | Organisation;
   legacyId?: number | null;
   prefix?: string | null;
   _objectKey?: string | null;
@@ -587,6 +592,28 @@ export interface Tenant {
     trustOnApproval?: boolean | null;
   };
   /**
+   * What the employer’s job form asks for. Every rule is per site.
+   */
+  jobForm?: {
+    /**
+     * On by default: the form rejects a job with no category.
+     */
+    requireCategory?: boolean | null;
+    /**
+     * On by default: an employer can change the categories of a live job (when live edits are allowed). When off, a live job keeps the categories it was posted with.
+     */
+    categoryEditable?: boolean | null;
+  };
+  /**
+   * How the public job listing treats jobs. Every rule is per site.
+   */
+  jobListing?: {
+    /**
+     * On by default: jobs of a volunteer type stay off the main listing and search, and appear on their own type page or with the “include voluntary jobs” filter. Turn off to list them with every other job.
+     */
+    typesListedSeparately?: boolean | null;
+  };
+  /**
    * The “Post a job” sign-up: what it asks, how duplicates are handled and who may invite colleagues. Every rule is per site.
    */
   employerSignup?: {
@@ -722,6 +749,44 @@ export interface Tenant {
    */
   formRetentionDays?: number | null;
   /**
+   * How this site sends email. Cloudflare Email Sending is the default. Choose SMTP to send through the tenant’s own mail server (for Google Workspace use OAuth2).
+   */
+  emailTransport?: {
+    provider: 'cloudflare' | 'smtp';
+    smtp?: {
+      host?: string | null;
+      port?: number | null;
+      secure?: ('starttls' | 'tls') | null;
+      auth?: ('password' | 'xoauth2') | null;
+      /**
+       * The sending account, for example the Google Workspace user.
+       */
+      username?: string | null;
+      /**
+       * Write-only. Leave blank to keep the saved value. It cannot be shown again.
+       */
+      password?: string | null;
+      /**
+       * Write-only. Leave blank to keep the saved value. It cannot be shown again.
+       */
+      oauthClientId?: string | null;
+      /**
+       * Write-only. Leave blank to keep the saved value. It cannot be shown again.
+       */
+      oauthClientSecret?: string | null;
+      /**
+       * Write-only. Leave blank to keep the saved value. It cannot be shown again.
+       */
+      oauthRefreshToken?: string | null;
+      clearCredentials?: boolean | null;
+      /**
+       * Whether credentials are saved. The values are never shown.
+       */
+      credentialsSaved?: boolean | null;
+      encrypted?: string | null;
+    };
+  };
+  /**
    * Which add-ons this site uses, for example ["alerts", "reports"]. Leave empty for all installed add-ons; [] switches them all off.
    */
   addOns?:
@@ -745,6 +810,14 @@ export interface Tenant {
    * How many job alerts one email address can have on this site.
    */
   alertsMaxPerEmail?: number | null;
+  /**
+   * The most jobs one alert email lists. Newer jobs come first.
+   */
+  alertsDigestMaxJobs?: number | null;
+  /**
+   * The hour of the day (0-23, in the site’s timezone) from which alert emails go out. The digest checks hourly, so a later hour is picked up the same day.
+   */
+  alertsDigestHour?: number | null;
   createdBy?: {
     relationTo: 'users';
     value: number | User;
@@ -1458,6 +1531,32 @@ export interface Document {
   focalY?: number | null;
 }
 /**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "form-submissions".
+ */
+export interface FormSubmission {
+  id: number;
+  tenant?: (number | null) | Tenant;
+  form: number | Form;
+  submissionData?:
+    | {
+        field: string;
+        value: string;
+        id?: string | null;
+      }[]
+    | null;
+  createdBy?: {
+    relationTo: 'users';
+    value: number | User;
+  } | null;
+  updatedBy?: {
+    relationTo: 'users';
+    value: number | User;
+  } | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * Content pages. Home, About, Contact and Organisations are created with the site; they can be unpublished but not deleted.
  *
  * This interface was referenced by `Config`'s JSON-Schema
@@ -1912,6 +2011,11 @@ export interface Job {
   status: 'draft' | 'waiting_for_purchase' | 'pending' | 'published' | 'expired' | 'cancelled';
   publishedAt?: string | null;
   expiresAt?: string | null;
+  /**
+   * Set by Reject. The employer sees it until they submit again.
+   */
+  rejectionReason?: string | null;
+  rejectedAt?: string | null;
   organisation: number | Organisation;
   description?: LexicalRichText<LexicalNodes_9DC5A45B> | null;
   jobType?: (number | null) | JobType;
@@ -2122,6 +2226,10 @@ export interface Order {
    * Set when the order is paid (Xero’s paid date, or when it is marked paid).
    */
   paidAt?: string | null;
+  /**
+   * Set by the Xero payment sync when the invoice is past its due date and still owing. Cleared when it is paid or cancelled.
+   */
+  overdueSince?: string | null;
   /**
    * Records in other systems, e.g. the Xero invoice. Kept once recorded.
    */
@@ -2377,6 +2485,7 @@ export interface EmailTemplate {
     | 'job-submitted-admin'
     | 'job-edited-pending'
     | 'job-approved'
+    | 'job-rejected'
     | 'job-expired'
     | 'job-expiring-soon'
     | 'order-created'
@@ -2391,11 +2500,15 @@ export interface EmailTemplate {
     | 'organisation-invite'
     | 'organisation-join-request'
     | 'organisation-possible-duplicate'
+    | 'account-verify-email'
+    | 'account-password-reset'
+    | 'account-sign-in-code'
+    | 'account-welcome'
     | 'alert-confirm'
     | 'alert-digest'
     | 'alert-manage-link';
   /**
-   * Untick to stop sending this email on this site. Skipped sends are logged.
+   * Untick to stop sending this email on this site. Skipped sends are logged. Verify and password reset cannot be switched off.
    */
   enabled?: boolean | null;
   /**
@@ -2592,7 +2705,7 @@ export interface AlertSubscription {
   createdAt: string;
 }
 /**
- * One record per alert digest run. Read only.
+ * One record per alert digest run, newest first. Read only.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "alert-runs".
@@ -2745,32 +2858,6 @@ export interface XeroInvoice {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "form-submissions".
- */
-export interface FormSubmission {
-  id: number;
-  tenant?: (number | null) | Tenant;
-  form: number | Form;
-  submissionData?:
-    | {
-        field: string;
-        value: string;
-        id?: string | null;
-      }[]
-    | null;
-  createdBy?: {
-    relationTo: 'users';
-    value: number | User;
-  } | null;
-  updatedBy?: {
-    relationTo: 'users';
-    value: number | User;
-  } | null;
-  updatedAt: string;
-  createdAt: string;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
 export interface PayloadKv {
@@ -2851,6 +2938,7 @@ export interface PayloadJob {
           | 'inline'
           | 'heartbeat'
           | 'expire-job-placements'
+          | 'purge-form-submissions'
           | 'delete-expired-applications'
           | 'email-log-retention'
           | 'expire-jobs'
@@ -2892,6 +2980,7 @@ export interface PayloadJob {
                 | 'inline'
                 | 'heartbeat'
                 | 'expire-job-placements'
+                | 'purge-form-submissions'
                 | 'delete-expired-applications'
                 | 'email-log-retention'
                 | 'expire-jobs'
@@ -2910,6 +2999,7 @@ export interface PayloadJob {
         | 'inline'
         | 'heartbeat'
         | 'expire-job-placements'
+        | 'purge-form-submissions'
         | 'delete-expired-applications'
         | 'email-log-retention'
         | 'expire-jobs'
@@ -2963,6 +3053,14 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'documents';
         value: number | Document;
+      } | null)
+    | ({
+        relationTo: 'forms';
+        value: number | Form;
+      } | null)
+    | ({
+        relationTo: 'form-submissions';
+        value: number | FormSubmission;
       } | null)
     | ({
         relationTo: 'locations';
@@ -3063,14 +3161,6 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'xero-invoices';
         value: number | XeroInvoice;
-      } | null)
-    | ({
-        relationTo: 'forms';
-        value: number | Form;
-      } | null)
-    | ({
-        relationTo: 'form-submissions';
-        value: number | FormSubmission;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -3191,6 +3281,7 @@ export interface MediaSelect<T extends boolean = true> {
   alt?: T;
   _h_folders?: T;
   _h_tags?: T;
+  organisation?: T;
   legacyId?: T;
   prefix?: T;
   _objectKey?: T;
@@ -3419,6 +3510,17 @@ export interface TenantsSelect<T extends boolean = true> {
         editingNeedsApproval?: T;
         trustOnApproval?: T;
       };
+  jobForm?:
+    | T
+    | {
+        requireCategory?: T;
+        categoryEditable?: T;
+      };
+  jobListing?:
+    | T
+    | {
+        typesListedSeparately?: T;
+      };
   employerSignup?:
     | T
     | {
@@ -3468,10 +3570,33 @@ export interface TenantsSelect<T extends boolean = true> {
         deleteMonths?: T;
       };
   formRetentionDays?: T;
+  emailTransport?:
+    | T
+    | {
+        provider?: T;
+        smtp?:
+          | T
+          | {
+              host?: T;
+              port?: T;
+              secure?: T;
+              auth?: T;
+              username?: T;
+              password?: T;
+              oauthClientId?: T;
+              oauthClientSecret?: T;
+              oauthRefreshToken?: T;
+              clearCredentials?: T;
+              credentialsSaved?: T;
+              encrypted?: T;
+            };
+      };
   addOns?: T;
   alertsAllowWithoutAccount?: T;
   alertsDoubleOptIn?: T;
   alertsMaxPerEmail?: T;
+  alertsDigestMaxJobs?: T;
+  alertsDigestHour?: T;
   createdBy?: T;
   updatedBy?: T;
   updatedAt?: T;
@@ -3526,6 +3651,161 @@ export interface DocumentsSelect<T extends boolean = true> {
       };
   focalX?: T;
   focalY?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "forms_select".
+ */
+export interface FormsSelect<T extends boolean = true> {
+  tenant?: T;
+  title?: T;
+  fields?:
+    | T
+    | {
+        checkbox?:
+          | T
+          | {
+              name?: T;
+              label?: T;
+              width?: T;
+              required?: T;
+              defaultValue?: T;
+              id?: T;
+              blockName?: T;
+            };
+        country?:
+          | T
+          | {
+              name?: T;
+              label?: T;
+              width?: T;
+              required?: T;
+              id?: T;
+              blockName?: T;
+            };
+        email?:
+          | T
+          | {
+              name?: T;
+              label?: T;
+              width?: T;
+              required?: T;
+              id?: T;
+              blockName?: T;
+            };
+        message?:
+          | T
+          | {
+              message?: T;
+              id?: T;
+              blockName?: T;
+            };
+        number?:
+          | T
+          | {
+              name?: T;
+              label?: T;
+              width?: T;
+              defaultValue?: T;
+              required?: T;
+              id?: T;
+              blockName?: T;
+            };
+        select?:
+          | T
+          | {
+              name?: T;
+              label?: T;
+              width?: T;
+              defaultValue?: T;
+              placeholder?: T;
+              options?:
+                | T
+                | {
+                    label?: T;
+                    value?: T;
+                    id?: T;
+                  };
+              required?: T;
+              id?: T;
+              blockName?: T;
+            };
+        state?:
+          | T
+          | {
+              name?: T;
+              label?: T;
+              width?: T;
+              required?: T;
+              id?: T;
+              blockName?: T;
+            };
+        text?:
+          | T
+          | {
+              name?: T;
+              label?: T;
+              width?: T;
+              defaultValue?: T;
+              required?: T;
+              id?: T;
+              blockName?: T;
+            };
+        textarea?:
+          | T
+          | {
+              name?: T;
+              label?: T;
+              width?: T;
+              defaultValue?: T;
+              required?: T;
+              id?: T;
+              blockName?: T;
+            };
+      };
+  submitButtonLabel?: T;
+  confirmationType?: T;
+  confirmationMessage?: T;
+  redirect?:
+    | T
+    | {
+        url?: T;
+      };
+  emails?:
+    | T
+    | {
+        emailTo?: T;
+        cc?: T;
+        bcc?: T;
+        replyTo?: T;
+        emailFrom?: T;
+        subject?: T;
+        message?: T;
+        id?: T;
+      };
+  createdBy?: T;
+  updatedBy?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "form-submissions_select".
+ */
+export interface FormSubmissionsSelect<T extends boolean = true> {
+  tenant?: T;
+  form?: T;
+  submissionData?:
+    | T
+    | {
+        field?: T;
+        value?: T;
+        id?: T;
+      };
+  createdBy?: T;
+  updatedBy?: T;
+  updatedAt?: T;
+  createdAt?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -3780,6 +4060,8 @@ export interface JobsSelect<T extends boolean = true> {
   status?: T;
   publishedAt?: T;
   expiresAt?: T;
+  rejectionReason?: T;
+  rejectedAt?: T;
   organisation?: T;
   description?: T;
   jobType?: T;
@@ -3975,6 +4257,7 @@ export interface OrdersSelect<T extends boolean = true> {
   paymentMethod?: T;
   paymentProvider?: T;
   paidAt?: T;
+  overdueSince?: T;
   externalRefs?:
     | T
     | {
@@ -4202,161 +4485,6 @@ export interface XeroInvoicesSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "forms_select".
- */
-export interface FormsSelect<T extends boolean = true> {
-  tenant?: T;
-  title?: T;
-  fields?:
-    | T
-    | {
-        checkbox?:
-          | T
-          | {
-              name?: T;
-              label?: T;
-              width?: T;
-              required?: T;
-              defaultValue?: T;
-              id?: T;
-              blockName?: T;
-            };
-        country?:
-          | T
-          | {
-              name?: T;
-              label?: T;
-              width?: T;
-              required?: T;
-              id?: T;
-              blockName?: T;
-            };
-        email?:
-          | T
-          | {
-              name?: T;
-              label?: T;
-              width?: T;
-              required?: T;
-              id?: T;
-              blockName?: T;
-            };
-        message?:
-          | T
-          | {
-              message?: T;
-              id?: T;
-              blockName?: T;
-            };
-        number?:
-          | T
-          | {
-              name?: T;
-              label?: T;
-              width?: T;
-              defaultValue?: T;
-              required?: T;
-              id?: T;
-              blockName?: T;
-            };
-        select?:
-          | T
-          | {
-              name?: T;
-              label?: T;
-              width?: T;
-              defaultValue?: T;
-              placeholder?: T;
-              options?:
-                | T
-                | {
-                    label?: T;
-                    value?: T;
-                    id?: T;
-                  };
-              required?: T;
-              id?: T;
-              blockName?: T;
-            };
-        state?:
-          | T
-          | {
-              name?: T;
-              label?: T;
-              width?: T;
-              required?: T;
-              id?: T;
-              blockName?: T;
-            };
-        text?:
-          | T
-          | {
-              name?: T;
-              label?: T;
-              width?: T;
-              defaultValue?: T;
-              required?: T;
-              id?: T;
-              blockName?: T;
-            };
-        textarea?:
-          | T
-          | {
-              name?: T;
-              label?: T;
-              width?: T;
-              defaultValue?: T;
-              required?: T;
-              id?: T;
-              blockName?: T;
-            };
-      };
-  submitButtonLabel?: T;
-  confirmationType?: T;
-  confirmationMessage?: T;
-  redirect?:
-    | T
-    | {
-        url?: T;
-      };
-  emails?:
-    | T
-    | {
-        emailTo?: T;
-        cc?: T;
-        bcc?: T;
-        replyTo?: T;
-        emailFrom?: T;
-        subject?: T;
-        message?: T;
-        id?: T;
-      };
-  createdBy?: T;
-  updatedBy?: T;
-  updatedAt?: T;
-  createdAt?: T;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "form-submissions_select".
- */
-export interface FormSubmissionsSelect<T extends boolean = true> {
-  tenant?: T;
-  form?: T;
-  submissionData?:
-    | T
-    | {
-        field?: T;
-        value?: T;
-        id?: T;
-      };
-  createdBy?: T;
-  updatedBy?: T;
-  updatedAt?: T;
-  createdAt?: T;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv_select".
  */
 export interface PayloadKvSelect<T extends boolean = true> {
@@ -4546,6 +4674,8 @@ export interface CollectionQueryWidget {
       | 'tenants'
       | 'site-keys'
       | 'documents'
+      | 'forms'
+      | 'form-submissions'
       | 'locations'
       | 'organisations'
       | 'pages'
@@ -4570,9 +4700,7 @@ export interface CollectionQueryWidget {
       | 'alert-subscriptions'
       | 'alert-runs'
       | 'xero-settings'
-      | 'xero-invoices'
-      | 'forms'
-      | 'form-submissions';
+      | 'xero-invoices';
     where?:
       | {
           [k: string]: unknown;
@@ -4603,6 +4731,8 @@ export interface ActivityWidget {
           | 'tenants'
           | 'site-keys'
           | 'documents'
+          | 'forms'
+          | 'form-submissions'
           | 'locations'
           | 'organisations'
           | 'pages'
@@ -4628,8 +4758,6 @@ export interface ActivityWidget {
           | 'alert-runs'
           | 'xero-settings'
           | 'xero-invoices'
-          | 'forms'
-          | 'form-submissions'
         )[]
       | null;
   };
@@ -4662,6 +4790,17 @@ export interface TaskExpireJobPlacements {
   output: {
     jobsUpdated?: number | null;
     placementsRemoved?: number | null;
+  };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskPurge-form-submissions".
+ */
+export interface TaskPurgeFormSubmissions {
+  input?: unknown;
+  output: {
+    submissionsDeleted?: number | null;
+    tenantsChecked?: number | null;
   };
 }
 /**
@@ -4752,6 +4891,7 @@ export interface Variable {
     | 'orderTotal'
     | 'orderStatus'
     | 'paymentMethod'
+    | 'rejectionReason'
     | 'daysLeft'
     | 'pageUrl'
     | 'applicantName'
@@ -4771,6 +4911,12 @@ export interface Variable {
     | 'approveLink'
     | 'denyLink'
     | 'matchedName'
+    | 'verifyLink'
+    | 'resetLink'
+    | 'code'
+    | 'link'
+    | 'expiresInMinutes'
+    | 'signInLink'
     | 'alertSummary'
     | 'frequency'
     | 'confirmUrl'

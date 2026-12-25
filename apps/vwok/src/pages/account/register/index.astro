@@ -1,0 +1,81 @@
+---
+/**
+ * `/account/register` (S-074): a job seeker's optional account, with an email and a password.
+ * A plain form that posts to `/account/register/submit`, so it works with JavaScript off. The CMS
+ * answers the same whether or not the address already has an account, so this page does too.
+ * Never cached and never indexed.
+ */
+import Button from '@labcat2020/rocketship/components/Button'
+import Container from '@labcat2020/rocketship/components/Container'
+import Field from '@labcat2020/rocketship/components/Field'
+import Input from '@labcat2020/rocketship/components/Input'
+import Label from '@labcat2020/rocketship/components/Label'
+import Turnstile from '@mission-control/launchpad/components/Turnstile'
+import { SIGN_IN_PATH } from '@mission-control/launchpad/sign-in'
+
+import SiteLayout from '../../../layouts/SiteLayout.astro'
+import { siteTenant } from '../../../brand'
+import { siteEnv, turnstileSiteKey } from '../../../env'
+
+export const prerender = false
+
+Astro.response.headers.set('cache-control', 'private, no-store')
+
+const error = Astro.url.searchParams.get('error')
+const done = Astro.url.searchParams.get('done') === '1'
+const messages: Record<string, string> = {
+  disposable_email: 'Use a work or personal email address, not a temporary one.',
+  invalid_password: 'Use a password of 8 to 128 characters.',
+  invalid_request: 'Enter a valid email address.',
+  password_mismatch: 'The two passwords are not the same.',
+  rate_limited: 'Too many attempts. Wait a minute and try again.',
+  turnstile_failed: 'Complete the verification and try again.',
+  unavailable: 'Sign-up is not available right now. Try again in a few minutes.',
+}
+// A Worker binding, not a build-time variable: read it the way the sign-in page does.
+const siteKey = turnstileSiteKey(await siteEnv())
+---
+
+<SiteLayout noindex path="/account/register" title={`Create an account | ${siteTenant.name}`}>
+  <Container>
+    <h1>Create an account</h1>
+    {
+      done ? (
+        <p role="status">
+          Check your email. If we can create an account for that address, we have sent a link to confirm it. After you confirm,{' '}
+          <a href={SIGN_IN_PATH}>sign in</a>.
+        </p>
+      ) : (
+        <>
+          <p>An account is optional. It lets you save jobs and manage job alerts.</p>
+          {error && messages[error] && <p role="alert">{messages[error]}</p>}
+          <form action="/account/register/submit" method="post">
+            <Field>
+              <Label for="register-first-name">First name</Label>
+              <Input autocomplete="given-name" id="register-first-name" maxlength={100} name="firstName" type="text" />
+            </Field>
+            <Field>
+              <Label for="register-last-name">Last name</Label>
+              <Input autocomplete="family-name" id="register-last-name" maxlength={100} name="lastName" type="text" />
+            </Field>
+            <Field>
+              <Label for="register-email">Email address</Label>
+              <Input autocomplete="email" id="register-email" inputmode="email" name="email" required type="email" />
+            </Field>
+            <Field>
+              <Label for="register-password">Password (8 to 128 characters)</Label>
+              <Input autocomplete="new-password" id="register-password" maxlength={128} minlength={8} name="password" required type="password" />
+            </Field>
+            <Field>
+              <Label for="register-password-again">Password again</Label>
+              <Input autocomplete="new-password" id="register-password-again" maxlength={128} minlength={8} name="passwordAgain" required type="password" />
+            </Field>
+            {siteKey && <Turnstile action="register" siteKey={siteKey} />}
+            <Button type="submit">Create account</Button>
+          </form>
+          <p>Already have an account? <a href={SIGN_IN_PATH}>Sign in</a>.</p>
+        </>
+      )
+    }
+  </Container>
+</SiteLayout>

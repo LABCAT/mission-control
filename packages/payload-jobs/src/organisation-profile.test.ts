@@ -71,7 +71,7 @@ describe('public page state @S-065', () => {
       'private',
     )
 
-    expect(Object.keys(view).sort()).toEqual(['about', 'billingEmail', 'id', 'name', 'page', 'phone', 'size', 'slug', 'socials', 'type', 'website'])
+    expect(Object.keys(view).sort()).toEqual(['about', 'billingEmail', 'cover', 'id', 'logo', 'name', 'page', 'phone', 'size', 'slug', 'socials', 'type', 'website'])
     expect(view.socials.facebook).toBe('https://f.test')
   })
 })

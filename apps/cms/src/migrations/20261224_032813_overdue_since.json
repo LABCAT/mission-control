@@ -4458,6 +4458,20 @@
           "notNull": false,
           "default": false
         },
+        "job_form_require_category": {
+          "name": "job_form_require_category",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": true
+        },
+        "job_form_category_editable": {
+          "name": "job_form_category_editable",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "default": true
+        },
         "employer_signup_default_kind": {
           "name": "employer_signup_default_kind",
           "type": "enum_tenants_employer_signup_default_kind",
@@ -4544,13 +4558,6 @@
           "primaryKey": false,
           "notNull": false,
           "default": 12
-        },
-        "job_expiry_reminder_days": {
-          "name": "job_expiry_reminder_days",
-          "type": "varchar",
-          "primaryKey": false,
-          "notNull": false,
-          "default": "'5, 1'"
         },
         "expired_job_mode": {
           "name": "expired_job_mode",
@@ -15629,6 +15636,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "rejection_reason": {
+          "name": "rejection_reason",
+          "type": "varchar",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rejected_at": {
+          "name": "rejected_at",
+          "type": "timestamp(3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "organisation_id": {
           "name": "organisation_id",
           "type": "integer",
@@ -18572,6 +18591,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "overdue_since": {
+          "name": "overdue_since",
+          "type": "timestamp(3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "legacy_id": {
           "name": "legacy_id",
           "type": "numeric",
@@ -18689,6 +18714,21 @@
           "columns": [
             {
               "expression": "paid_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "orders_overdue_since_idx": {
+          "name": "orders_overdue_since_idx",
+          "columns": [
+            {
+              "expression": "overdue_since",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -27969,7 +28009,6 @@
         "job-edited-pending",
         "job-approved",
         "job-expired",
-        "job-expiring-soon",
         "order-created",
         "order-created-admin",
         "order-paid",
@@ -27982,6 +28021,9 @@
         "organisation-invite",
         "organisation-join-request",
         "organisation-possible-duplicate",
+        "account-verify-email",
+        "account-password-reset",
+        "account-welcome",
         "alert-confirm",
         "alert-digest",
         "alert-manage-link"
@@ -28042,7 +28084,6 @@
         "expire-job-placements",
         "delete-expired-applications",
         "email-log-retention",
-        "expire-jobs",
         "purge-unconfirmed-alerts",
         "run-alert-digest",
         "xero-invoice-sync"
@@ -28065,7 +28106,6 @@
         "expire-job-placements",
         "delete-expired-applications",
         "email-log-retention",
-        "expire-jobs",
         "purge-unconfirmed-alerts",
         "run-alert-digest",
         "xero-invoice-sync"
@@ -28080,7 +28120,6 @@
         "expire-job-placements",
         "delete-expired-applications",
         "email-log-retention",
-        "expire-jobs",
         "purge-unconfirmed-alerts",
         "run-alert-digest",
         "xero-invoice-sync"
@@ -28105,6 +28144,6 @@
     "tables": {},
     "columns": {}
   },
-  "id": "60f692f7-e86b-429e-9e58-bc5c6cd7d55a",
+  "id": "cbbc2273-1882-472b-8d4d-c32b59831c7f",
   "prevId": "00000000-0000-0000-0000-000000000000"
 }

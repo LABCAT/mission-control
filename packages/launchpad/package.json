@@ -14,6 +14,7 @@
     "./jobs": "./src/jobs/listing.ts",
     "./organisations": "./src/organisations/index.ts",
     "./jobs/*": "./src/jobs/*.ts",
+    "./legal": "./src/legal/links.ts",
     "./pages": "./src/pages/index.ts",
     "./redirects": "./src/redirects/index.ts",
     "./redirects/*": "./src/redirects/*.ts",

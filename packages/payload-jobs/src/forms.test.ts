@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   DEFAULT_FORM_RETENTION_DAYS,
+  defaultFormNotification,
   formRetentionCutoff,
   formRetentionDays,
   formSubmissionData,
@@ -9,6 +10,7 @@ import {
   MAX_FORM_RETENTION_DAYS,
   parseFormSubmission,
   type FormDefinition,
+  withTenantSender,
 } from './forms'
 
 const DAY = 24 * 60 * 60 * 1000
@@ -25,7 +27,7 @@ const contactForm: FormDefinition = {
 }
 
 describe('formRetentionDays', () => {
-  it('defaults to 90 days when the tenant has not chosen @S-322', () => {
+  it('defaults to 90 days when the tenant has not chosen @S-322 @S-143', () => {
     expect(DEFAULT_FORM_RETENTION_DAYS).toBe(90)
     expect(formRetentionDays(null)).toBe(90)
     expect(formRetentionDays({})).toBe(90)
@@ -205,5 +207,41 @@ describe('parseFormSubmission', () => {
   it('rejects a body that is not an object', () => {
     expect(() => parseFormSubmission('application/json', '"nope"')).toThrow(/not valid/)
     expect(() => parseFormSubmission('application/json', '{')).toThrow(/not valid/)
+  })
+})
+
+describe('the notification email @S-112 @S-324', () => {
+  const sent = { from: '', html: '<div>x</div>', subject: 'Contact', to: '' }
+  const tenant = { adminEmail: 'admin@site.test', emailFromAddress: 'hello@site.test', emailFromName: 'Site' }
+
+  it('leaves out an empty Reply-To, Cc and Bcc, which the mail adapter cannot read', () => {
+    // A stored form row with none of them reaches the hook as null or '': the adapter read an
+    // address out of null and threw, so the message was stored but never emailed.
+    const [email] = withTenantSender(
+      [{ ...sent, bcc: '', cc: '  ', replyTo: null } as never],
+      tenant,
+    )
+
+    expect(email).not.toHaveProperty('replyTo')
+    expect(email).not.toHaveProperty('cc')
+    expect(email).not.toHaveProperty('bcc')
+  })
+
+  it('keeps a real Reply-To and sends as the tenant to its admin when the form names no recipient', () => {
+    const [email] = withTenantSender([{ ...sent, replyTo: "jo@example.com" }], tenant)
+
+    expect(email).toMatchObject({
+      from: 'Site <hello@site.test>',
+      replyTo: 'jo@example.com',
+      to: 'admin@site.test',
+    })
+  })
+
+  it('replies to the visitor: the default notification uses the form’s first email field', () => {
+    const notification = defaultFormNotification({ ...contactForm, title: 'Contact' })
+
+    expect(notification.replyTo).toBe('{{email}}')
+    expect(notification.subject).toBe('Contact')
+    expect(defaultFormNotification({ fields: [{ blockType: 'text', name: 'name' }] })).not.toHaveProperty('replyTo')
   })
 })

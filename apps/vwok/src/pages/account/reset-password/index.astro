@@ -1,0 +1,63 @@
+---
+/**
+ * `/account/reset-password?token=…` (S-078): where the password reset email lands. Opening the
+ * link changes nothing (mail scanners open links): the person chooses a password and presses a
+ * button, and the form posts the token with it. Never cached, never indexed, and the token never
+ * leaves the page in a Referer.
+ */
+import Button from '@labcat2020/rocketship/components/Button'
+import Container from '@labcat2020/rocketship/components/Container'
+import Field from '@labcat2020/rocketship/components/Field'
+import Input from '@labcat2020/rocketship/components/Input'
+import Label from '@labcat2020/rocketship/components/Label'
+import { SIGN_IN_PATH } from '@mission-control/launchpad/sign-in'
+
+import SiteLayout from '../../../layouts/SiteLayout.astro'
+import { siteTenant } from '../../../brand'
+
+export const prerender = false
+
+Astro.response.headers.set('cache-control', 'private, no-store')
+Astro.response.headers.set('referrer-policy', 'origin')
+
+// The token is only ever put back into the form, never printed.
+const token = (Astro.url.searchParams.get('token') ?? '').slice(0, 200)
+const error = Astro.url.searchParams.get('error')
+const done = Astro.url.searchParams.get('done') === '1'
+const messages: Record<string, string> = {
+  invalid_password: 'Use a password of 8 to 128 characters.',
+  invalid_token: 'This link is invalid, has expired or was already used. Ask for a new one.',
+  password_mismatch: 'The two passwords are not the same.',
+  rate_limited: 'Too many attempts. Wait a minute and try again.',
+  unavailable: 'Something went wrong. Try again in a few minutes.',
+}
+---
+
+<SiteLayout noindex path="/account/reset-password" title={`Choose a new password | ${siteTenant.name}`}>
+  <Container>
+    <h1>Choose a new password</h1>
+    {error && messages[error] && <p role="alert">{messages[error]}</p>}
+    {
+      done ? (
+        <p role="status">
+          Your password is changed, and you are signed out everywhere. <a href={SIGN_IN_PATH}>Sign in</a>.
+        </p>
+      ) : token ? (
+        <form action="/account/reset-password/submit" method="post">
+          <input type="hidden" name="token" value={token} />
+          <Field>
+            <Label for="reset-password">New password (8 to 128 characters)</Label>
+            <Input autocomplete="new-password" id="reset-password" maxlength={128} minlength={8} name="password" required type="password" />
+          </Field>
+          <Field>
+            <Label for="reset-password-again">New password again</Label>
+            <Input autocomplete="new-password" id="reset-password-again" maxlength={128} minlength={8} name="passwordAgain" required type="password" />
+          </Field>
+          <Button type="submit">Change my password</Button>
+        </form>
+      ) : (
+        !error && <p>Open the link in your password reset email to choose a new password.</p>
+      )
+    }
+  </Container>
+</SiteLayout>

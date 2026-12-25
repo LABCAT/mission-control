@@ -1,4 +1,4 @@
-import type { CollectionSlug, Endpoint, Payload, PayloadRequest } from 'payload'
+import type { Endpoint, Payload, PayloadRequest } from 'payload'
 
 import {
   AccountAuthError,
@@ -12,6 +12,7 @@ import {
   publicUser,
   readBody,
   resolveOptions,
+  sendWelcomeEmail,
   tenantSiteURL,
   type AccountAuthOptions,
   type AccountTenant,
@@ -19,6 +20,7 @@ import {
   type RawUser,
   type ResolvedOptions,
 } from './account-auth'
+import { confirmUserAddress } from './account-verified'
 import { issueSession, sessionSeconds } from './account-sessions'
 import { createTenantEmailSender } from './email'
 import {
@@ -164,21 +166,61 @@ const escapeHTML = (value: string): string =>
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;')
 
-/** Plain email used until the tenant's templates (PJ-50) are wired in. */
+/** The email engine's event for the sign-in code (PJ-142); the template is the tenant's. */
+const SIGN_IN_TEMPLATE_EVENT = 'account-sign-in-code'
+
+/**
+ * The default sender: the tenant's `account-sign-in-code` template inside the tenant's layout,
+ * through `sendTemplate` (so the sender, the email log and the non-production redirect apply).
+ * Where the email engine is off the code goes out as a plain message, still in the layout.
+ */
+const defaultSignInEmail = (payload: Payload, tenant: AccountTenant): SignInEmailSender => {
+  const engine = (payload.config.custom as { payloadJobs?: { email?: unknown } } | undefined)?.payloadJobs?.email
+  if (!engine) return inlineSignInEmail(payload, tenant)
+
+  return async (_event, doc) => {
+    // Loaded here, not at the top: the email engine imports collections that import this file.
+    const { sendTemplate } = await import('./email-engine/send')
+    const result = await sendTemplate(
+      payload,
+      SIGN_IN_TEMPLATE_EVENT,
+      {
+        code: doc.code,
+        expiresInMinutes: String(doc.expiresInMinutes),
+        link: doc.link,
+        siteName: doc.tenant.name,
+        to: doc.to,
+      },
+      { tenant: tenant.id, to: doc.to },
+    )
+
+    if (result.status === 'failed') {
+      payload.logger.error(`account-auth: could not send the sign-in email: ${result.error ?? 'unknown error'}`)
+    }
+
+    return result
+  }
+}
+
+/** Plain email for a host without the email engine. Values are escaped; the layout is the tenant's. */
 const inlineSignInEmail = (payload: Payload, tenant: AccountTenant): SignInEmailSender => {
   const send = createTenantEmailSender(payload)
 
-  return (_event, doc) =>
-    send({
-      html:
-        `<p>Your ${escapeHTML(doc.tenant.name)} sign-in code is <strong>${escapeHTML(doc.code)}</strong>.</p>` +
-        `<p>Or <a href="${escapeHTML(doc.link)}">sign in with this link</a> on this device.</p>` +
-        `<p>The code and the link work once and expire in ${doc.expiresInMinutes} minutes. ` +
-        'If you did not ask for this, you can ignore this email.</p>',
-      subject: `Your ${doc.tenant.name} sign-in code: ${doc.code}`,
+  return async (_event, doc) => {
+    const { wrapInTenantLayout } = await import('./email-engine/send')
+    const body =
+      `<p>Your ${escapeHTML(doc.tenant.name)} sign-in code is <strong>${escapeHTML(doc.code)}</strong>.</p>` +
+      `<p>Or <a href="${escapeHTML(doc.link)}">sign in with this link</a> on this device.</p>` +
+      `<p>The code and the link work once and expire in ${doc.expiresInMinutes} minutes. ` +
+      'If you did not ask for this, you can ignore this email.</p>'
+
+    return send({
+      html: (await wrapInTenantLayout(payload, tenant.id, body)).html,
+      subject: `Your ${doc.tenant.name} sign-in code: ${doc.code}`.replace(/[\r\n]+/g, ' '),
       tenant,
       to: doc.to,
     })
+  }
 }
 
 export const checkTurnstile = async (
@@ -306,7 +348,7 @@ export const issueSignInCode = async ({
   }
 
   try {
-    await (options.sendEmail ?? inlineSignInEmail(req.payload, tenant))(SIGN_IN_EVENT, doc)
+    await (options.sendEmail ?? defaultSignInEmail(req.payload, tenant))(SIGN_IN_EVENT, doc)
   } catch (error) {
     // The caller answers the same way, so an address cannot be probed. The failure is logged.
     req.payload.logger.error({ err: error, msg: 'account-auth: could not send the sign-in email' })
@@ -471,12 +513,9 @@ const verifyCode: Handler = async ({ options, req, tenant }) => {
 
   // Receiving the code proves the address, so it also confirms an account that was never verified.
   if ((user as { _verified?: boolean })._verified === false) {
-    await req.payload.db.updateOne({
-      id: user.id,
-      collection: options.usersSlug as CollectionSlug,
-      data: { _verificationToken: null, _verified: true, updatedAt: null },
-      returning: false,
-    })
+    if (await confirmUserAddress(req.payload, options.usersSlug, user.id)) {
+      await sendWelcomeEmail(req.payload, options, tenant, user)
+    }
   }
 
   const session = await issueSession({

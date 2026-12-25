@@ -31,24 +31,25 @@ export const LEGACY_MENUS: readonly { location: MenuLocation; name: string }[] =
 /**
  * Legacy menu items that pointed at a WordPress page the new site serves from a route: the
  * `wp_posts.post_name` of that page and what to link to instead. `null` means the item has no
- * equivalent and is dropped. The paths are the theme's routes (`/account/*` is the dashboard,
- * PJ-82; sign-in and reset are PJ-109 and PJ-81).
+ * equivalent and is dropped. The paths are routes `apps/vwok` really serves (`/account/*` is the
+ * dashboard, PJ-82; sign-in by emailed code is PJ-109, so login and password reset both point at
+ * `/account/sign-in`). A link to a page the site does not have is a 404 in the live menu (PJ-141).
  */
 export const REMAPPED_LEGACY_MENU_ITEMS: ReadonlyMap<
   string,
   { label: string; url: null | string }
 > = new Map([
-  ['login', { label: 'Login', url: '/account/login' }],
+  ['login', { label: 'Login', url: '/account/sign-in' }],
   ['register', { label: 'Register', url: '/account/register' }],
-  ['password-reset', { label: 'Password Reset', url: '/account/reset-password' }],
-  ['password-recovery', { label: 'Password Reset', url: '/account/reset-password' }],
+  ['password-reset', { label: 'Password Reset', url: '/account/sign-in' }],
+  ['password-recovery', { label: 'Password Reset', url: '/account/sign-in' }],
   ['submit', { label: 'Submit Job', url: '/account/jobs/new' }],
-  ['purchase-job-pack', { label: 'Buy a job pack', url: '/account/orders' }],
+  ['purchase-job-pack', { label: 'Buy a job pack', url: '/account/jobs/new' }],
   ['purchase-resume-subscription', { label: 'Resume subscriptions', url: null }],
   ['dashboard', { label: 'Dashboard', url: '/account' }],
   ['my-profile', { label: 'My Profile', url: '/account' }],
   ['edit-resume', { label: 'My Profile', url: '/account' }],
-  ['edit-job', { label: 'My Jobs', url: '/account/jobs' }],
+  ['edit-job', { label: 'My Jobs', url: '/account' }],
   ['jobs', { label: 'Jobs', url: '/jobs' }],
 ])
 

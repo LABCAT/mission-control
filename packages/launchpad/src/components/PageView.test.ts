@@ -75,7 +75,7 @@ const view: PageViewData = {
 const components = { hero: Hero, 'feature-boxes': FeatureBoxes, 'rich-text': RichText }
 
 describe('PageView', () => {
-  it('renders the blocks in the editor order with the latest jobs where the layout puts it @S-293', async () => {
+  it('renders the blocks in the editor order with the latest jobs where the layout puts it @S-293 @S-001', async () => {
     const html = await container.renderToString(PageView, {
       props: { allJobsHref: '/jobs', components, menus, siteUrl: 'https://vanuatuwok.vu', tenant, view },
     })
@@ -86,6 +86,29 @@ describe('PageView', () => {
     expect(html).toContain('Head Chef')
     // The block sits after the hero, not before it.
     expect(html.indexOf('FIND A JOB IN VANUATU')).toBeLessThan(html.indexOf('Head Chef'))
+  })
+
+  it('draws one h1: the hero’s, or the page title when the page has no hero (PJ-145) @S-292 @S-009', async () => {
+    const count = (html: string) => html.match(/<h1\b/g)?.length ?? 0
+    const draw = (data: PageViewData) =>
+      container.renderToString(PageView, { props: { components, menus, tenant, view: data } })
+
+    // The hero already draws it, so the page adds none.
+    expect(count(await draw(view))).toBe(1)
+
+    const contact: PageViewData = {
+      ...view,
+      page: { id: 3, slug: 'contact', title: 'Contact us' },
+      path: '/contact',
+      segments: [{ blocks: [{ blockType: 'rich-text', heading: 'Get in touch' }], kind: 'blocks' }],
+    }
+    const html = await draw(contact)
+
+    expect(count(html)).toBe(1)
+    expect(html).toMatch(/<h1[^>]*>Contact us<\/h1>/)
+    // Before the blocks, so it is the first heading of the page; hidden by CSS, never `display: none`.
+    expect(html.indexOf('>Contact us</h1>')).toBeLessThan(html.indexOf('Get in touch'))
+    expect(html).not.toMatch(/<h1[^>]*\shidden/)
   })
 
   it('links the jobs feed unless the editor switched it off @S-294', async () => {
@@ -102,7 +125,7 @@ describe('PageView', () => {
     expect(await draw(withBlock({ rssLink: false }))).not.toContain('href="/jobs/feed"')
   })
 
-  it('renders the site menus in the header and footer @S-295', async () => {
+  it('renders the site menus in the header and footer @S-295 @S-002', async () => {
     const html = await container.renderToString(PageView, {
       props: { components, menus, tenant, view },
     })
@@ -113,6 +136,26 @@ describe('PageView', () => {
     expect(html).toContain('href="/about"')
     expect(html).toContain('href="https://ycv.vu"')
     expect(html).toContain('rel="noopener"')
+  })
+
+  it('renders every menu link as a plain focusable anchor, with the current page marked @S-002', async () => {
+    const html = await container.renderToString(PageView, {
+      props: { components, menus, tenant, view: { ...view, path: '/about' } },
+    })
+
+    // Each menu is a nav landmark holding a list of real links: tab order and Enter work with
+    // no script, and nothing takes a link out of the tab order or hangs behaviour on a click.
+    const main = html.match(/<nav[^>]*aria-label="Main"[^>]*>[\s\S]*?<\/nav>/)?.[0] ?? ''
+    const anchors = main.match(/<a\b[^>]*>/g) ?? []
+
+    expect(anchors).toHaveLength(2)
+    expect(anchors.every((anchor) => /\shref="[^"]+"/.test(anchor))).toBe(true)
+    expect(main).toMatch(/<ul[^>]*>\s*<li[^>]*>\s*<a/)
+    expect(html).not.toContain('tabindex="-1"')
+    expect(html).not.toMatch(/\sonclick=/)
+    expect(anchors.filter((anchor) => anchor.includes('aria-current="page"'))).toHaveLength(1)
+    expect(anchors.find((anchor) => anchor.includes('aria-current="page"'))).toContain('href="/about"')
+    expect(html).toContain('(opens in a new tab)')
   })
 
   it('ships no hydrated JavaScript, so a public page stays cacheable @S-296', async () => {

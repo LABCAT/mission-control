@@ -17,6 +17,7 @@ import { couponCollection } from './coupons'
 import { creditLedgerCollection, grantCredits, refuseDeleteWhileInCreditLedger } from './credits'
 import { orderCollection, refuseDeleteWhileOrdered } from './orders'
 import { planCollection, withPlanRestrictionGuards } from './plans'
+import { tenantJobFormField } from './job-form-settings'
 import { tenantPublicationField } from './publication-settings'
 import { generateSiteKey } from './site-keys'
 import { taxonomyCollections } from './taxonomies'
@@ -64,7 +65,7 @@ const PDF_BYTES = (() => {
 })()
 
 const userFields: Field[] = [organisationField(), organisationRoleField()]
-const tenantFields: Field[] = [{ name: 'currency', type: 'text' }, { name: 'timezone', type: 'text' }, tenantPublicationField()]
+const tenantFields: Field[] = [{ name: 'currency', type: 'text' }, { name: 'timezone', type: 'text' }, tenantPublicationField(), tenantJobFormField()]
 
 describe('account jobs and history endpoints', () => {
   let harness: TestHarness
@@ -73,6 +74,7 @@ describe('account jobs and history endpoints', () => {
   const orgs: Record<string, Doc> = {}
   const jobs: Record<string, Doc> = {}
   let category: Doc
+  let jobType: Doc
   let plan: Doc
   let categoryB: Doc
   let keyA = ''
@@ -115,10 +117,12 @@ describe('account jobs and history endpoints', () => {
 
   /** The job form: a request as `user` with a JSON body, on the tenant named by `slug`. */
   const form = async (
-    path: 'jobs' | 'jobs/:id',
+    path: 'jobs' | 'jobs/:id' | 'orders/:id',
     method: 'get' | 'post',
-    { body, id, key = keyA, slug = harness.tenantA.slug, user = users.owner as null | User }: { body?: Record<string, unknown>; id?: number | string; key?: string; slug?: string; user?: null | User } = {},
+    { bare = false, body: given, id, key = keyA, slug = harness.tenantA.slug, user = users.owner as null | User }: { bare?: boolean; body?: Record<string, unknown>; id?: number | string; key?: string; slug?: string; user?: null | User } = {},
   ) => {
+    // A valid form needs a job type and a category (S-028, S-029); `bare` sends exactly what the test gives.
+    const body = bare || method === 'get' ? given : { categories: [category.id], jobType: jobType.id, ...given }
     const headers = new Headers({ 'content-type': 'application/json' })
     if (key) headers.set('x-site-key', key)
     const req = await createPayloadRequest({
@@ -205,6 +209,8 @@ describe('account jobs and history endpoints', () => {
     category = (await payload.create({ collection: 'job-categories', data: { name: 'Tourism', slug: 'tourism', tenant: tenantA.id }, ...system })) as Doc
     categoryB = (await payload.create({ collection: 'job-categories', data: { name: 'Retail', slug: 'retail', tenant: tenantB.id }, ...system })) as Doc
 
+    jobType = (await payload.create({ collection: 'job-types', data: { name: 'Full time', slug: 'full-time', tenant: tenantA.id }, ...system })) as Doc
+
     plan = (await payload.create({ collection: 'plans', data: { durationDays: 30, jobCredits: 1, key: 'regular', name: 'Regular', price: 3900, tenant: tenantA.id }, ...system })) as Doc
     jobs.brewDraft = await job(orgs.brew, 'Brew draft', { plan: plan.id })
     jobs.brewLive = await job(orgs.brew, 'Brew barista', { expiresAt: '2030-01-01T00:00:00.000Z', publishedAt: '2029-12-01T00:00:00.000Z', status: 'published' })
@@ -246,7 +252,7 @@ describe('account jobs and history endpoints', () => {
     expect(byTitle['Brew barista']).toMatchObject({ actions: ['end-early'], status: 'published' })
     expect(byTitle['Brew old'].actions).toEqual(['relist'])
     // Only what the dashboard shows: no organisation, order or tenant internals (a draft's plan id is how it is paid for).
-    expect(Object.keys(byTitle['Brew draft']).slice().sort()).toEqual(['actions', 'editable', 'expiresAt', 'id', 'planId', 'publishedAt', 'status', 'title'])
+    expect(Object.keys(byTitle['Brew draft']).slice().sort()).toEqual(['actions', 'editable', 'expiresAt', 'id', 'planId', 'publishedAt', 'rejectionReason', 'status', 'title'])
   })
 
   it('shows a colleague in the same organisation the same jobs @S-044', async () => {
@@ -352,6 +358,29 @@ describe('account jobs and history endpoints', () => {
     expect((await form('jobs/:id', 'get', { id: created.body.job.id, user: users.member })).status).toBe(200)
   })
 
+  it('keeps a job a member posted with the organisation, where every colleague sees and edits it, and no other organisation does @S-061', async () => {
+    const posted = await form('jobs', 'post', { body: { title: 'Posted by a member' }, user: users.member })
+    expect(posted.status).toBe(201)
+    const id = posted.body.job.id as number
+
+    // The job is the organisation's, not the member's.
+    const stored = (await harness.payload.findByID({ collection: 'jobs', id, depth: 0, ...system })) as Doc
+    expect(String(stored.organisation)).toBe(String(orgs.brew.id))
+    expect(String(stored.tenant)).toBe(String(harness.tenantA.id))
+
+    // The owner sees it in their list and can change it; the member keeps access too.
+    expect((await call('jobs', { user: users.owner })).body.jobs.map((entry: Doc) => entry.id)).toContain(id)
+    expect((await call('jobs', { user: users.member })).body.jobs.map((entry: Doc) => entry.id)).toContain(id)
+    const edited = await form('jobs/:id', 'post', { body: { title: 'Renamed by the owner' }, id, user: users.owner })
+    expect(edited.status).toBe(200)
+    expect(edited.body.job.title).toBe('Renamed by the owner')
+    expect((await form('jobs/:id', 'get', { id, user: users.member })).body.job.title).toBe('Renamed by the owner')
+
+    // Another organisation sees nothing of it.
+    expect((await call('jobs', { user: users.stranger })).body.jobs.map((entry: Doc) => entry.id)).not.toContain(id)
+    expect((await form('jobs/:id', 'get', { id, user: users.stranger })).status).toBe(404)
+  })
+
   it('saves changes to a draft, and a new description replaces the old @S-026', async () => {
     const formatted = await job(orgs.brew, 'Formatted', { description: 'Original text' })
     const view = await form('jobs/:id', 'get', { id: formatted.id })
@@ -384,6 +413,9 @@ describe('account jobs and history endpoints', () => {
     expect(result.status).toBe(400)
     expect(result.body.error.code).toBe('invalid_job')
     expect(result.body.error.problems.map((entry: { field: string }) => entry.field).sort()).toEqual(['applicationsRecipient', 'companyUrl', 'title'])
+    // Nothing but a title: the job type and a category are asked for too (S-028, S-029).
+    const bare = await form('jobs', 'post', { bare: true, body: { title: 'Roaster' } })
+    expect(bare.body.error.problems.map((entry: { field: string }) => entry.field).sort()).toEqual(['categories', 'jobType'])
   })
 
   it('refuses a category of another tenant, naming the field @S-026', async () => {
@@ -423,6 +455,129 @@ describe('account jobs and history endpoints', () => {
     expect((await form('jobs/:id', 'get', { id: draft.body.job.id })).body.job.title).toBe('Mine')
     // Reading is still allowed, so an admin can see what the employer sees.
     expect((await form('jobs/:id', 'get', { id: draft.body.job.id, user: viewing })).status).toBe(200)
+  })
+
+  describe('category rules (S-028)', () => {
+    const setForm = (value: Record<string, unknown> | undefined) =>
+      harness.payload.update({ collection: 'tenants', data: { jobForm: value } as never, id: harness.tenantA.id, ...system })
+    const setEditing = (value: boolean | undefined) =>
+      harness.payload.update({ collection: 'tenants', data: { jobPublication: { editingNeedsApproval: value } } as never, id: harness.tenantA.id, ...system })
+
+    it('rejects a job with no category by default, naming the field @S-028', async () => {
+      await setForm({ categoryEditable: true, requireCategory: true })
+      const result = await form('jobs', 'post', { bare: true, body: { jobType: jobType.id, title: 'No category' } })
+
+      expect(result.status).toBe(400)
+      expect(result.body.error.problems).toEqual([{ field: 'categories', message: 'Choose at least one category.' }])
+      expect((await form('jobs', 'post', { body: { title: 'With category' } })).status).toBe(201)
+    })
+
+    it('accepts a job with no category when the site does not require one @S-028', async () => {
+      await setForm({ requireCategory: false })
+      try {
+        const result = await form('jobs', 'post', { bare: true, body: { jobType: jobType.id, title: 'Optional category' } })
+
+        expect(result.status).toBe(201)
+        expect(result.body.job.categories).toEqual([])
+      } finally {
+        await setForm({ categoryEditable: true, requireCategory: true })
+      }
+    })
+
+    it('lets a live job’s categories change by default and freezes them when the site says so @S-028 @S-042', async () => {
+      const other = (await harness.payload.create({ collection: 'job-categories', data: { name: 'Hospitality', slug: 'hospitality', tenant: harness.tenantA.id }, ...system })) as Doc
+      const live = await job(orgs.brew, 'Category live', { expiresAt: '2030-01-01T00:00:00.000Z', publishedAt: '2029-12-01T00:00:00.000Z', status: 'published' })
+      await setEditing(false)
+      try {
+        await setForm({ categoryEditable: true, requireCategory: true })
+        const changed = await form('jobs/:id', 'post', { body: { categories: [other.id], title: 'Category live' }, id: live.id })
+        expect(changed.status).toBe(200)
+        expect(changed.body.job).toMatchObject({ categories: [other.id], categoriesLocked: false })
+
+        await setForm({ categoryEditable: false })
+        const opened = await form('jobs/:id', 'get', { id: live.id })
+        expect(opened.body.job).toMatchObject({ categories: [other.id], categoriesLocked: true })
+
+        // The change of title goes through; the categories posted with it, or none at all, do not move.
+        const frozen = await form('jobs/:id', 'post', { body: { categories: [category.id], title: 'Category live v2' }, id: live.id })
+        expect(frozen.status).toBe(200)
+        expect(frozen.body.job).toMatchObject({ categories: [other.id], title: 'Category live v2' })
+        const none = await form('jobs/:id', 'post', { bare: true, body: { jobType: jobType.id, title: 'Category live v3' }, id: live.id })
+        expect(none.status).toBe(200)
+        expect(none.body.job.categories).toEqual([other.id])
+        const doc = (await harness.payload.findByID({ collection: 'jobs', id: live.id, depth: 0, ...system })) as Doc
+        expect(doc.categories).toEqual([other.id])
+
+        // A draft is always the employer's to change.
+        const draft = await form('jobs', 'post', { body: { title: 'Draft with categories' } })
+        expect(draft.body.job.categoriesLocked).toBe(false)
+        const moved = await form('jobs/:id', 'post', { body: { categories: [other.id], title: 'Draft with categories' }, id: draft.body.job.id })
+        expect(moved.body.job.categories).toEqual([other.id])
+      } finally {
+        await setForm({ categoryEditable: true, requireCategory: true })
+        await setEditing(true)
+      }
+    })
+  })
+
+  describe('job type and salary band (S-029)', () => {
+    let volunteer: Doc
+    let voluntaryBand: Doc
+    let paidBand: Doc
+    beforeAll(async () => {
+      volunteer = (await harness.payload.create({ collection: 'job-types', data: { isVolunteer: true, name: 'Voluntary', slug: 'voluntary', tenant: harness.tenantA.id }, ...system })) as Doc
+      voluntaryBand = (await harness.payload.create({ collection: 'salary-bands', data: { name: 'Voluntary', slug: 'voluntary', tenant: harness.tenantA.id }, ...system })) as Doc
+      paidBand = (await harness.payload.create({ collection: 'salary-bands', data: { name: 'VT 50,000+', slug: 'vt-50000', tenant: harness.tenantA.id }, ...system })) as Doc
+    })
+
+    it('needs a job type @S-029', async () => {
+      const result = await form('jobs', 'post', { bare: true, body: { categories: [category.id], title: 'No type' } })
+
+      expect(result.status).toBe(400)
+      expect(result.body.error.problems).toEqual([{ field: 'jobType', message: 'Choose a job type.' }])
+    })
+
+    it('gives a volunteer type the Voluntary band when none was chosen, and shows it again on resume @S-029', async () => {
+      const created = await form('jobs', 'post', { body: { jobType: volunteer.id, title: 'Reef guide' } })
+
+      expect(created.status).toBe(201)
+      expect(created.body.job.salaryBand).toBe(voluntaryBand.id)
+      expect((await form('jobs/:id', 'get', { id: created.body.job.id })).body.job.salaryBand).toBe(voluntaryBand.id)
+    })
+
+    it('keeps a band the employer chose, even on a volunteer type @S-029', async () => {
+      const created = await form('jobs', 'post', { body: { jobType: volunteer.id, salaryBand: paidBand.id, title: 'Stipend guide' } })
+
+      expect(created.body.job.salaryBand).toBe(paidBand.id)
+    })
+
+    it('leaves a paid type with no band unless one is chosen, and keeps the displayed salary text @S-029', async () => {
+      const plain = await form('jobs', 'post', { body: { displayedSalary: 'VT 60,000 a month', title: 'Barista' } })
+      expect(plain.body.job).toMatchObject({ displayedSalary: 'VT 60,000 a month', salaryBand: null })
+
+      const chosen = await form('jobs', 'post', { body: { displayedSalary: 'VT 60,000 a month', salaryBand: paidBand.id, title: 'Barista 2' } })
+      expect(chosen.body.job).toMatchObject({ displayedSalary: 'VT 60,000 a month', salaryBand: paidBand.id })
+    })
+
+    it('leaves the band empty when the site has no Voluntary band, rather than guessing @S-029', async () => {
+      await harness.payload.update({ collection: 'salary-bands', data: { slug: 'volunteer-pay' }, id: voluntaryBand.id, ...system })
+      try {
+        const created = await form('jobs', 'post', { body: { jobType: volunteer.id, title: 'Reef guide 2' } })
+
+        expect(created.status).toBe(201)
+        expect(created.body.job.salaryBand).toBeNull()
+      } finally {
+        await harness.payload.update({ collection: 'salary-bands', data: { slug: 'voluntary' }, id: voluntaryBand.id, ...system })
+      }
+    })
+
+    it('refuses a job type of another site as a volunteer default, and a band of another site @S-029', async () => {
+      const foreignBand = (await harness.payload.create({ collection: 'salary-bands', data: { name: 'Voluntary', slug: 'voluntary', tenant: harness.tenantB.id }, ...system })) as Doc
+      const result = await form('jobs', 'post', { body: { jobType: jobType.id, salaryBand: foreignBand.id, title: 'Wrong band' } })
+
+      expect(result.status).toBe(400)
+      expect(JSON.stringify(result.body)).toMatch(/salaryBand/)
+    })
   })
 
   describe('editing a live job (S-042)', () => {
@@ -626,13 +781,57 @@ describe('account jobs and history endpoints', () => {
       expect(await readable(keyB)).toEqual(['other-tenant-file'])
     })
 
-    it('leaves signed-in users and keyless requests to the plugin, and never lets a key write @S-034', async () => {
+    it('lets an employer read the PDFs of its own organisation’s jobs and no one else’s drafts @S-138', async () => {
+      const own = await doc('own-draft-file', harness.tenantA.id)
+      const bankFile = await doc('bank-draft-file', harness.tenantA.id)
+      const unattached = await doc('unattached-file', harness.tenantA.id)
+      const bankDraft = await job(orgs.bank, 'Bank draft')
+      await harness.payload.update({ collection: 'jobs', data: { jobDescriptionPdf: own.id } as never, id: jobs.brewDraft.id, ...system })
+      await harness.payload.update({ collection: 'jobs', data: { jobDescriptionPdf: bankFile.id } as never, id: bankDraft.id, ...system })
+
+      /** What `user` may read of `documents` in tenant A, with the plugin's own tenant scope. */
+      const titlesFor = async (user: User, plugin: unknown) => {
+        const req = await createPayloadRequest({ payload: harness.payload, req: { headers: new Headers() } as never, user: user as never })
+        const where = await createPublicJobFilesOverride()({ accessKey: 'read', accessResult: plugin as never, req })
+        const found = await harness.payload.find({ collection: 'documents' as never, limit: 100, where: where as never, ...system })
+
+        return (found.docs as unknown as Doc[]).map((entry) => entry.title)
+      }
+      const scopeA = { tenant: { equals: harness.tenantA.id } }
+
+      const asOwner = await titlesFor(users.owner, scopeA)
+      expect(asOwner).toContain('own-draft-file')
+      expect(asOwner).not.toContain('bank-draft-file')
+      expect(asOwner).not.toContain('unattached-file')
+      expect(await titlesFor(users.member, scopeA)).toContain('own-draft-file')
+      const asStranger = await titlesFor(users.stranger, scopeA)
+      expect(asStranger).toContain('bank-draft-file')
+      expect(asStranger).not.toContain('own-draft-file')
+
+      // Staff in tenant B and an employer of Brew in tenant A: all of B's files, only Brew's own in A.
+      const mixed = await makeUser('mixed', [{ role: 'employer', tenant: harness.tenantA.id }, { role: 'editor', tenant: harness.tenantB.id }], { organisation: orgs.brew.id, organisationRole: 'owner' })
+      const other = await doc('tenant-b-file', harness.tenantB.id)
+      const asMixed = await titlesFor(mixed, { or: [scopeA, { tenant: { equals: harness.tenantB.id } }] })
+      expect(asMixed).toEqual(expect.arrayContaining(['own-draft-file', other.title]))
+      expect(asMixed).not.toContain('bank-draft-file')
+      expect(asMixed).not.toContain('unattached-file')
+      expect(unattached.id).toBeDefined()
+    })
+
+    it('leaves keyless requests and staff to the plugin, narrows an employer, and never lets a key write @S-034 @S-138', async () => {
       const override = createPublicJobFilesOverride()
       const bare = await createPayloadRequest({ payload: harness.payload, req: { headers: new Headers() } as never, user: null as never })
       expect(await override({ accessKey: 'read', accessResult: false, req: bare })).toBe(false)
 
       const signedIn = await createPayloadRequest({ payload: harness.payload, req: { headers: new Headers({ 'x-site-key': keyA }) } as never, user: users.owner as never })
-      expect(await override({ accessKey: 'read', accessResult: { tenant: { equals: 1 } }, req: signedIn })).toEqual({ tenant: { equals: 1 } })
+      // An employer reads only the files of jobs it can see, and never writes (S-138).
+      const employerRead = (await override({ accessKey: 'read', accessResult: { tenant: { equals: 1 } }, req: signedIn })) as { and: unknown[] }
+      expect(employerRead.and[0]).toEqual({ tenant: { equals: 1 } })
+      for (const accessKey of ['create', 'update', 'delete']) {
+        expect(await override({ accessKey, accessResult: true, req: signedIn })).toBe(false)
+      }
+      const superAdmin = await createPayloadRequest({ payload: harness.payload, req: { headers: new Headers() } as never, user: { id: 99, role: 'super-admin' } as never })
+      expect(await override({ accessKey: 'update', accessResult: true, req: superAdmin })).toBe(true)
 
       const keyed = await createPayloadRequest({ payload: harness.payload, req: { headers: new Headers({ 'x-site-key': keyA }) } as never, user: null as never })
       for (const accessKey of ['create', 'update', 'delete']) {
@@ -648,6 +847,43 @@ describe('account jobs and history endpoints', () => {
     expect((await form('jobs', 'post', { body: { title: 'x' }, user: users.seeker })).status).toBe(403)
     expect((await form('jobs', 'post', { body: { title: 'x' }, user: users.noOrg })).status).toBe(404)
     expect((await form('jobs', 'post', { body: { title: 'x' }, key: '' })).status).toBe(401)
+  })
+
+  it('shows an order the history links to, to its own organisation only @S-069', async () => {
+    const order = (await harness.payload.create({
+      collection: 'orders',
+      data: {
+        currency: 'VUV', discount: 0, jobs: [jobs.brewLive.id], organisation: orgs.brew.id, paymentMethod: 'invoice',
+        paymentProvider: 'invoice', status: 'invoiced', subtotal: 3900, tax: 0, tenant: harness.tenantA.id, total: 3900,
+      },
+      overrideAccess: true,
+    })) as Doc
+    const liveTitle = ((await harness.payload.findByID({ collection: 'jobs', depth: 0, id: jobs.brewLive.id, overrideAccess: true })) as Doc).title
+    const read = (user: null | User, id: number | string, tenantKey = keyA) => form('orders/:id', 'get', { id, key: tenantKey, user })
+
+    const own = await read(users.owner, order.id)
+    expect(own.status).toBe(200)
+    expect(own.body.order).toMatchObject({
+      currency: 'VUV', id: order.id, jobs: [{ id: jobs.brewLive.id, status: 'published', title: liveTitle }], status: 'invoiced', total: 3900,
+    })
+    // The member's view: no staff log, no invoice-sync references.
+    expect(Object.keys(own.body.order).sort()).toEqual(['couponCode', 'createdAt', 'currency', 'discount', 'id', 'jobs', 'paymentMethod', 'status', 'subtotal', 'tax', 'total'])
+    expect((await read(users.member, order.id)).status).toBe(200)
+
+    // Another organisation, another tenant, a seeker, a signed-out visitor and a made-up id learn nothing.
+    expect((await read(users.stranger, order.id)).status).toBe(404)
+    expect([401, 403]).toContain((await read(users.owner, order.id, keyB)).status)
+    expect((await read(users.seeker, order.id)).status).toBe(403)
+    expect((await read(null, order.id)).status).toBe(401)
+    expect((await read(users.owner, 999_999)).status).toBe(404)
+    expect((await read(users.owner, 'nope')).status).toBe(404)
+
+    // The history entry names the order and the job, so the page can link to both.
+    const history = await call('history')
+    const entry = (history.body.entries as Doc[]).find((item) => item.kind === 'order' && item.order?.id === order.id)
+    expect(entry).toBeTruthy()
+    const jobEntry = (history.body.entries as Doc[]).find((item) => item.kind === 'job' && item.job?.id === jobs.brewLive.id)
+    expect(jobEntry?.job).toMatchObject({ id: jobs.brewLive.id, title: liveTitle })
   })
 
   it('returns the organisation’s history to its members only @S-069', async () => {

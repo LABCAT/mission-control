@@ -10,9 +10,18 @@ import type { SiteEnv } from './env'
 /**
  * Which requests the public edge cache may serve (PJ-41). Pages only: the account area, the API,
  * `/health` and anything with a file extension (sitemaps, robots, assets) answer for themselves.
+ * `/listing-view` is the page a listing route rewrites to (PJ-141): the middleware runs again on a
+ * rewrite, and what that page draws depends on the route that asked, so storing it under its own
+ * key would answer the next listing with the wrong one. `serveJobListing` caches the listing itself.
  * `/account` and forms are never cached; a form is a POST, which this never touches.
  */
-const UNCACHED_PREFIXES = ['/account', '/alerts', '/api', '/health', '/_'] as const
+const UNCACHED_PREFIXES = ['/account', '/alerts', '/api', '/employer', '/health', '/listing-view', '/_'] as const
+
+/**
+ * The apply form (`/jobs/<slug>/apply`) is per visitor and reads its own query, so like the other
+ * form pages it is never cached and its query is never canonicalised away.
+ */
+const APPLY_PATH = /^\/jobs\/[^/]+\/apply\/?$/
 
 /**
  * The query parameters a path owns, as cache-key rules. Only the organisation directory takes
@@ -32,6 +41,7 @@ const isListingPath = (pathname: string): boolean => jobListingRoute(pathname) !
 export const isCacheablePath = (pathname: string): boolean =>
   !UNCACHED_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)) &&
   !isListingPath(pathname) &&
+  !APPLY_PATH.test(pathname) &&
   !/\.[a-z0-9]{1,8}$/i.test(pathname)
 
 /**
@@ -50,6 +60,10 @@ export const servePublic = ({
 }): Promise<Response> | null => {
   const url = new URL(request.url)
   if (request.method !== 'GET' || !isCacheablePath(url.pathname)) return null
+  // A form's answer comes back as `?form=sent` or `?form=error&reason=...` on the page it was sent
+  // from (the contact form, S-005): that page shows the visitor's own result, so it is neither
+  // redirected to its bare URL nor stored.
+  if (url.searchParams.has('form')) return null
 
   return servePublicPage({
     normalise: { pathname: url.pathname, rules: cacheRulesFor(url.pathname), search: url.search },

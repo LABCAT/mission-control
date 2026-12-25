@@ -237,7 +237,7 @@ describe('plans @S-092', () => {
   })
 
   describe('write access', () => {
-    it('lets a tenant editor create and update plans in their tenant', async () => {
+    it('lets a tenant editor create and update plans in their tenant @S-118', async () => {
       const created = (await harness.payload.create({
         collection: PLANS_SLUG,
         data: { ...planData({ key: 'editor-made' }), tenant: harness.tenantA.id },
@@ -290,7 +290,7 @@ describe('plans @S-092', () => {
       ).rejects.toThrow()
     })
 
-    it('does not let a tenant admin delete a plan: they archive it', async () => {
+    it('does not let a tenant admin delete a plan: they archive it @S-118', async () => {
       await expect(
         harness.payload.delete({
           collection: PLANS_SLUG,
@@ -546,7 +546,7 @@ describe('plans @S-092', () => {
   })
 
   describe('archiving', () => {
-    it('keeps an archived plan for staff and past orders, but stops new sales', async () => {
+    it('keeps an archived plan for staff and past orders, but stops new sales @S-118', async () => {
       const plan = (await harness.payload.create({
         collection: PLANS_SLUG,
         data: { ...planData({ key: 'to-archive', price: 7000 }), tenant: harness.tenantA.id },
@@ -578,6 +578,30 @@ describe('plans @S-092', () => {
       // ...and the past order still says what was bought, at the old price.
       expect(snapshot.plan).toMatchObject({ name: 'Regular listing', price: 7000 })
       expect(snapshot.total).toBe(7000)
+    })
+  })
+
+  describe('changes by a site manager', () => {
+    it('apply to new quotes and never to a past order @S-118', async () => {
+      const plan = (await harness.payload.create({
+        collection: PLANS_SLUG,
+        data: { ...planData({ key: 'reprice', price: 4000 }), tenant: harness.tenantA.id },
+        overrideAccess: true,
+      })) as QuotablePlan & { id: number }
+      const past = snapshotQuote(quote({ currency: 'VUV', plan }))
+
+      await harness.payload.update({
+        collection: PLANS_SLUG,
+        data: { price: 4500 },
+        id: plan.id,
+        overrideAccess: false,
+        user: harness.tenantAdminA as never,
+      })
+      const changed = (await harness.payload.findByID({ collection: PLANS_SLUG, id: plan.id, overrideAccess: true })) as QuotablePlan
+
+      expect(quote({ currency: 'VUV', plan: changed }).total).toBe(4500)
+      expect(past.total).toBe(4000)
+      expect(past.plan).toMatchObject({ price: 4000 })
     })
   })
 

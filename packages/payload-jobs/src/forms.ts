@@ -225,7 +225,19 @@ export type FormEmail = {
   html: string
   replyTo: string
   subject: string
+  /** Plain-text part, added by `formEmailSender` (the form builder sends HTML only). */
+  text?: string
   to: string
+}
+
+/**
+ * What the form builder really hands the hook: its type says strings, but a form row with no
+ * Reply-To, Cc or Bcc gives null or ''.
+ */
+export type FormEmailInput = Omit<FormEmail, 'bcc' | 'cc' | 'replyTo'> & {
+  bcc?: null | string
+  cc?: null | string
+  replyTo?: null | string
 }
 
 /** The tenant fields the notification needs. */
@@ -247,15 +259,25 @@ const addressOf = ({ emailFromAddress, emailFromName }: FormEmailTenant): string
  * tenant's email settings, and an email with no recipient goes to the tenant's admin address.
  * An email that already names a From keeps it, so an editor who sets one in the form keeps it.
  */
-export const withTenantSender = (emails: FormEmail[], tenant: FormEmailTenant): FormEmail[] => {
+export const withTenantSender = (emails: FormEmailInput[], tenant: FormEmailTenant): FormEmail[] => {
   const from = addressOf(tenant)
   const adminEmail = tenant.adminEmail?.trim() ?? ''
 
-  return emails.map((email) => ({
-    ...email,
-    ...(from ? { from } : {}),
-    ...(email.to?.trim() || !adminEmail ? {} : { to: adminEmail }),
-  }))
+  return emails.map((email) => {
+    // A stored form row with no Reply-To, Cc or Bcc reaches the hook as null or '', and the mail
+    // adapter reads an address out of any value that is not undefined: it threw, so the visitor's
+    // message was stored but never emailed (PJ-139). An empty header is left out instead.
+    const { bcc, cc, replyTo, ...rest } = email
+
+    return {
+      ...rest,
+      ...(bcc?.trim() ? { bcc } : {}),
+      ...(cc?.trim() ? { cc } : {}),
+      ...(replyTo?.trim() ? { replyTo } : {}),
+      ...(from ? { from } : {}),
+      ...(email.to?.trim() || !adminEmail ? {} : { to: adminEmail }),
+    } as FormEmail // the plugin's type wants replyTo; leaving it out when empty is the point
+  })
 }
 
 /** One row of a form's `emails` array, as the form builder reads it. */
@@ -263,6 +285,8 @@ export type FormNotification = {
   emailFrom?: null | string
   emailTo?: null | string
   message?: unknown
+  /** The form builder's Reply-To: an address or a `{{field}}` placeholder. */
+  replyTo?: null | string
   subject?: null | string
 }
 
@@ -275,7 +299,7 @@ const lexicalParagraph = (text: string) => ({
   version: 1,
 })
 
-const lexicalDocument = (paragraphs: string[]) => ({
+export const lexicalDocument = (paragraphs: string[]) => ({
   root: {
     children: paragraphs.map(lexicalParagraph),
     direction: null,
@@ -300,9 +324,13 @@ export const defaultFormNotification = (form: {
     .filter((field) => field && ANSWERED_KINDS.has(field.blockType ?? '') && field.name)
     .map((field) => `${field.label?.trim() || field.name}: {{${field.name}}}`)
 
+  // Replying to the notification should reach the visitor: the form's first email field.
+  const replyField = (form.fields ?? []).find((field) => field?.blockType === 'email' && field.name)
+
   return {
     emailTo: '',
     message: lexicalDocument(['A new form submission arrived.', ...answers]),
+    ...(replyField ? { replyTo: `{{${replyField.name}}}` } : {}),
     subject: form.title?.trim() || 'New form submission',
   }
 }
@@ -323,10 +351,30 @@ export type FormEmailHookArgs = {
   req: PayloadRequest
 }
 
+const FORM_ENTITIES: Record<string, string> = { '&amp;': '&', '&gt;': '>', '&lt;': '<', '&quot;': '"', '&#39;': "'" }
+
+/**
+ * The subject of a notification as plain text. The form builder fills `{{field}}` with HTML-escaped
+ * values, which is right in the body and wrong in a subject: "O'Brien" arrived as `O&#39;Brien`. It
+ * is also one line: a visitor's multi-line answer must not add headers to the message (PJ-142).
+ */
+export const plainFormSubject = (subject: string): string =>
+  subject
+    .replace(/&(?:amp|gt|lt|quot|#39);/g, (entity) => FORM_ENTITIES[entity] ?? entity)
+    .replace(/[\r\n\u2028\u2029]+/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+
+/** An address header on one line: a value from the visitor cannot start another header. */
+const oneLineHeader = (value: string): string => value.replace(/[\r\n\u2028\u2029]+/g, ' ').trim()
+
 /**
  * The form builder's `beforeEmail` hook: send each notification as the tenant that owns the
  * submission. The tenant comes from the submission row (set from the site key, never from the
- * visitor), so one CMS with many sites sends each site's mail as that site.
+ * visitor), so one CMS with many sites sends each site's mail as that site. The message is the
+ * form's own text, inside the tenant's email layout (logo, colours, footer) with a plain-text part
+ * (PJ-142, S-107). Its values are escaped by the form builder; the subject and headers are made
+ * plain, one-line text here.
  */
 export const formEmailSender =
   ({ tenantsSlug = 'tenants' }: { tenantsSlug?: string } = {}) =>
@@ -343,7 +391,28 @@ export const formEmailSender =
       overrideAccess: true,
     })) as unknown as FormEmailTenant
 
-    return withTenantSender(emails, tenant)
+    // Loaded here, not at the top: the email engine imports collections that import this file.
+    const { wrapInTenantLayout } = await import('./email-engine/send')
+
+    return Promise.all(
+      withTenantSender(emails, tenant).map(async (email) => {
+        const layout = await wrapInTenantLayout(req.payload, tenantID as number | string, email.html)
+
+        // Empty headers stay out: the mail adapter reads an address out of anything but undefined.
+        const { bcc, cc, replyTo, ...rest } = email
+
+        return {
+          ...rest,
+          ...(bcc ? { bcc: oneLineHeader(bcc) } : {}),
+          ...(cc ? { cc: oneLineHeader(cc) } : {}),
+          ...(replyTo ? { replyTo: oneLineHeader(replyTo) as string } : {}),
+          html: layout.html,
+          subject: plainFormSubject(email.subject),
+          text: layout.text,
+          to: oneLineHeader(email.to) as string,
+        } as FormEmail
+      }),
+    )
   }
 
 export type FormTurnstileOptions = {

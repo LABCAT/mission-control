@@ -67,6 +67,8 @@ export type CheckoutQuote = {
 
 export type CheckoutOutcome = {
   created: boolean
+  /** The job's status after checkout: `pending` when it waits for approval or payment before going live. */
+  jobStatus: null | string
   order: { currency: string; id: number | string; reference: null | string; status: string; total: number }
   waitingForPurchase: boolean
 }
@@ -78,8 +80,8 @@ type CmsResult = { body: null | Record<string, any>; status: number }
 const call = async (
   client: CheckoutClient,
   token: string,
-  action: 'checkout' | 'checkout/quote',
-  request: CheckoutRequest,
+  action: 'checkout' | 'checkout/plans' | 'checkout/quote',
+  request: Pick<CheckoutRequest, 'jobId'> & Partial<CheckoutRequest>,
 ): Promise<CmsResult> => {
   const response = await (client.fetch ?? fetch)(
     `${client.cmsUrl.replace(/\/$/, '')}/api/tenants/${encodeURIComponent(client.tenantSlug)}/account/${action}`,
@@ -88,7 +90,7 @@ const call = async (
         closeDate: request.closeDate || null,
         couponCode: request.couponCode || null,
         jobId: request.jobId,
-        planId: request.planId,
+        planId: request.planId ?? null,
         useCredit: request.useCredit === true,
       }),
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', 'x-site-key': client.siteKey },
@@ -137,7 +139,11 @@ export const previewCheckout = async (
   return {
     ok: true,
     quote: {
-      credits: { available: number(quote.credits?.available), used: number(quote.credits?.used) },
+      // The balance the buyer may use, even when this quote does not use one yet, so the page can offer it.
+      credits: {
+        available: Math.max(number(quote.credits?.available), number(result.body?.creditBalance)),
+        used: number(quote.credits?.used),
+      },
       currency: text(quote.currency),
       discount: number(quote.discount),
       lines: Array.isArray(quote.lines)
@@ -184,6 +190,7 @@ export const submitCheckout = async (
     ok: true,
     outcome: {
       created: result.body?.created !== false,
+      jobStatus: typeof result.body?.job?.status === 'string' ? result.body.job.status : null,
       order: {
         currency: text(order.currency),
         id: order.id,
@@ -226,4 +233,35 @@ export const CHECKOUT_NOTICES: Record<string, string> = {
   rate_limited: 'Too many attempts. Wait a minute and try again.',
   unavailable: 'Something went wrong. Try again in a few minutes.',
   view_as_blocked: 'Jobs cannot be paid for while viewing as a user.',
+}
+
+export type EligiblePlan = { currency: string; description: string; durationDays: number; id: number | string; name: string; price: number }
+
+export type EligiblePlansResult = { ok: true; plans: EligiblePlan[] } | { code: CheckoutFailure; ok: false }
+
+/**
+ * The plans this job may buy (S-036). The CMS applies the plan's category, type and volunteer
+ * rules, the same ones checkout enforces, so the page never lists a plan checkout would refuse.
+ */
+export const loadEligiblePlans = async (client: CheckoutClient, token: string, jobId: string): Promise<EligiblePlansResult> => {
+  if (!SAFE_ID.test(jobId)) return { code: 'invalid_request', ok: false }
+
+  let result: CmsResult
+  try {
+    result = await call(client, token, 'checkout/plans', { jobId })
+  } catch {
+    return { code: 'unavailable', ok: false }
+  }
+
+  const plans = result.body?.plans
+  if (result.status !== 200 || !Array.isArray(plans)) return { code: failureOf(result), ok: false }
+
+  return {
+    ok: true,
+    plans: plans.flatMap((plan: Record<string, any>) =>
+      (typeof plan.id === 'number' || typeof plan.id === 'string') && typeof plan.name === 'string' && plan.name
+        ? [{ currency: text(plan.currency), description: text(plan.description), durationDays: number(plan.durationDays), id: plan.id, name: plan.name, price: number(plan.price) }]
+        : [],
+    ),
+  }
 }

@@ -46,3 +46,30 @@ export const jobRoute = async ({
 
   return { kind: 'job', view: result.view }
 }
+
+/**
+ * What `/jobs/{a}/{b}` answers when no listing has that location and category. The first segment
+ * is a location, or the slug of a job that the old site nested things under
+ * (`/jobs/{job}/iiss-logo/`). Only a real job earns the permanent redirect to its page; anything
+ * else is a plain 404, so a typo in a category never lands on a location page it did not ask for
+ * and a dead URL is never cached as a redirect to another dead URL.
+ */
+export type ChildFallback = { kind: 'gone' } | { kind: 'not-found' } | { kind: 'redirect'; location: string }
+
+export const jobChildFallback = async ({
+  cms,
+  now,
+  siteUrl,
+  slug,
+}: {
+  cms: Parameters<typeof jobRoute>[0]['cms']
+  now?: Date
+  siteUrl?: string
+  slug: string
+}): Promise<ChildFallback> => {
+  const route = await jobRoute({ cms, now, siteUrl, slug })
+
+  if (route.kind === 'job') return { kind: 'redirect', location: `/jobs/${encodeURIComponent(slug)}` }
+
+  return { kind: route.kind }
+}

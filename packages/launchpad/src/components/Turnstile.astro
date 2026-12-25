@@ -5,7 +5,12 @@
  */
 import Field from '@labcat2020/rocketship/components/Field'
 
-import { TURNSTILE_NOSCRIPT_MESSAGE, TURNSTILE_RESPONSE_FIELD, turnstileWidgetOptions } from '../tenant/turnstile'
+import {
+  TURNSTILE_NOSCRIPT_MESSAGE,
+  TURNSTILE_RESPONSE_FIELD,
+  turnstileScriptUrl,
+  turnstileWidgetOptions,
+} from '../tenant/turnstile'
 
 type Props = {
   /** Public Turnstile site key. The secret key stays on the server. */
@@ -26,6 +31,7 @@ const { siteKey, action, language, theme, id, class: className, noscriptMessage 
 
 const widgetId = id ?? `turnstile-${action ?? 'form'}`
 const options = turnstileWidgetOptions({ action, language, siteKey, theme })
+const scriptUrl = turnstileScriptUrl()
 ---
 
 <Field class:list={['lp-turnstile', className]}>
@@ -45,54 +51,51 @@ const options = turnstileWidgetOptions({ action, language, siteKey, theme })
   </p>
 </Field>
 
-<script>
-  import { turnstileScriptUrl } from '../tenant/turnstile'
-
-  type TurnstileApi = {
-    render: (container: HTMLElement, options: Record<string, unknown>) => string
-  }
-
-  const responseField = (container: HTMLElement): HTMLInputElement | null => {
+<!--
+  Inline, not bundled (mission-control): a listing is rendered through Astro's container, which
+  has no bundle manifest, so a hoisted script would point at a source path that does not exist
+  in production and the widget would never draw. The script is the same wherever the form is.
+-->
+<script is:inline define:vars={{ scriptUrl }}>
+  const responseField = (container) => {
     const field = document.getElementById(`${container.id}-response`)
     return field instanceof HTMLInputElement ? field : null
   }
 
-  const setToken = (container: HTMLElement, token: string): void => {
+  const setToken = (container, token) => {
     const field = responseField(container)
     if (field) field.value = token
-    const error = container.parentElement?.querySelector<HTMLElement>('[data-turnstile-error]')
+    const error = container.parentElement?.querySelector('[data-turnstile-error]')
     if (error) error.hidden = token !== ''
   }
 
-  const renderWidgets = (): void => {
-    const api = (window as unknown as { turnstile?: TurnstileApi }).turnstile
+  const renderWidgets = () => {
+    const api = window.turnstile
     if (!api) return
 
-    for (const container of document.querySelectorAll<HTMLElement>('[data-turnstile-options]')) {
+    for (const container of document.querySelectorAll('[data-turnstile-options]')) {
       if (container.dataset.rendered === 'true') continue
       container.dataset.rendered = 'true'
 
-      const options = JSON.parse(container.dataset.turnstileOptions ?? '{}') as Record<
-        string,
-        unknown
-      >
+      const options = JSON.parse(container.dataset.turnstileOptions ?? '{}')
 
       api.render(container, {
         ...options,
         'error-callback': () => setToken(container, ''),
         'expired-callback': () => setToken(container, ''),
-        callback: (token: string) => setToken(container, token),
+        callback: (token) => setToken(container, token),
       })
     }
   }
 
   if (document.querySelector('[data-turnstile-options]')) {
-    const existing = (window as unknown as { turnstile?: TurnstileApi }).turnstile
-    if (existing) {
+    if (window.turnstile) {
       renderWidgets()
-    } else {
+    } else if (!window.mcTurnstileLoading) {
+      // A second widget on the page must not fetch the API twice.
+      window.mcTurnstileLoading = true
       const script = document.createElement('script')
-      script.src = turnstileScriptUrl()
+      script.src = scriptUrl
       script.async = true
       script.addEventListener('load', renderWidgets)
       document.head.append(script)

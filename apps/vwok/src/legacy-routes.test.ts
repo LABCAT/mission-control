@@ -79,4 +79,16 @@ describe('vwok legacy answers @S-350', () => {
     expect(answer('/jobs')).toBeNull()
     expect(answer('/jobs/coach-13/')).toBeNull()
   })
+
+  it('leaves /jobs/{location}/{category} to the listing route instead of redirecting it @S-014 @S-015 @S-350', () => {
+    // It was a 301 to `/jobs/port-vila`, because the shape matched a legacy job child.
+    expect(answer('/jobs/port-vila/hospitality-tourism')).toBeNull()
+    expect(answer('/jobs/port-vila/hospitality-tourism/')).toBeNull()
+    expect(answer('/jobs/port-vila/hospitality-tourism?salary=1')).toBeNull()
+  })
+
+  it('still redirects the legacy job feed and deeper children @S-350', () => {
+    expect(locationOf('/jobs/enumerator/feed/')).toBe('/jobs/enumerator')
+    expect(locationOf('/jobs/welder-2/iiss-logo/extra/')).toBe('/jobs/welder-2')
+  })
 })

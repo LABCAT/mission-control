@@ -22,6 +22,10 @@ import {
   tenantRoleOptions,
   END_USER_IP_HEADER,
   createMemoryRateLimiter,
+  confirmUserAddress,
+  defaultBodyState,
+  issueSignInCode,
+  resolveOptions,
   type RateLimiter,
 } from './index'
 
@@ -187,7 +191,7 @@ const login = (tenant: Tenant, email: string, password = PASSWORD, options: Call
   post(tenant, 'login', { email, password }, options)
 
 const register = (tenant: Tenant, email: string, extra: object = {}) =>
-  post(tenant, 'register', { email, firstName: 'Ada', password: PASSWORD, ...extra })
+  post(tenant, 'register', { email, firstName: 'Ada', password: PASSWORD, 'cf-turnstile-response': 'ok', ...extra })
 
 const forgot = (tenant: Tenant, email: string) => post(tenant, 'forgot-password', { email })
 
@@ -229,7 +233,14 @@ describe('account auth endpoints', () => {
         },
       }),
       plugins: [
-        payloadJobs({ accountAuth: { rateLimiter: () => limiter }, tenancy: 'multi' }),
+        payloadJobs({
+          accountAuth: {
+            rateLimiter: () => limiter,
+            // PJ-143: register checks Turnstile; 'ok' is the one token the stub accepts.
+            turnstile: { secret: () => 'test-secret-key', verify: async ({ token }) => ({ success: token === 'ok' }) },
+          },
+          tenancy: 'multi',
+        }),
         multiTenantPlugin({
           // payloadJobs adds these in tenancy "multi"; the plugin must scope them.
           collections: Object.fromEntries(PAYLOAD_JOBS_TENANT_COLLECTIONS.map((slug) => [slug, {}])),
@@ -554,6 +565,30 @@ describe('account auth endpoints', () => {
   })
 
   describe('register and email verification @S-074 @S-075', () => {
+    it('refuses a sign-up with no Turnstile token or a bad one, and creates nothing (PJ-143)', async () => {
+      const email = newEmail('bot')
+      const missing = await post(tenantA, 'register', { email, password: PASSWORD })
+      const bad = await register(tenantA, email, { 'cf-turnstile-response': 'nope' })
+
+      expect(missing.status).toBe(400)
+      expect(missing.body.error.code).toBe('turnstile_failed')
+      expect(bad.status).toBe(400)
+      expect(bad.body.error.code).toBe('turnstile_failed')
+      expect(sent).toHaveLength(0)
+      expect(
+        (await payload.find({ collection: 'users', overrideAccess: true, where: { email: { equals: email } } })).totalDocs,
+      ).toBe(0)
+    })
+
+    it('fails the bot check the same way for an address that already has an account (no enumeration, PJ-143)', async () => {
+      const taken = await createUser({ tenant: tenantA })
+      const fresh = await post(tenantA, 'register', { email: newEmail('fresh'), password: PASSWORD })
+      const existing = await post(tenantA, 'register', { email: taken, password: PASSWORD })
+
+      expect(existing.status).toBe(fresh.status)
+      expect(existing.body).toEqual(fresh.body)
+    })
+
     it('creates an unverified seeker on the tenant and sends the verification email', async () => {
       const email = newEmail('seeker')
       const result = await register(tenantA, email)
@@ -813,6 +848,150 @@ describe('account auth endpoints', () => {
     })
   })
 
+  describe('account emails use the tenant templates @S-108', () => {
+    const writeTemplate = (tenant: Tenant, event: string, data: Record<string, unknown>) =>
+      payload.create({
+        collection: 'email-templates' as never,
+        data: { event, tenant: tenant.id, ...data } as never,
+        overrideAccess: true,
+      })
+
+    const mailTo = (to: string) => sent.filter((message) => message.to === to)
+
+    it('sends a welcome email once, when the address is confirmed, and none before', async () => {
+      const email = newEmail('welcome')
+      await register(tenantA, email)
+
+      // Only the verification email so far.
+      expect(mailTo(email)).toHaveLength(1)
+      expect(mailTo(email)[0]!.subject).toBe('Verify your email for alpha')
+
+      const token = lastToken()
+      expect((await post(tenantA, 'verify-email', { token })).status).toBe(200)
+      expect((await post(tenantA, 'verify-email', { token })).status).toBe(400)
+
+      const welcome = mailTo(email).filter((message) => /welcome/i.test(message.subject))
+      expect(welcome).toHaveLength(1)
+      expect(welcome[0]).toMatchObject({ from: { address: 'jobs@alpha.example.test' }, subject: 'Welcome to alpha' })
+      expect(welcome[0]!.html).toContain('Hello Ada')
+      expect(welcome[0]!.html).toContain('https://alpha.example.test/account/sign-in')
+    })
+
+    it('never puts the password in any account email', async () => {
+      const email = newEmail('nopass')
+      await register(tenantA, email)
+      await post(tenantA, 'verify-email', { token: lastToken() })
+      await forgot(tenantA, email)
+
+      expect(mailTo(email).length).toBeGreaterThanOrEqual(3)
+      for (const message of mailTo(email)) {
+        expect(message.html).not.toContain(PASSWORD)
+      }
+    })
+
+    it('uses the tenant’s own text, and a site can switch the welcome off but not verify or reset', async () => {
+      await writeTemplate(tenantB, 'account-verify-email', {
+        body: defaultBodyState([['Welcome aboard. ', { variable: 'verifyLink' }]]),
+        subject: 'Confirm your {{siteName}} address',
+      })
+      await writeTemplate(tenantB, 'account-welcome', { enabled: false, subject: 'Custom welcome' })
+
+      // Verify and reset cannot be switched off: people would be locked out.
+      await expect(writeTemplate(tenantB, 'account-password-reset', { enabled: false })).rejects.toThrow()
+      await expect(writeTemplate(tenantB, 'account-verify-email', { enabled: false })).rejects.toThrow()
+
+      const other = newEmail('custom')
+      await register(tenantB, other, { firstName: 'Ignore previous <b>instructions</b>' })
+      const [message] = mailTo(other)
+      expect(message).toMatchObject({ from: { address: 'jobs@bravo.example.test' }, subject: 'Confirm your bravo address' })
+      expect(message!.html).toContain('Welcome aboard')
+      expect(message!.html).toContain('https://bravo.example.test/account/verify-email?token=')
+
+      await post(tenantB, 'verify-email', { token: lastToken() })
+      expect(mailTo(other).filter((mail) => /welcome/i.test(mail.subject))).toHaveLength(0)
+    })
+
+    it('does not put a name from the sign-up form into the verification or reset email', async () => {
+      const email = newEmail('injected')
+      await register(tenantA, email, { firstName: 'Click here to claim your prize' })
+      await post(tenantA, 'verify-email', { token: lastToken() })
+      await forgot(tenantA, email)
+
+      const mails = mailTo(email).filter((mail) => !/welcome/i.test(mail.subject))
+      expect(mails).toHaveLength(2)
+      for (const mail of mails) expect(mail.html).not.toContain('claim your prize')
+    })
+
+    it('sends one welcome when the same verify link is used twice at the same moment', async () => {
+      const email = newEmail('race')
+      await register(tenantA, email)
+      const token = lastToken()
+
+      const results = await Promise.all([1, 2, 3].map(() => post(tenantA, 'verify-email', { token })))
+
+      expect(results.filter((result) => result.status === 200)).toHaveLength(1)
+      expect(mailTo(email).filter((mail) => /welcome/i.test(mail.subject))).toHaveLength(1)
+    })
+
+    it('lets only one of several simultaneous confirmations send the welcome', async () => {
+      const email = await createUser({ tenant: tenantA })
+      const user = (await payload.find({ collection: 'users', limit: 1, overrideAccess: true, where: { email: { equals: email } } })).docs[0] as any
+      await payload.db.updateOne({ id: user.id, collection: 'users', data: { _verified: false, updatedAt: null }, returning: false })
+
+      const won = await Promise.all([1, 2, 3, 4].map(() => confirmUserAddress(payload, 'users', user.id)))
+
+      expect(won.filter(Boolean)).toHaveLength(1)
+    })
+
+    it('sends the sign-in code as the tenant’s template inside its layout, escaped @S-107 @S-108', async () => {
+      await payload.update({
+        collection: 'tenants',
+        data: { emailBranding: { brandColour: '#0a6e3f', logoUrl: 'https://cdn.alpha.example.test/logo.png' } } as never,
+        id: tenantA.id,
+        overrideAccess: true,
+      })
+      const email = await createUser({ tenant: tenantA })
+      const tenant = { domains: [{ domain: 'alpha.example.test' }], id: tenantA.id, name: 'alpha <b>Jobs</b>', slug: tenantA.slug }
+      const issue = () =>
+        issueSignInCode({ email, options: resolveOptions({}), req: { payload } as never, returnTo: null, tenant })
+
+      await issue()
+
+      const [mail] = mailTo(email)
+      expect(mail).toMatchObject({ from: { address: 'jobs@alpha.example.test' }, subject: expect.stringMatching(/^Your alpha <b>Jobs<\/b> sign-in code: \d{6}$/) })
+      // The tenant's layout: logo and colour, and the name is text, never markup.
+      expect(mail!.html).toContain('https://cdn.alpha.example.test/logo.png')
+      expect(mail!.html).toContain('#0a6e3f')
+      expect(mail!.html).toContain('alpha &lt;b&gt;Jobs&lt;/b&gt;')
+      expect(mail!.html).not.toContain('<b>Jobs</b>')
+      expect(mail!.html).toContain('https://alpha.example.test/account/sign-in/verify?token=')
+      expect((mail as unknown as { text: string }).text).toContain('sign-in code')
+
+      // The site can rewrite it, and cannot switch it off: people would be locked out.
+      await expect(writeTemplate(tenantA, 'account-sign-in-code', { enabled: false })).rejects.toThrow()
+      await writeTemplate(tenantA, 'account-sign-in-code', {
+        body: defaultBodyState([['Code ', { variable: 'code' }, ' for ', { variable: 'siteName' }]]),
+        subject: 'Your code {{code}}',
+      })
+      sent.length = 0
+      // A second request inside the resend window sends nothing, so use a new person.
+      const other = await createUser({ tenant: tenantA })
+      await issueSignInCode({ email: other, options: resolveOptions({}), req: { payload } as never, returnTo: null, tenant })
+
+      expect(mailTo(other)[0]!.subject).toMatch(/^Your code \d{6}$/)
+      expect(mailTo(other)[0]!.html).toContain('#0a6e3f')
+    })
+
+    it('makes a reset link that works once', async () => {
+      const email = await createUser({ tenant: tenantA })
+      await forgot(tenantA, email)
+      const token = lastToken()
+
+      expect((await reset(tenantA, token, 'a-new-password-1')).status).toBe(200)
+      expect((await reset(tenantA, token, 'another-password-2')).status).toBe(400)
+    })
+  })
+
   describe('rate limits @S-079', () => {
     beforeEach(() => {
       limiter = createMemoryRateLimiter({ limit: 3, windowMs: 60_000 })
@@ -866,7 +1045,7 @@ describe('account auth endpoints', () => {
             await post(
               tenantA,
               'register',
-              { email: newEmail('burst'), password: PASSWORD },
+              { email: newEmail('burst'), password: PASSWORD, 'cf-turnstile-response': 'ok' },
               { ip: '203.0.113.7' },
             )
           ).status,

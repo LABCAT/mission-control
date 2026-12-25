@@ -23,7 +23,7 @@ import {
   type MissionControlUser,
   type TenantRole,
 } from '../access'
-import { APPROVE_JOB_BUTTON_COMPONENT_PATH } from '../admin'
+import { APPROVE_JOB_BUTTON_COMPONENT_PATH, INVOICE_JOB_BUTTON_COMPONENT_PATH, REJECT_JOB_BUTTON_COMPONENT_PATH } from '../admin'
 import { idsOf, resultingTenantID, submitsTenant, tenantIDOf } from '../catalog'
 import { jobLogField, jobStatusLog } from '../job-log'
 import { JOB_SEARCH_TEXT_FIELD, jobSearchText } from '../job-search-text'
@@ -41,6 +41,7 @@ import {
   type JobStatus,
 } from '../job-status'
 import { jobPlacementsField } from '../placements'
+import { sanitiseRichText } from '../rich-text-safe'
 import { seoFields, SEO_TAB_LABEL } from '../seo-fields'
 import { assertPlanAllowsJob, PricingError, type QuoteJob } from '../pricing'
 import { loadTenantDoc } from '../tenant-doc'
@@ -63,6 +64,18 @@ import { validateUrl } from './organisations'
  * for by more than one order, and each order lists its jobs (`orders.jobs`). `createdBy` is the
  * member who posted it, for audit: the job itself belongs to the organisation.
  */
+
+
+/** A rejection (S-116) is cleared once the job is submitted or published again. */
+const clearRejectionOnResubmit: CollectionBeforeChangeHook = ({ data, originalDoc }) => {
+  const status = (data as { status?: string }).status
+  if ((status === 'pending' || status === 'published') && (originalDoc as { status?: string } | undefined)?.status !== status) {
+    ;(data as Record<string, unknown>).rejectionReason = null
+    ;(data as Record<string, unknown>).rejectedAt = null
+  }
+
+  return data
+}
 
 export const JOBS_SLUG = 'jobs'
 
@@ -631,7 +644,7 @@ export const jobsCollection = ({
   const privateRead = jobPrivateFieldRead(tenantScoped)
 
   const descriptionField: Field = richTextDescription
-    ? { name: 'description', type: 'richText', localized: true }
+    ? { name: 'description', type: 'richText', hooks: { beforeChange: [({ value }) => sanitiseRichText(value)] }, localized: true } // S-027: no unsafe links stored
     : { name: 'description', type: 'textarea', localized: true }
   const jobDescriptionPdf: Field | null = documentsSlug
     ? {
@@ -683,6 +696,15 @@ export const jobsCollection = ({
     },
     { name: 'publishedAt', type: 'date', access: staffWrite, index: true, admin: { position: 'sidebar' } },
     { name: 'expiresAt', type: 'date', access: staffWrite, index: true, admin: { position: 'sidebar' } },
+    // mission-control: why a site manager rejected the job (S-116). Set by the Reject action, shown
+    // to the employer while the job is a draft again, and cleared when it is submitted again.
+    {
+      name: 'rejectionReason',
+      type: 'textarea',
+      access: staffWrite,
+      admin: { description: 'Set by Reject. The employer sees it until they submit again.', position: 'sidebar', readOnly: true },
+    },
+    { name: 'rejectedAt', type: 'date', access: staffWrite, admin: { position: 'sidebar', readOnly: true } },
     {
       name: 'organisation',
       type: 'relationship',
@@ -870,7 +892,7 @@ export const jobsCollection = ({
     admin: {
       // The site manager's Approve button (PJ-32). It shows itself only for a pending job and
       // a site manager of its tenant; the endpoint checks again.
-      components: { edit: { beforeDocumentControls: [{ path: APPROVE_JOB_BUTTON_COMPONENT_PATH }] } },
+      components: { edit: { beforeDocumentControls: [{ path: APPROVE_JOB_BUTTON_COMPONENT_PATH }, { path: REJECT_JOB_BUTTON_COMPONENT_PATH }, { path: INVOICE_JOB_BUTTON_COMPONENT_PATH }] } },
       defaultColumns: ['title', 'organisation', 'status', 'publishedAt', 'expiresAt'],
       group: 'Job board',
       useAsTitle: 'title',
@@ -886,6 +908,7 @@ export const jobsCollection = ({
         jobPlanAllowsJobWith(slugs),
         jobOrderMatchesOrganisation(slugs),
         protectJobViews,
+        clearRejectionOnResubmit,
         jobStatusLog(({ data, originalDoc, req }) =>
           jobActorFor(userOf(req), resultingTenantID(data, originalDoc), tenantScoped),
         ),

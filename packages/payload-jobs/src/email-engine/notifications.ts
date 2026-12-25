@@ -56,6 +56,10 @@ export type NotificationContext = {
   organisationName?: null | string
   /** The organisation's owner. */
   owner?: null | Person
+  /** The job's page in the CMS admin, for the emails a site manager gets (PJ-143). */
+  adminJobUrl?: null | string
+  /** The tenant's public site, with no trailing slash: the base of every link an employer is sent (PJ-143). */
+  siteUrl?: null | string
   /** Public link for the job or the page, when the host knows it. */
   url?: null | string
 }
@@ -137,6 +141,9 @@ export const changedJobKeys = (doc: Doc, previous: Doc): string[] => {
 
 export const jobContentChanged = (doc: Doc, previous: Doc): boolean => changedJobKeys(doc, previous).length > 0
 
+/** A link on the tenant's site, or '' when the tenant has no site address (the email then has no link). */
+const siteLink = (ctx: NotificationContext, path: string): string => (ctx.siteUrl ? `${ctx.siteUrl}${path}` : '')
+
 export type JobChange = {
   /** The save came from the system (checkout, approval, view counting), not an editor. */
   system?: boolean
@@ -161,16 +168,23 @@ export const planJobEmails = (
     tenant: doc.tenant,
     title: str(doc.title),
   }
+  const id = encodeURIComponent(String(doc.id))
+  const slug = str(doc.slug)
+  // Where each reader goes (PJ-143): an employer to their own job in the account (a job still waiting
+  // is not public yet), a site manager to the job in the admin, and everyone to the public page once live.
+  const accountJob = siteLink(ctx, `/account/jobs/${id}/preview`)
+  const publicJob = slug ? siteLink(ctx, `/jobs/${encodeURIComponent(slug)}`) : accountJob
+  const adminJob = ctx.adminJobUrl ?? ''
   const out: NotificationEvent[] = []
 
   if (status === 'pending' && before !== 'pending') {
     const withOrder = { ...base, ...orderVariables(ctx.order) }
     const key = `job-submitted:${String(doc.id)}`
     for (const to of ownerAddresses(ctx.employer ?? ctx.owner, ctx, true)) {
-      out.push({ doc: { ...withOrder, employerEmail: to }, event: 'job-submitted', key: `${key}:${to}`, linked, to })
+      out.push({ doc: { ...withOrder, employerEmail: to, jobUrl: accountJob }, event: 'job-submitted', key: `${key}:${to}`, linked, to })
     }
     if (ctx.adminEmail) {
-      out.push({ doc: { ...withOrder, adminEmail: ctx.adminEmail }, event: 'job-submitted-admin', key: `${key}:admin`, linked, to: ctx.adminEmail })
+      out.push({ doc: { ...withOrder, adminEmail: ctx.adminEmail, jobUrl: adminJob }, event: 'job-submitted-admin', key: `${key}:admin`, linked, to: ctx.adminEmail })
     }
   } else if (status === 'published' && before !== 'published') {
     // Published in the same action as the submission (a trusted employer, paid by credit):
@@ -178,9 +192,22 @@ export const planJobEmails = (
     // An invoice-eligible organisation's billing address is told too, like on submission.
     for (const to of ownerAddresses(ctx.employer ?? ctx.owner, ctx, true)) {
       out.push({
-        doc: { ...base, employerEmail: to },
+        doc: { ...base, employerEmail: to, jobUrl: publicJob },
         event: 'job-approved',
         key: `job-approved:${String(doc.id)}:${to}`,
+        linked,
+        to,
+      })
+    }
+  } else if (status === 'draft' && before === 'pending' && str(doc.rejectionReason)) {
+    // A site manager sent it back (S-116): the employer gets the reason and a link to fix and resubmit.
+    // `rejectedAt` makes a second rejection of the same job its own email.
+    const edit = siteLink(ctx, `/account/jobs/${id}/edit`)
+    for (const to of ownerAddresses(ctx.employer ?? ctx.owner, ctx, true)) {
+      out.push({
+        doc: { ...base, employerEmail: to, jobUrl: edit, rejectionReason: str(doc.rejectionReason) },
+        event: 'job-rejected',
+        key: `job-rejected:${String(doc.id)}:${str(doc.rejectedAt)}:${to}`,
         linked,
         to,
       })
@@ -204,7 +231,7 @@ export const planJobEmails = (
     jobContentChanged(doc, previous)
   ) {
     out.push({
-      doc: { ...base, adminEmail: ctx.adminEmail },
+      doc: { ...base, adminEmail: ctx.adminEmail, jobUrl: adminJob },
       event: 'job-edited-pending',
       // An edit is its own transition: each distinct save may notify, so key by the save time.
       key: `job-edited-pending:${String(doc.id)}:${str(doc.updatedAt)}`,
@@ -424,6 +451,21 @@ const ownerOf = async (req: PayloadRequest, options: NotificationHookOptions, or
   return personOf(docs[0])
 }
 
+/**
+ * The tenant's public site: its first domain, never request input (the rule the account emails use,
+ * `tenantSiteURL`). Not imported from there because account-auth loads the email engine.
+ */
+const siteUrlOf = (tenant: Doc | null): null | string => {
+  const rows = Array.isArray(tenant?.domains) ? (tenant.domains as { domain?: unknown }[]) : []
+  const raw = rows.map((row) => (typeof row?.domain === 'string' ? row.domain.trim() : '')).find(Boolean)
+  if (!raw) return null
+
+  const host = raw.replace(/^https?:\/\//, '').replace(/\/+$/, '')
+  const local = /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host)
+
+  return `${local ? 'http' : 'https'}://${host}`
+}
+
 const loadContext = async (
   req: PayloadRequest,
   options: NotificationHookOptions,
@@ -456,6 +498,7 @@ const loadContext = async (
       : null,
     organisationName: typeof organisation?.name === 'string' ? organisation.name : null,
     owner,
+    siteUrl: siteUrlOf(tenant),
   }
 }
 
@@ -510,6 +553,9 @@ export const jobNotificationHook =
         organisationID: idOf(doc.organisation),
         tenantID: tenantOf(options, doc),
       })
+      // The admin link points at this CMS (the configured server URL, else the request's own origin).
+      const origin = (req.payload.config.serverURL || new URL(req.url ?? 'http://localhost').origin).replace(/\/$/, '')
+      ctx.adminJobUrl = `${origin}/admin/collections/${options.jobsSlug}/${encodeURIComponent(String(doc.id))}`
       const planned = planJobEmails(doc, previous, ctx, { system: context?.[JOB_SYSTEM_CONTEXT] === true })
       // One email per action: a job published in the request that submitted it, or that an order
       // being paid released, adds nothing.

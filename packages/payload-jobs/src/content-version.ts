@@ -13,6 +13,7 @@ import {
   type ContentVersionStore,
 } from '@mission-control/content-cache'
 
+import { afterCommit } from './after-commit'
 import { tenantIDOf } from './catalog'
 import { JOB_VIEWS_CONTEXT } from './collections/jobs'
 
@@ -91,15 +92,57 @@ const tenantSlug = async (
   return tenant?.slug ?? null
 }
 
-/** Bump each scope to a new version; the store is the only place a version lives. */
+/**
+ * Forget a tenant's remembered slug so the next write looks it up again. A renamed or deleted
+ * tenant must not keep answering with its old slug: later writes would bump only the old scope.
+ * It runs again after the commit, so a lookup made in between cannot re-cache a slug that rolled back.
+ */
+const forgetTenantSlug = async (req: PayloadRequest, doc: unknown): Promise<void> => {
+  const id = (doc as { id?: number | string } | null | undefined)?.id
+  if (id === undefined || id === null) return
+
+  const forget = async () => {
+    siteSlugs.get(req.payload)?.delete(String(id))
+  }
+  await forget()
+  await afterCommit(req, forget)
+}
+
+/** How many times a failed bump is tried, and the pause before each retry. */
+const BUMP_ATTEMPTS = 3
+const BUMP_RETRY_DELAY_MS = 50
+
+/**
+ * Bump each scope to a new version; the store is the only place a version lives. The bump waits for
+ * the write's transaction to commit (see `afterCommit`): a version published before its rows are
+ * readable would let a page cached in the gap pin old content for the edge TTL.
+ */
 const bumpScopes = async (
+  req: PayloadRequest,
   options: ContentVersionOptions,
   scopes: readonly string[],
 ): Promise<void> => {
   try {
-    await bumpContentVersions(await options.store(), scopes, { nextVersion: options.nextVersion })
+    await afterCommit(req, async () => {
+      try {
+        const store = await options.store()
+        if (!store) return
+
+        // A scope whose KV write fails keeps its old version, and its pages stay cached for the
+        // full edge TTL. So each failed scope is tried again a few times, which bounds the
+        // staleness to the retries, not to seven days.
+        let remaining = [...new Set(scopes)]
+        for (let attempt = 1; attempt <= BUMP_ATTEMPTS && remaining.length > 0; attempt += 1) {
+          if (attempt > 1) await new Promise((resolve) => setTimeout(resolve, BUMP_RETRY_DELAY_MS * (attempt - 1)))
+          const bumped = await bumpContentVersions(store, remaining, { nextVersion: options.nextVersion })
+          remaining = remaining.filter((scope) => !(scope in bumped))
+        }
+      } catch {
+        // The binding getter threw: a missed bump is stale pages until the TTL, never a failed save.
+      }
+    })
   } catch {
-    // The binding getter threw: a missed bump is stale pages until the TTL, never a failed save.
+    // Queuing must never fail the content write that triggered it.
   }
 }
 
@@ -130,7 +173,7 @@ const bumpDocScopes = async (
   const ids = [...new Set([docTenantID(doc), docTenantID(previous)].filter((id) => id !== null).map(String))]
   const slugs = await Promise.all(ids.map((id) => tenantSlug(req, tenantsSlug, id)))
 
-  await bumpScopes(options, [...slugs.filter((slug): slug is string => Boolean(slug)), ALL_CONTENT_SCOPE])
+  await bumpScopes(req, options, [...slugs.filter((slug): slug is string => Boolean(slug)), ALL_CONTENT_SCOPE])
 }
 
 /**
@@ -213,16 +256,18 @@ export const withContentVersionHooks = (
  */
 export const tenantContentVersionHook =
   (options: ContentVersionOptions): CollectionAfterChangeHook =>
-  async ({ doc, previousDoc }) => {
-    await bumpScopes(options, tenantScopes(doc, previousDoc))
+  async ({ doc, previousDoc, req }) => {
+    await forgetTenantSlug(req, doc)
+    await bumpScopes(req, options, tenantScopes(doc, previousDoc))
     return doc
   }
 
 /** The same for a tenant delete. */
 export const tenantContentVersionDeleteHook =
   (options: ContentVersionOptions): CollectionAfterDeleteHook =>
-  async ({ doc }) => {
-    await bumpScopes(options, tenantScopes(doc, null))
+  async ({ doc, req }) => {
+    await forgetTenantSlug(req, doc)
+    await bumpScopes(req, options, tenantScopes(doc, null))
     return doc
   }
 
@@ -249,8 +294,8 @@ export const withGlobalContentVersions = (
     ...global.hooks,
     afterChange: [
       ...(global.hooks?.afterChange ?? []),
-      async ({ doc }) => {
-        await bumpScopes(options, [options.siteScope ?? 'default', ALL_CONTENT_SCOPE])
+      async ({ doc, req }) => {
+        await bumpScopes(req, options, [options.siteScope ?? 'default', ALL_CONTENT_SCOPE])
         return doc
       },
     ],

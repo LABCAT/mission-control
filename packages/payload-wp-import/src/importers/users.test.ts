@@ -249,6 +249,13 @@ describe('the users and organisations importers @S-130', () => {
     expect(store.organisations!.find((doc) => doc.legacyId === 13)?.type).toBe('recruiter')
   })
 
+  it('keeps the legacy trusted flag on the field that publishes jobs before payment @S-067', async () => {
+    const { store } = await run(false)
+
+    expect(store.organisations!.find((doc) => doc.legacyId === 2)).toMatchObject({ canPayByInvoice: true, trusted: true })
+    expect(store.organisations!.find((doc) => doc.legacyId === 6)).toMatchObject({ canPayByInvoice: false, trusted: false })
+  })
+
   it('makes pages private when the tenant asks not to keep legacy visibility', async () => {
     const { store } = await run(false, createFakePayload(), { keepPageVisibility: false })
     const resort = store.organisations!.find((doc) => doc.legacyId === 2)

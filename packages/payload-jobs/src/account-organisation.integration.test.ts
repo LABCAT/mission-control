@@ -1,9 +1,14 @@
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+
 import { createPayloadRequest, type CollectionConfig, type Field } from 'payload'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { superAdminAccess, type MissionControlUser } from './access'
 import { accountJobsEndpoints } from './account-jobs'
 import { locationsCollection } from './collections/locations'
+import { mediaOwnerFieldAccess, setMediaOwner } from './media-access'
 import { organisationField, organisationRoleField, organisationsCollection } from './collections/organisations'
 import { generateSiteKey } from './site-keys'
 import { bootTestPayload, type TestHarness } from './test'
@@ -22,6 +27,21 @@ const SiteKeys: CollectionConfig = {
   versions: false,
 }
 
+/** The tenant's media, as `apps/cms` has it: images with a tenant and an owning organisation (PJ-135). */
+const Media: CollectionConfig = {
+  slug: 'media',
+  access: { read: () => true },
+  fields: [
+    { name: 'alt', type: 'text', required: true },
+    { name: 'organisation', type: 'relationship', access: { create: mediaOwnerFieldAccess, update: mediaOwnerFieldAccess }, relationTo: 'organisations' },
+  ],
+  hooks: { beforeChange: [setMediaOwner] },
+  upload: { mimeTypes: ['image/*'], staticDir: mkdtempSync(path.join(tmpdir(), 'mc-media-')) },
+}
+
+/** A 1x1 PNG, and the first bytes of a JPEG and a PDF for the type checks. */
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
+
 const userFields: Field[] = [organisationField(), organisationRoleField()]
 const tenantFields: Field[] = [
   { name: 'currency', type: 'text' },
@@ -37,7 +57,7 @@ describe('account organisation profile endpoint', () => {
   let keyA = ''
   let keyB = ''
 
-  const endpoints = accountJobsEndpoints()
+  const endpoints = accountJobsEndpoints({ mediaSlug: 'media' })
   const endpoint = (method: 'get' | 'post') =>
     endpoints.find((entry) => entry.path === '/:slug/account/organisation' && entry.method === method)!
 
@@ -75,9 +95,30 @@ describe('account organisation profile endpoint', () => {
     return { body: (await response.json()) as Record<string, any>, headers: response.headers, status: response.status }
   }
 
+  const upload = async (
+    kind: 'cover' | 'logo',
+    file: File | null,
+    { method = 'post', user = users.owner as null | User }: { method?: 'delete' | 'post'; user?: null | User } = {},
+  ) => {
+    const form = new FormData()
+    if (file) form.set(kind, file)
+    const headers = new Headers({ 'x-site-key': keyA, 'content-length': String(file ? file.size + 200 : 0) })
+    const req = await createPayloadRequest({
+      payload: harness.payload,
+      req: { formData: async () => form, headers, routeParams: { slug: harness.tenantA.slug } } as never,
+      user: user as never,
+    })
+    const found = endpoints.find((entry) => entry.path === `/:slug/account/organisation/${kind}` && entry.method === method)!
+    const response = (await found.handler(req)) as Response
+    return { body: (await response.json()) as Record<string, any>, status: response.status }
+  }
+
+  const mediaRow = async (id: number): Promise<Doc | null> =>
+    (await harness.payload.findByID({ collection: 'media' as never, depth: 0, disableErrors: true, id, ...system })) as unknown as Doc | null
+
   beforeAll(async () => {
     harness = await bootTestPayload({
-      collections: [organisationsCollection({ mediaSlug: null }), locationsCollection({ requireTenant: true })],
+      collections: [Media, organisationsCollection({ mediaSlug: 'media' }), locationsCollection({ requireTenant: true })],
       globalCollections: [SiteKeys],
       tenantData: (which) => ({ currency: 'VUV', organisationPagesNeedApproval: which === 'A', timezone: 'Pacific/Efate' }),
       tenantFields,
@@ -270,5 +311,77 @@ describe('account organisation profile endpoint', () => {
     const after = await stored(orgs.brew.id)
     expect({ billingEmail: after.billingEmail, name: after.name, updatedAt: after.updatedAt }).toEqual({ billingEmail: before.billingEmail, name: before.name, updatedAt: before.updatedAt })
     expect((await call('get', { user: viewing })).status).toBe(200)
+  })
+
+  it('lets the owner upload a logo and a cover that their organisation owns, and shows them @S-059', async () => {
+    const logo = await upload('logo', new File([PNG], 'brew logo.png', { type: 'image/png' }))
+    expect(logo.status).toBe(200)
+    expect(logo.body.organisation.logo.url).toContain('/api/media/file/')
+
+    const row = await stored(orgs.brew.id)
+    const file = await mediaRow(row.logo)
+    expect(file).toMatchObject({ alt: 'Brew Co logo', mimeType: 'image/png' })
+    // Owned by the caller's own organisation and tenant, whatever the request said (PJ-135).
+    expect(String(file!.organisation)).toBe(String(orgs.brew.id))
+    expect(String(file!.tenant)).toBe(String(harness.tenantA.id))
+
+    const cover = await upload('cover', new File([PNG], 'cover.png', { type: 'image/png' }))
+    expect(cover.status).toBe(200)
+    const shown = await call('get')
+    expect(shown.body.organisation.logo.url).toBe(logo.body.organisation.logo.url)
+    expect(shown.body.organisation.cover.url).toBe(cover.body.organisation.cover.url)
+  })
+
+  it('replaces a logo by deleting the owned file it replaces, and leaves one it does not own @S-059', async () => {
+    const before = (await stored(orgs.brew.id)).logo as number
+    const replaced = await upload('logo', new File([PNG], 'second.png', { type: 'image/png' }))
+    expect(replaced.status).toBe(200)
+    expect(await mediaRow(before)).toBeFalsy()
+    const current = (await stored(orgs.brew.id)).logo as number
+    expect(current).not.toBe(before)
+
+    // A file staff set, with no owner, is replaced on the organisation but never deleted by the owner.
+    const staffFile = (await harness.payload.create({
+      collection: 'media' as never,
+      data: { alt: 'Staff logo', tenant: harness.tenantA.id } as never,
+      file: { data: PNG, mimetype: 'image/png', name: 'staff.png', size: PNG.length },
+      ...system,
+    })) as unknown as Doc
+    await harness.payload.update({ collection: 'organisations', data: { logo: staffFile.id } as never, id: orgs.brew.id, ...system })
+    await upload('logo', new File([PNG], 'third.png', { type: 'image/png' }))
+    expect(await mediaRow(staffFile.id)).toBeTruthy()
+  })
+
+  it('removes the logo, and refuses a bad file, a colleague, another organisation and a view-as session @S-059', async () => {
+    const png = new File([PNG], 'ok.png', { type: 'image/png' })
+    const fake = new File([Buffer.from('<svg onload="alert(1)"/>')], 'logo.png', { type: 'image/png' })
+    const svg = new File([Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>')], 'logo.svg', { type: 'image/svg+xml' })
+    const big = new File([Buffer.alloc(5 * 1024 * 1024 + 1)], 'big.png', { type: 'image/png' })
+    for (const file of [fake, svg, big]) {
+      const refused = await upload('logo', file)
+      expect(refused.status).toBe(400)
+      expect(refused.body.error).toMatchObject({ code: 'invalid_organisation', problems: [{ field: 'logo' }] })
+    }
+    expect((await upload('logo', null)).status).toBe(400)
+
+    const logoBefore = (await stored(orgs.brew.id)).logo
+    for (const user of [users.member, users.seeker, null]) {
+      expect([401, 403]).toContain((await upload('logo', png, { user })).status)
+    }
+    const viewing = { ...users.owner, _viewAs: { by: 1, expiresAt: Date.now() + 60_000, sid: 'v', tenant: harness.tenantA.id } } as unknown as User
+    expect((await upload('logo', png, { user: viewing })).status).toBe(403)
+    expect((await upload('logo', png, { method: 'delete', user: viewing })).status).toBe(403)
+    expect((await stored(orgs.brew.id)).logo).toBe(logoBefore)
+
+    // The other organisation's owner changes their own, never Brew's.
+    const bank = await upload('logo', png, { user: users.stranger })
+    expect(bank.status).toBe(200)
+    expect((await stored(orgs.brew.id)).logo).toBe(logoBefore)
+    expect(String((await mediaRow((await stored(orgs.bank.id)).logo))!.organisation)).toBe(String(orgs.bank.id))
+
+    const removed = await upload('logo', null, { method: 'delete' })
+    expect(removed.status).toBe(200)
+    expect(removed.body.organisation.logo).toBeNull()
+    expect((await stored(orgs.brew.id)).logo ?? null).toBeNull()
   })
 })

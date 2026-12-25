@@ -26,8 +26,21 @@ import {
   type FormsOptions,
 } from './forms'
 import { withViewAs } from './view-as'
-import { DASHBOARD_COMPONENT_PATH, type SiteManagerAdminOptions } from './admin'
-import { approveJobEndpoint, releaseJobsOnSettle } from './approval'
+import {
+  DASHBOARD_COMPONENT_PATH,
+  HELP_NAV_LINK_COMPONENT_PATH,
+  HELP_VIEW_COMPONENT_PATH,
+  HELP_VIEW_PATH,
+  type SiteManagerAdminOptions,
+} from './admin'
+import { raiseJobOrderEndpoint } from './admin-posting'
+import { approveJobEndpoint, rejectJobEndpoint, releaseJobsOnSettle } from './approval'
+import {
+  AUDIT_ACTIONS,
+  auditMarkPaid,
+  withAuditedDeletes,
+  withAuditedRoleChanges,
+} from './audit-actions'
 import { accountCheckoutEndpoints, jobCheckoutEndpoint, type PurchaseRightsCheck } from './checkout'
 import { jobActionEndpoints } from './job-actions'
 import type { LocationsOptions } from './collections/locations'
@@ -106,7 +119,7 @@ import { taxonomyCollections } from './taxonomies'
 import { jobLifecycleHook, orderEventHook } from './plug-points/gate'
 import { createPayloadJobsRegistry } from './plug-points/payload-jobs-registry'
 import { jobBoardAddOnsField } from './plug-points/tenant-field'
-import { jobBoardSettingsGlobal, jobBoardTenantFields } from './tenancy'
+import { jobBoardMultiTenantFields, jobBoardSettingsGlobal, jobBoardTenantFields } from './tenancy'
 import { withSiteManagerNav } from './admin/nav'
 import { tenantSettingsEndpoint } from './tenant-settings'
 import { jobViewEndpoint, type JobViewOptions } from './views'
@@ -114,6 +127,7 @@ import { jobViewEndpoint, type JobViewOptions } from './views'
 export * from './access'
 export * from './admin'
 export * from './account-auth'
+export * from './auth-emails'
 export * from './seeker-account'
 export * from './account-jobs'
 export * from './anonymise-user'
@@ -133,6 +147,7 @@ export * from './collections/site-settings'
 export * from './coupons'
 export * from './credit-settings'
 export * from './credits'
+export * from './account-verified'
 export * from './email'
 export * from './email-engine'
 export * from './forms'
@@ -149,12 +164,15 @@ export * from './collections/jobs'
 export * from './collections/applications'
 export * from './collections/saved-jobs'
 export * from './saved-jobs-endpoints'
+export * from './admin-posting'
 export * from './approval'
 export * from './job-log'
 export * from './job-actions'
 export * from './job-search-text'
 export * from './job-status'
 export { addLocalDays, endOfLocalDayAfter, validTimeZone } from './local-time'
+export * from './job-form-settings'
+export * from './job-listing-settings'
 export * from './publication'
 export * from './publication-settings'
 export * from './account-sessions'
@@ -177,6 +195,7 @@ export * from './seed/vanuatu'
 export * from './seo-fields'
 export * from './slugs'
 export * from './job-files-access'
+export * from './media-access'
 export * from './site-keys'
 export * from './tenant-settings'
 export * from './system-pages'
@@ -541,7 +560,7 @@ const jobBoardPlugin =
       ...config,
       collections: config.collections?.map((collection) =>
         collection.slug === usersSlug
-          ? withSavedJobsCleanup(
+          ? withAuditedRoleChanges(withSavedJobsCleanup(
               withPersonalDataRemoval(
                 withOrganisationField(
                   withLegacyPasswords(collection),
@@ -557,7 +576,7 @@ const jobBoardPlugin =
                 },
               ),
               { field: 'user', savedJobsSlug: slugs.savedJobs },
-            )
+            ))
           : collection,
       ),
     }
@@ -673,7 +692,7 @@ const jobBoardPlugin =
         // mission-control: "Merge organisations" for site managers (PJ-29).
         ...added.map((collection) =>
           collection.slug === slugs.organisations
-            ? withMergeOrganisations(collection, { slugs, usersSlug })
+            ? withAuditedDeletes(withMergeOrganisations(collection, { slugs, usersSlug }), AUDIT_ACTIONS.organisationDelete)
             : collection,
         ),
       ],
@@ -730,6 +749,8 @@ const jobBoardPlugin =
                   ? 'documents'
                   : null
                 : options.documentsSlug,
+            // Where the owner's logo and cover are stored (S-059); none, no upload.
+            mediaSlug,
             slugs,
             tenantsSlug,
             usersSlug: accountUsersSlug,
@@ -769,7 +790,7 @@ const jobBoardPlugin =
                 ...accountEndpoints,
                 ...formSubmissionEndpoints,
               ],
-              fields: [...collection.fields, ...jobBoardTenantFields, addOnsField],
+              fields: [...collection.fields, ...jobBoardTenantFields, ...jobBoardMultiTenantFields, addOnsField],
               hooks: {
                 ...collection.hooks,
                 // A new site starts with its four system pages (PJ-103).
@@ -972,6 +993,19 @@ const jobBoardPlugin =
       endpoints: [
         ...(Array.isArray(baseJobs.endpoints) ? baseJobs.endpoints : []),
         approveJobEndpoint({ slugs, tenantScoped: tenancy === 'multi' }),
+        rejectJobEndpoint({ slugs, tenantScoped: tenancy === 'multi' }),
+        // A site manager's post is billed (S-046): POST /api/<jobs>/:id/invoice raises its order.
+        raiseJobOrderEndpoint({
+          couponsEnabled: features.coupons,
+          creditsEnabled: features.credits,
+          isOrganisationOwner: options.orders?.isOrganisationOwner ?? isOrganisationOwnerByRole,
+          purchaseRights: options.orders?.purchaseRights,
+          registry,
+          settingsSlug,
+          slugs,
+          tenantScoped: tenancy === 'multi',
+          tenantsSlug,
+        }),
         ...jobActionEndpoints({ slugs, tenantScoped: tenancy === 'multi', tenantsSlug }),
       ],
     }
@@ -984,7 +1018,7 @@ const jobBoardPlugin =
       : lifecycleJobs
     // The view beacon (PJ-37) lives on the jobs collection, so it is the same URL whoever hosts
     // the site: POST /api/<jobs>/:id/view.
-    const jobs: CollectionConfig = {
+    const jobs: CollectionConfig = withAuditedDeletes({
       ...creditedJobs,
       endpoints: [
         ...(Array.isArray(creditedJobs.endpoints) ? creditedJobs.endpoints : []),
@@ -1011,7 +1045,7 @@ const jobBoardPlugin =
               }),
             ]),
       ],
-    }
+    }, AUDIT_ACTIONS.jobDelete)
     // Invoice-sync adapters hear about new orders and status changes (PJ-115, PJ-57).
     const eventOrders: CollectionConfig = {
       ...baseOrders,
@@ -1023,6 +1057,8 @@ const jobBoardPlugin =
           ...(options.email === false ? [] : [orderNotificationHook(notificationOptions)]),
           // Release the jobs an order pays for once it is invoiced or paid (PJ-32).
           releaseJobsOnSettle(slugs),
+          // A site manager marking an order paid is audited (S-122).
+          auditMarkPaid,
         ],
       },
     }
@@ -1257,7 +1293,15 @@ const jobBoardPlugin =
           ...(emailEngine ? { email: emailEngine } : {}),
           // The dashboard and other admin code read the slugs back from here (PJ-80). Every
           // resolved slug travels, so renamed collections (orders, PJ-23) are found.
-          slugs: { ...slugs, tenants: tenantsSlug },
+          // mission-control: the host collections the how-to links to (PJ-113) travel too, so a
+          // renamed media, documents or users collection keeps its link; null means "none".
+          slugs: {
+            ...slugs,
+            ...(documentsSlug ? { documentsSlug } : {}),
+            ...(mediaSlug ? { mediaSlug } : {}),
+            tenants: tenantsSlug,
+            usersSlug,
+          },
           tenancy,
         },
       },
@@ -1285,10 +1329,24 @@ const jobBoardPlugin =
         ...jobBoardConfig.admin,
         components: {
           ...jobBoardConfig.admin?.components,
+          // The site manager dashboard (PJ-30) and the how-to (PJ-113): the Help page is a
+          // custom view at /admin/help, linked from the dashboard and after the nav links.
+          // No collections, so no schema change; resolved slugs come from config.custom.
+          afterNavLinks: [
+            ...(jobBoardConfig.admin?.components?.afterNavLinks ?? []),
+            { path: HELP_NAV_LINK_COMPONENT_PATH },
+          ],
           beforeDashboard: [
             ...(jobBoardConfig.admin?.components?.beforeDashboard ?? []),
             { path: DASHBOARD_COMPONENT_PATH },
           ],
+          views: {
+            ...jobBoardConfig.admin?.components?.views,
+            // A host's own `help` view wins: only claim the path when it is free.
+            ...(jobBoardConfig.admin?.components?.views?.help
+              ? {}
+              : { help: { Component: HELP_VIEW_COMPONENT_PATH, path: HELP_VIEW_PATH } }),
+          },
         },
       },
     }

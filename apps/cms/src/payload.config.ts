@@ -10,7 +10,7 @@ import { Folders } from './collections/Folders'
 import { Tags } from './collections/Tags'
 
 // mission-control: job board plugins. Keep this block small so orbit merges stay clean.
-import { payloadJobs, type RateLimiter } from '@mission-control/payload-jobs'
+import { payloadJobs, withGlobalViewRedirectFix, type RateLimiter } from '@mission-control/payload-jobs'
 import {
   alertMailRateLimiter,
   ALERT_EMAIL_TEMPLATE_EVENTS,
@@ -27,7 +27,9 @@ import { SiteKeys } from './collections/SiteKeys'
 import { SystemStatus } from './globals/SystemStatus'
 // mission-control: email adapter lives in a generic package (PJ-92)
 import { cloudflareEmail } from '@labcat2020/payload-email-cloudflare'
-import { emailRedirect } from './email-redirect'
+import { emailCapture, emailRedirect } from './email-redirect'
+// mission-control: each tenant sends through Cloudflare or its own SMTP (PJ-131).
+import { tenantEmail } from './tenant-email'
 import { heartbeatTask } from './jobs/heartbeat'
 // mission-control: forms collections and the Turnstile check for public submissions (PJ-102).
 import { FORMS_SUBMISSIONS_SLUG, FORMS_SLUG, formBuilderOptions } from './forms'
@@ -69,6 +71,7 @@ const workerEnv =
         // mission-control: email safety (PJ-94). Redirect is ON unless ENVIRONMENT is 'production'.
         ENVIRONMENT?: string
         EMAIL_REDIRECT_TO?: string
+        E2E_MAIL_CAPTURE_URL?: string // mission-control: PJ-71 e2e only, ignored in production
         MEDIA?: R2Bucket // mission-control: R2 bucket `mission-control-media`
         // mission-control: Xero app and token key (PJ-55/57), Worker secrets. See .dev.vars.example.
         XERO_CLIENT_ID?: string
@@ -134,7 +137,14 @@ export default buildConfig({
   // Workers and logs to the console in dev; tenant emails go through sendTenantEmail.
   // mission-control: redirect-all (PJ-94): everything goes to EMAIL_REDIRECT_TO unless
   // ENVIRONMENT=production; with no inbox set nothing is delivered. Read per send, never at module scope.
-  email: cloudflareEmail({ redirect: () => emailRedirect(workerEnv) }),
+  // mission-control: PJ-71 e2e mail capture, only with E2E_MAIL_CAPTURE_URL and never in production.
+  // mission-control: PJ-131 routes per tenant: Cloudflare unless the tenant chose its own SMTP.
+  email: tenantEmail({
+    cloudflare: cloudflareEmail({ redirect: () => emailRedirect(workerEnv), ...emailCapture(workerEnv) }),
+    redirect: () => emailRedirect(workerEnv),
+    // PJ-71: in the e2e stack every tenant's mail goes to the capture server, SMTP tenants included.
+    capture: () => Boolean(emailCapture(workerEnv).provider),
+  }),
   globals: [SystemStatus],
   jobs: { tasks: [heartbeatTask] },
   // mission-control: resized media variants (PJ-10)
@@ -149,6 +159,12 @@ export default buildConfig({
     }),
   ],
   plugins: [
+    // mission-control: the form builder's collections (PJ-102). First, so `forms` and
+    // `form-submissions` exist when payloadJobs() looks for them: it registers the public
+    // `forms/submit` endpoint and the retention purge only for collections it can see (PJ-139;
+    // after it, the endpoint was missing and /contact posts got a 404). Still before the
+    // multi-tenant plugin, which scopes them.
+    formBuilderPlugin(formBuilderOptions()),
     // mission-control: account auth endpoints (PJ-81) rate limit with the ACCOUNT_RATE_LIMIT
     // binding in Workers, and fall back to an in-memory limiter in dev.
     payloadJobs({
@@ -179,6 +195,8 @@ export default buildConfig({
       forms: {
         formsSlug: FORMS_SLUG,
         submissionsSlug: FORMS_SUBMISSIONS_SLUG,
+        // mission-control: the shared account limiter (PJ-139); without it the form fell back to a per-isolate counter.
+        rateLimiter: () => workerEnv?.ACCOUNT_RATE_LIMIT,
         turnstile: { secret: () => workerEnv?.TURNSTILE_SECRET_KEY ?? process.env.TURNSTILE_SECRET_KEY },
       },
       // mission-control: personal data removal deletes the person's alert subscriptions, so it
@@ -215,10 +233,10 @@ export default buildConfig({
         },
       },
     }),
-    // mission-control: the form builder's collections (PJ-102). Before the multi-tenant plugin,
-    // so `forms` and `form-submissions` are there for it to scope.
-    formBuilderPlugin(formBuilderOptions()),
     multiTenantPlugin(multiTenantOptionsFor(payloadJobsCollectionSlugs)),
+    // mission-control: after the multi-tenant plugin. Its redirect to the one site settings
+    // document compared the URL's string id with a numeric one and never settled (PJ-136).
+    withGlobalViewRedirectFix,
   ],
   localization: {
     locales: [{ code: 'en', label: 'English' }],

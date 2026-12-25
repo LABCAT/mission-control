@@ -25,7 +25,7 @@ content-type: application/json
 | `sign-in/verify` | POST | `email` + `code`, or `token` | `200 { token, exp, expiresIn, keepSignedIn, returnTo, user }` |
 | `me` | GET | – | `200 { user, session? }` |
 | `logout` | POST | – | `200 { ok: true }` |
-| `register` | POST | `email`, `password`, `firstName?`, `lastName?` | `202 { ok: true }` |
+| `register` | POST | `email`, `password`, `cf-turnstile-response`, `firstName?`, `lastName?` | `202 { ok: true }` |
 | `verify-email` | POST | `token` | `200 { ok: true }` |
 | `forgot-password` | POST | `email` | `200 { ok: true }` |
 | `reset-password` | POST | `token`, `password` | `200 { ok: true }` |
@@ -98,7 +98,9 @@ Verification and reset emails go through the PJ-09 email adapter from the tenant
 - `https://{domain}/account/verify-email?token=…` (the page posts the token to `verify-email`)
 - `https://{domain}/account/reset-password?token=…` (the page posts the token and the new password to `reset-password`)
 
-The text is plain inline HTML for now. TODO(PJ-50): switch to the tenant email templates when the email core lands.
+The site pages (PJ-143) are `/account/register`, `/account/verify-email` and `/account/reset-password` in `apps/vwok`. Each is a plain form that posts to its own `/submit` endpoint, so it works with JavaScript off (Turnstile on register excepted). Opening an emailed link changes nothing; the button does. Every answer is a 303 to the same page with `?done=1` or `?error=code`, never to an address from the form, so there is no open redirect. Register shows the same answer for a new and a taken address, and Turnstile is checked by the CMS before any account lookup, so a refusal reveals nothing about an account.
+
+These are tenant email templates (PJ-126): the events `account-verify-email`, `account-password-reset` and `account-welcome`. A site manager edits the text per tenant and can switch the welcome off; verify and reset cannot be switched off, because people would be locked out. and the layout carries the tenant's branding. The welcome email goes out once, when the address is first confirmed (verify link, sign-in code or accepted invite). The link goes to the site's `/account/sign-in` page (`signInPagePath`). None of them contains a password. They go through `sendTemplate`, so the non-production redirect and the email log apply. A host that turns the email engine off (`email: false`) gets a plain inline verify and reset email and no welcome. Variables: `siteName` and `verifyLink` for verify; `siteName` and `resetLink` for reset; `firstName`, `siteName` and `signInLink` for the welcome. The verify and reset emails greet generically, because the name comes from the sign-up form before the address is confirmed. The welcome goes only to the request that confirms the address (one SQL statement), so simultaneous confirmations send it once.
 
 The sign-in email is raised as the event `account.sign_in_code` through the `accountAuth.sendEmail(event, doc)` option, the same shape as `sendTemplate(event, doc)` (PJ-50). Without the option it sends a plain inline email. Variables: `code`, `link`, `expiresInMinutes`, `siteUrl`, `to`, `tenant.name`, `tenant.slug`, `tenant.id`.
 

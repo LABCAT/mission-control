@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { handleJobPdf, loadJobPreviewPage, loadPlanChoice, runJobFormPage, type JobFormEnv } from './job-form-handlers'
 
@@ -7,6 +7,11 @@ const ORIGIN = 'https://vanuatuwok.vu'
 const COOKIE = { cookie: 'mc_session=jwt.a.b' }
 
 afterEach(() => vi.unstubAllGlobals())
+
+let tenantJobForm: { categoryEditable?: boolean; requireCategory?: boolean } = {}
+beforeEach(() => {
+  tenantJobForm = {}
+})
 
 const taxonomy = (docs: unknown[]) => ({ docs, hasNextPage: false, page: 1, totalDocs: docs.length, totalPages: 1 })
 
@@ -19,9 +24,11 @@ const mockCMS = (account: { body?: unknown; status?: number } = {}, { taxonomies
     if (url.includes('/api/plans')) {
       return Response.json(taxonomy([{ currency: 'VUV', description: 'Thirty days', durationDays: 30, id: 5, name: 'Standard', price: 10_000 }]))
     }
-    if (url.includes('/api/job-types')) return Response.json(taxonomy([{ id: 3, name: 'Full time' }]))
+    if (url.includes('/api/job-types')) return Response.json(taxonomy([{ id: 3, name: 'Full time' }, { id: 4, isVolunteer: true, name: 'Voluntary' }]))
     if (url.includes('/api/job-categories')) return Response.json(taxonomy([{ id: 1, name: 'Tourism' }]))
-    if (url.includes('/api/locations')) return Response.json(taxonomy([{ id: 2, name: 'Port Vila' }]))
+    if (url.includes('/api/locations')) return Response.json(taxonomy([{ id: 2, name: 'Port Vila', parent: { id: 9 } }, { id: 9, name: 'Efate', parent: null }]))
+    if (url.includes('/api/salary-bands')) return Response.json(taxonomy([{ id: 6, name: 'Voluntary', slug: 'voluntary' }, { id: 7, name: 'VT 50,000+', slug: 'vt-50000' }]))
+    if (url.includes('/tenant-settings')) return Response.json({ jobForm: tenantJobForm, name: 'Vanuatu Wok', slug: 'vwok' })
 
     return Response.json(taxonomy([]))
   })
@@ -52,9 +59,42 @@ describe('job form page @S-026', () => {
     expect(page.kind).toBe('ready')
     if (page.kind !== 'ready') return
     expect(page.form.title).toBe('')
-    expect(page.options.types).toEqual([{ id: 3, name: 'Full time' }])
+    expect(page.options.types).toEqual([{ id: 3, isVolunteer: false, name: 'Full time' }, { id: 4, isVolunteer: true, name: 'Voluntary' }])
     expect(page.options.categories).toEqual([{ id: 1, name: 'Tourism' }])
-    expect(page.options.locations).toEqual([{ id: 2, name: 'Port Vila' }])
+    expect(page.options.locations).toEqual([{ id: 2, name: 'Port Vila', parent: 9 }, { id: 9, name: 'Efate', parent: null }])
+  })
+
+  it('offers the salary bands and marks the Voluntary one, the default of a volunteer type @S-029', async () => {
+    mockCMS()
+    const page = await runJobFormPage(get('/account/jobs/new'), env, null)
+
+    expect(page.kind === 'ready' && page.options.salaryBands).toEqual([
+      { id: 6, name: 'Voluntary', voluntary: true },
+      { id: 7, name: 'VT 50,000+', voluntary: false },
+    ])
+  })
+
+  it('reads the tenant’s category rules, and keeps the old site’s rules when the CMS cannot say @S-028', async () => {
+    tenantJobForm = { categoryEditable: false, requireCategory: false }
+    mockCMS()
+    const set = await runJobFormPage(get('/account/jobs/new'), env, null)
+    expect(set.kind === 'ready' && set.options.settings).toEqual({ categoryEditable: false, requireCategory: false })
+
+    tenantJobForm = {}
+    const defaults = await runJobFormPage(get('/account/jobs/new'), env, null)
+    expect(defaults.kind === 'ready' && defaults.options.settings).toEqual({ categoryEditable: true, requireCategory: true })
+
+    mockCMS({}, { taxonomies: false })
+    const down = await runJobFormPage(get('/account/jobs/new'), env, null)
+    expect(down.kind === 'ready' && down.options.settings).toEqual({ categoryEditable: true, requireCategory: true })
+  })
+
+  it('posts every chosen location and the salary band, and nothing the form does not own @S-030 @S-029', async () => {
+    const spy = mockCMS({ body: { job: { ...JOB, id: 12 } }, status: 201 })
+    await runJobFormPage(post([['title', 'Guide'], ['jobType', '4'], ['categories', '1'], ['location', '2'], ['location', '9'], ['salaryBand', '6']]), env, null)
+
+    const [[, init]] = accountCalls(spy)
+    expect(JSON.parse(String(init.body))).toMatchObject({ jobType: '4', location: ['2', '9'], salaryBand: '6', title: 'Guide' })
   })
 
   it('still shows the form when the taxonomies cannot be read', async () => {
@@ -90,6 +130,14 @@ describe('job form page @S-026', () => {
     expect(sent).not.toHaveProperty('plan')
     expect(sent).not.toHaveProperty('tenant')
     expect(sent).not.toHaveProperty('organisation')
+  })
+
+  it('keeps online applying on when the first step posts no checkbox @S-026', async () => {
+    const spy = mockCMS({ body: { job: JOB }, status: 201 })
+    await runJobFormPage(post([['title', 'Chef'], ['jobType', '3'], ['categories', '1'], ['location', '2']]), env, null)
+
+    const [[, init]] = accountCalls(spy)
+    expect(JSON.parse(init.body as string)).toMatchObject({ applyOnline: true })
   })
 
   it('saves the details step on the existing draft and goes on to the plan choice', async () => {
@@ -139,14 +187,28 @@ describe('job form page @S-026', () => {
 })
 
 describe('plan choice @S-026', () => {
-  it('lists the plans for a job, each leading to checkout', async () => {
-    mockCMS()
+  const STANDARD = { currency: 'VUV', description: 'Thirty days', durationDays: 30, id: 5, name: 'Standard', price: 10_000 }
+
+  it('lists the plans the CMS says this job may buy, each leading to checkout @S-036', async () => {
+    const spy = mockCMS({ body: { plans: [STANDARD] } })
     const page = await loadPlanChoice(get('/account/checkout/plan?job=12'), env)
 
     expect(page).toMatchObject({ jobId: '12', kind: 'ready' })
-    expect(page.kind === 'ready' && page.plans).toEqual([
-      { currency: 'VUV', description: 'Thirty days', durationDays: 30, id: 5, name: 'Standard', price: 10_000 },
-    ])
+    expect(page.kind === 'ready' && page.plans).toEqual([STANDARD])
+    const [url, init] = accountCalls(spy)[0]
+    expect(url).toContain('/account/checkout/plans')
+    expect(JSON.parse(String(init.body))).toMatchObject({ jobId: '12' })
+  })
+
+  it('offers no plan the CMS left out, and treats a job that is not the employer’s as not found @S-036', async () => {
+    mockCMS({ body: { plans: [] } })
+    expect(await loadPlanChoice(get('/account/checkout/plan?job=12'), env)).toEqual({ jobId: '12', kind: 'ready', plans: [] })
+
+    mockCMS({ body: { error: { code: 'not_found' } }, status: 404 })
+    expect((await loadPlanChoice(get('/account/checkout/plan?job=12'), env)).kind).toBe('invalid')
+
+    mockCMS({ body: {}, status: 500 })
+    expect((await loadPlanChoice(get('/account/checkout/plan?job=12'), env)).kind).toBe('unavailable')
   })
 
   it('needs a session and a safe job id', async () => {

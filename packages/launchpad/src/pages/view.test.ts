@@ -126,7 +126,7 @@ describe('loading a site', () => {
     expect(content.menus[0]?.location).toBe('primary')
   })
 
-  it('gives the page metadata from its own SEO fields @S-292', async () => {
+  it('gives the page metadata from its own SEO fields @S-292 @S-127', async () => {
     const { client } = cms()
     const content = await loadSite({ cms: client, pathname: '/about/team', tenant })
     if (content.kind !== 'page') throw new Error('expected a page')
@@ -137,6 +137,34 @@ describe('loading a site', () => {
     )
 
     expect(view.metadata).toEqual({ description: 'Who we are', noindex: true, title: 'Team' })
+  })
+})
+
+describe('which legal pages are live (PJ-145)', () => {
+  const withPages = (legal: Record<string, unknown>[]) =>
+    ({
+      findAll: async (collection: string) => (collection === 'pages' ? [...pages, ...legal] : []),
+      find: async () => ({ docs: [], totalDocs: 0 }),
+    }) as unknown as Pick<CmsClient, 'find' | 'findAll'>
+
+  it('lists a legal page only once it is published, on a page and on a not-found answer @S-310', async () => {
+    const draft = [
+      { _status: 'draft', id: 8, parent: 1, slug: 'privacy', title: 'Privacy' },
+      { _status: 'published', id: 9, parent: 1, slug: 'terms', title: 'Terms' },
+    ]
+
+    expect((await loadSite({ cms: withPages(draft), pathname: '/', tenant })).legal).toEqual(['terms'])
+    const typed = {
+      findAll: async (collection: string) =>
+        collection === 'pages'
+          ? [...pages, ...draft]
+          : [{ id: 5, items: [{ label: 'Privacy', linkType: 'custom', url: '/privacy' }, { label: 'Terms', linkType: 'custom', url: '/terms' }], location: 'footer', name: 'Footer' }],
+      find: async () => ({ docs: [], totalDocs: 0 }),
+    } as unknown as Pick<CmsClient, 'find' | 'findAll'>
+    const footer = (await loadSite({ cms: typed, pathname: '/', tenant })).menus.find((menu) => menu.location === 'footer')
+    expect(footer?.links.map((link) => link.href)).toEqual(['/terms'])
+    expect((await loadSite({ cms: withPages(draft), pathname: '/nope', tenant })).legal).toEqual(['terms'])
+    expect((await loadSite({ cms: withPages([]), pathname: '/', tenant })).legal).toEqual([])
   })
 })
 

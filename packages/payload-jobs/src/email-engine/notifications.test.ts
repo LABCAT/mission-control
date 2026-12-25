@@ -95,6 +95,57 @@ describe('job emails @S-380', () => {
     expect(planJobEmails(expired, null, ctx)).toEqual([])
   })
 
+  describe('links and rejection (PJ-143)', () => {
+    const linked: NotificationContext = {
+      ...ctx,
+      adminJobUrl: 'https://cms.test/admin/collections/jobs/5',
+      siteUrl: 'https://site.test',
+    }
+    const urlOf = (entries: ReturnType<typeof planJobEmails>, event: string) => entries.find((entry) => entry.event === event)?.doc.jobUrl
+
+    it('links each new-job email to where its reader works: the employer to the account, the admin to the admin', () => {
+      const out = planJobEmails(job, null, linked)
+      expect(urlOf(out, 'job-submitted')).toBe('https://site.test/account/jobs/5/preview')
+      expect(urlOf(out, 'job-submitted-admin')).toBe('https://cms.test/admin/collections/jobs/5')
+      expect(urlOf(planJobEmails({ ...job, title: 'Head cook', updatedAt: 't2' }, job, linked), 'job-edited-pending')).toBe(
+        'https://cms.test/admin/collections/jobs/5',
+      )
+    })
+
+    it('links the live email to the public job page by slug, encoded', () => {
+      const live = { ...job, slug: 'cook & baker', status: 'published' }
+      expect(urlOf(planJobEmails(live, job, linked), 'job-approved')).toBe('https://site.test/jobs/cook%20%26%20baker')
+    })
+
+    it('leaves the link empty rather than guessing when the tenant has no site address', () => {
+      expect(urlOf(planJobEmails({ ...job, slug: 'cook', status: 'published' }, job, ctx), 'job-approved')).toBe('')
+    })
+
+    it('tells the employer, and billing, why a job was rejected, with a link to fix it, once per rejection', () => {
+      const rejected = { ...job, rejectedAt: '2026-12-24T01:00:00Z', rejectionReason: 'Add the salary', status: 'draft' }
+      const withBilling = { ...linked, billingEmail: 'accounts@brew.test' }
+      const out = planJobEmails(rejected, job, withBilling)
+
+      expect(out.map((entry) => [entry.event, entry.to])).toEqual([
+        ['job-rejected', 'boss@brew.test'],
+        ['job-rejected', 'accounts@brew.test'],
+      ])
+      expect(out[0]?.doc).toMatchObject({
+        jobUrl: 'https://site.test/account/jobs/5/edit',
+        rejectionReason: 'Add the salary',
+        title: 'Cook',
+      })
+      // A second rejection of the same job is its own email; saving the same draft again is not.
+      const again = planJobEmails({ ...rejected, rejectedAt: '2026-12-25T01:00:00Z' }, job, withBilling)
+      expect(again[0]?.key).not.toBe(out[0]?.key)
+      expect(planJobEmails(rejected, rejected, withBilling)).toEqual([])
+    })
+
+    it('sends nothing when a pending job goes back to draft without a reason (an employer pulling it back)', () => {
+      expect(planJobEmails({ ...job, status: 'draft' }, job, linked)).toEqual([])
+    })
+  })
+
   it('has a distinct key for every transition, so a repeat is recognised', () => {
     const a = planJobEmails(job, null, ctx).map((entry) => entry.key)
     expect(new Set(a).size).toBe(a.length)
@@ -164,7 +215,7 @@ describe('dispatch @S-381', () => {
   it('declares an event with variables for everything the plans send', () => {
     const slugs = BUILT_IN_EMAIL_EVENTS.map((event) => event.slug)
     for (const slug of [
-      'job-submitted', 'job-submitted-admin', 'job-edited-pending', 'job-approved', 'job-expired', 'order-created', 'order-created-admin',
+      'job-submitted', 'job-submitted-admin', 'job-edited-pending', 'job-approved', 'job-rejected', 'job-expired', 'order-created', 'order-created-admin',
       'order-paid', 'order-cancelled', 'organisation-page-requested', 'organisation-page-approved',
     ]) {
       expect(slugs).toContain(slug)

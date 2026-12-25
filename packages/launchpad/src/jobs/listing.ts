@@ -12,10 +12,7 @@ import { cacheTag, cachedResponse, type CacheLike } from '../cms/cache'
 import { HTML_BROWSER_MAX_AGE_SECONDS, htmlCacheControl } from '../cms/headers'
 import type { CmsClient } from '../cms/client'
 import type { CmsWhere } from '../cms/types'
-import {
-  cacheQueryString,
-  contentCacheKey,
-} from '../tenant/cache-key'
+import { contentCacheKey } from '../tenant/cache-key'
 import {
   filterQuery,
   parseFilters,
@@ -307,6 +304,11 @@ export type ListingWhereOptions = {
   filters: FilterValues
   /** The clock that decides whether a job is still live. */
   now?: Date
+  /**
+   * Volunteer jobs stay off the main listing (S-016). A tenant setting; on unless the tenant
+   * turned it off.
+   */
+  typesListedSeparately?: boolean
 }
 
 /** The locations (and their sub-locations) whose name contains every word of a keyword, any case. */
@@ -331,6 +333,7 @@ export const listingWhere = ({
   facets,
   filters,
   now = new Date(),
+  typesListedSeparately = true,
 }: ListingWhereOptions): CmsWhere => {
   const and: CmsWhere[] = [...(liveJobsWhere(now).and ?? [])]
 
@@ -379,7 +382,7 @@ export const listingWhere = ({
   // Picking a voluntary type is an explicit request for voluntary jobs, so it never empties the
   // page. Otherwise they stay out of the listing unless `voluntary=1` asks for them.
   const wantsVoluntary = filters[VOLUNTARY_PARAM] === '1' || (typeID !== null && voluntaryTypeIDs.includes(typeID))
-  if (!wantsVoluntary && voluntaryTypeIDs.length > 0) {
+  if (typesListedSeparately && !wantsVoluntary && voluntaryTypeIDs.length > 0) {
     // `not_in` alone would also drop a job with no type (SQL NULL), so those are kept.
     and.push({ or: [{ jobType: { not_in: voluntaryTypeIDs } }, { jobType: { exists: false } }] })
   }
@@ -487,18 +490,22 @@ export const toJobSummary = (
 }
 
 /**
- * The query string for a filter set: validated values sorted by name, which is the canonical order
- * the cache key and the 301 use, with the page number last. Sorting here means a link the site
- * emits is already canonical, so following it never redirects.
+ * The query string for a filter set: form order, no empty values, the page number last. This is the
+ * order `listingRedirect` treats as canonical, so a link the site emits never redirects. The cache
+ * key sorts separately, because a key only has to be the same for the same request.
  */
 const canonicalQuery = (
   values: FilterValues,
   definitions: readonly FilterDefinition[],
   page: number,
 ): string => {
-  const { page: _ignored, ...rest } = values
+  const rest: FilterValues = { ...values }
+  delete rest.page
 
-  return cacheQueryString(Object.fromEntries(new URLSearchParams(filterQuery(rest, definitions))), page)
+  const params = new URLSearchParams(filterQuery(rest, definitions))
+  if (page > 1) params.set('page', String(page))
+
+  return params.toString()
 }
 
 export type ListingHrefOptions = {
@@ -843,6 +850,11 @@ export type LoadJobListingOptions = {
   pageSize?: number
   search: null | string | URLSearchParams
   tenant: SiteTenant
+  /**
+   * Reads the tenant's own settings (S-016) when the page is actually built, so a cached response
+   * never waits on the CMS. Its answer replaces `tenant`.
+   */
+  resolveTenant?: () => Promise<SiteTenant>
 }
 
 /**
@@ -901,7 +913,8 @@ const unknownSection = (
  * URL must not be able to filter by anything.
  */
 export const loadJobListing = async (options: LoadJobListingOptions): Promise<JobListingResult> => {
-  const { cms, hrefs, now = new Date(), pageSize = JOB_LISTING_PAGE_SIZE, search, tenant } = options
+  const { cms, hrefs, now = new Date(), pageSize = JOB_LISTING_PAGE_SIZE, search } = options
+  const tenant = options.resolveTenant ? await options.resolveTenant() : options.tenant
 
   const locale = resolveLocale(tenant)
   const facets = await facetsOf(cms, locale)
@@ -934,7 +947,8 @@ export const loadJobListing = async (options: LoadJobListingOptions): Promise<Jo
     ([name, value]) => !lockedKeys.includes(name) && filters[name] !== value,
   )
 
-  const where = listingWhere({ facets, filters, now })
+  const typesListedSeparately = tenant.jobListing?.typesListedSeparately !== false
+  const where = listingWhere({ facets, filters, now, typesListedSeparately })
   const sort = ['-publishedAt', '-id']
   const page = query.page
 
@@ -954,7 +968,7 @@ export const loadJobListing = async (options: LoadJobListingOptions): Promise<Jo
       ...queryOptions,
       limit: FEATURED_CANDIDATE_PAGE_SIZE,
       page: candidatePage,
-      where: featuredWhere({ facets, filters, now }),
+      where: featuredWhere({ facets, filters, now, typesListedSeparately }),
     })
 
     for (const doc of candidates.docs) {
@@ -1002,11 +1016,25 @@ export const loadJobListing = async (options: LoadJobListingOptions): Promise<Jo
   }
 }
 
+/** The Workers rate-limiting binding, as far as the listing needs it. */
+export type SearchRateLimit = {
+  /** Who is asking: the visitor's address, or any stable key. */
+  key: string
+  limiter: { limit: (options: { key: string }) => Promise<{ success: boolean }> }
+}
+
 export type ServeJobListingOptions = LoadJobListingOptions & {
   /** Defaults to `caches.default`; with no cache the page is rendered on every request. */
   cache?: CacheLike
   /** Renders the page for a view. The site app passes Astro's `render`. */
   render: (view: JobListingView) => Promise<Response>
+  /**
+   * Limits keyword searches (`?q=`) that miss the cache. A search is cached per normalised query, so
+   * a repeat is free, but each new query costs a CMS read: without a limit a stranger could make
+   * one query per request. A hit never spends the allowance, and a limiter that errors lets the
+   * request through, because a broken binding must not take the listing down (S-241).
+   */
+  searchRateLimit?: SearchRateLimit
   /** The tenant slug; scopes the cache key and the purge tags. */
   site: string
   /** The tenant's content version store (KV in production). Absent means version `0`. */
@@ -1033,7 +1061,7 @@ export type ServeJobListingOptions = LoadJobListingOptions & {
  * "not found" for days after the taxonomy gains it.
  */
 export const serveJobListing = async (options: ServeJobListingOptions): Promise<Response> => {
-  const { cache, render, store, version, versionScope, ...loadOptions } = options
+  const { cache, render, searchRateLimit, store, version, versionScope, ...loadOptions } = options
   // A clean path is its own cache identity; the loader works the locked filters out from it.
   const basePath = loadOptions.segments
     ? `/jobs/${loadOptions.segments.map((segment) => encodeURIComponent(segment)).join('/')}`
@@ -1062,6 +1090,16 @@ export const serveJobListing = async (options: ServeJobListingOptions): Promise<
     key,
     ttl,
     async () => {
+      if (searchRateLimit && readListingQuery(loadOptions.search).filters.q) {
+        const allowed = await searchRateLimit.limiter.limit({ key: searchRateLimit.key }).catch(() => ({ success: true }))
+        if (!allowed.success) {
+          return new Response('Too many searches. Try again in a minute.', {
+            headers: { 'cache-control': 'no-store', 'content-type': 'text/plain; charset=utf-8', 'retry-after': '60' },
+            status: 429,
+          })
+        }
+      }
+
       const result = await loadJobListing(loadOptions)
 
       if (!result.found) {

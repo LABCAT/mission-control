@@ -63,7 +63,7 @@ describe('job page paths @S-280', () => {
   })
 })
 
-describe('job page state @S-282 @S-283', () => {
+describe('job page state @S-282 @S-283 @S-054 @S-055', () => {
   it('keeps a published job with no expiry live', () => {
     expect(jobPageState({ now: NOW, settings: settings(), status: 'published' })).toBe('live')
   })
@@ -254,10 +254,10 @@ describe('organisationPagePath @S-281', () => {
   })
 })
 
-describe('JobPosting structured data @S-284', () => {
+describe('JobPosting structured data @S-284 @S-048', () => {
   const detail = toJobDetail(published, { descriptionHtml: '<p>Run <strong>the</strong> kitchen</p>' })!
 
-  it('maps a live job, with the organisation and address a search engine needs', () => {
+  it('maps a live job, with the organisation and address a search engine needs @S-031', () => {
     const jsonLd = jobPageJsonLd({
       detail,
       jobTypeSlug: 'full-time',
@@ -268,6 +268,11 @@ describe('JobPosting structured data @S-284', () => {
     expect(jsonLd).toEqual({
       '@context': 'https://schema.org',
       '@type': 'JobPosting',
+      baseSalary: {
+        '@type': 'MonetaryAmount',
+        currency: 'VUV',
+        value: { '@type': 'QuantitativeValue', unitText: 'MONTH', value: 150000 },
+      },
       datePosted: '2026-11-01T00:00:00.000Z',
       description: 'Run the kitchen',
       employmentType: 'FULL_TIME',
@@ -283,6 +288,21 @@ describe('JobPosting structured data @S-284', () => {
       title: 'Head Chef',
       validThrough: '2026-12-01T00:00:00.000Z',
     })
+  })
+
+  it('carries a salary range in the tenant currency, and none when the line cannot be read @S-048', () => {
+    const withSalary = (displayedSalary: null | string) =>
+      jobPageJsonLd({ detail: toJobDetail({ ...published, displayedSalary }, {})!, siteUrl: 'https://x.test', tenant })?.baseSalary
+
+    expect(withSalary('VT 80,000 - 120,000 per month')).toEqual({
+      '@type': 'MonetaryAmount',
+      currency: 'VUV',
+      value: { '@type': 'QuantitativeValue', maxValue: 120000, minValue: 80000, unitText: 'MONTH' },
+    })
+    expect(withSalary('USD 25 per hour')).toMatchObject({ currency: 'USD', value: { unitText: 'HOUR', value: 25 } })
+    expect(withSalary('Negotiable')).toBeUndefined()
+    expect(withSalary('Vt 150,000')).toBeUndefined() // no pay period: a guess would be wrong
+    expect(withSalary(null)).toBeUndefined()
   })
 
   it('leaves out an employment type it does not know rather than guess', () => {
@@ -376,7 +396,7 @@ describe('loadJobDetail @S-282 @S-283', () => {
     expect(result.view.similar).toEqual([])
   })
 
-  it('renders a closed job with the notice and similar live jobs, and no JobPosting', async () => {
+  it('renders a closed job with the notice and similar live jobs, and no JobPosting @S-054', async () => {
     const calls: unknown[] = []
     const result = await loadJobDetail({
       cms: cmsWith({ jobs: [expired, live, other] }, calls),

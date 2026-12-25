@@ -5,6 +5,7 @@
  * Nothing here fetches in a template: `loadSite` returns the page (and the jobs, when the layout
  * asks for them) and `pageView` turns that into the plain data a page template draws.
  */
+import { liveLegalKinds, withoutDeadLegalLinks, type LegalLinkKind } from '../legal/links'
 import type { CmsClient } from '../cms/client'
 import type { CmsCollectionSlug } from '../cms/types'
 import type { SiteTenant } from '../tenant/types'
@@ -88,8 +89,8 @@ export type LoadSiteOptions = {
 }
 
 export type SiteContent =
-  | { kind: 'not-found'; menus: MenuView[] }
-  | ({ kind: 'page'; menus: MenuView[] } & LoadedPage)
+  | { kind: 'not-found'; legal: LegalLinkKind[]; menus: MenuView[] }
+  | ({ kind: 'page'; legal: LegalLinkKind[]; menus: MenuView[] } & LoadedPage)
 
 /**
  * The whole site read for one request: the menus, the page the path names, and the jobs when its
@@ -113,9 +114,10 @@ export const loadSite = async ({
   ])
 
   const pages = pageDocs as unknown as ContentPage[]
-  const menus = menuViews(menuDocs as unknown as ContentMenu[], pages)
+  const legal = liveLegalKinds(pages)
+  const menus = withoutDeadLegalLinks(menuViews(menuDocs as unknown as ContentMenu[], pages), legal)
   const route = resolveContentRoute(pages, pathname)
-  if (route.kind !== 'page') return { kind: 'not-found', menus }
+  if (route.kind !== 'page') return { kind: 'not-found', legal, menus }
 
   const { page, path } = route
   const segments = pageSegments(page.layout, latestJobsSlug)
@@ -138,6 +140,7 @@ export const loadSite = async ({
 
   return {
     kind: 'page',
+    legal,
     ...(directory ? { directory } : {}),
     ...(latestJobs ? { latestJobs } : {}),
     menus,

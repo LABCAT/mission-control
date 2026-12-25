@@ -33,6 +33,22 @@ export const canonicalUrl = (
   return `${base}${trimmed === '' ? '/' : `${trimmed}/`}`
 }
 
+/**
+ * Pages compose their own title as `Page | <tenant name>`. The site name a manager sets in site
+ * settings wins over the tenant's name (PJ-145), so a title that ends in the tenant's name takes
+ * the setting's instead. A title that does not end that way (an editor's own SEO title) is kept.
+ */
+export const withSiteName = (title: string, tenantName: string, siteName: null | string | undefined): string => {
+  const site = siteName?.trim()
+  const tenant = tenantName.trim()
+  if (!site || !tenant || site === tenant) return title
+  if (title === tenant) return site
+
+  const suffix = ` | ${tenant}`
+
+  return title.endsWith(suffix) ? `${title.slice(0, -suffix.length)} | ${site}` : title
+}
+
 export const seoMeta = (input: SeoInput): SeoMeta => {
   const description = input.description?.trim()
 
@@ -52,6 +68,17 @@ export type JobPostingStructuredData = {
   description?: string
   employmentType?: string
   hiringOrganization: { '@type': 'Organization'; name: string; sameAs?: string }
+  baseSalary?: {
+    '@type': 'MonetaryAmount'
+    currency: string
+    value: {
+      '@type': 'QuantitativeValue'
+      maxValue?: number
+      minValue?: number
+      unitText: SalaryUnit
+      value?: number
+    }
+  }
   jobLocation?: {
     '@type': 'Place'
     address: { '@type': 'PostalAddress'; addressCountry?: string; addressLocality?: string }
@@ -60,7 +87,54 @@ export type JobPostingStructuredData = {
   validThrough?: string
 }
 
+export type SalaryUnit = 'DAY' | 'HOUR' | 'MONTH' | 'WEEK' | 'YEAR'
+
+const SALARY_UNITS: [RegExp, SalaryUnit][] = [
+  [/\b(?:hour(?:ly)?|hr|p\/?h)\b/i, 'HOUR'],
+  [/\b(?:day|daily|p\/?d)\b/i, 'DAY'],
+  [/\b(?:week(?:ly)?|wk|p\/?w)\b/i, 'WEEK'],
+  [/\b(?:month(?:ly)?|mth|p\/?m)\b/i, 'MONTH'],
+  [/\b(?:year(?:ly)?|annum|annual(?:ly)?|yr|p\/?a)\b/i, 'YEAR'],
+]
+
+const ISO_CURRENCY = /\b(VUV|USD|AUD|NZD|EUR|GBP|FJD|SBD|WST|XPF)\b/i
+
+/**
+ * The `baseSalary` a posting can claim from the salary line the employer typed (S-048), or
+ * `undefined` when it cannot be read with confidence: no amount, no pay period (Google needs
+ * one, and a guess would be wrong), or a line like "Negotiable" or "Voluntary". One amount is a
+ * `value`; two or more are the range's `minValue` and `maxValue`. The currency is the line's own
+ * ISO code when it has one, otherwise the tenant's.
+ */
+export const baseSalaryFromText = (
+  text: null | string | undefined,
+  tenantCurrency?: null | string,
+): JobPostingStructuredData['baseSalary'] => {
+  const line = text?.trim()
+  if (!line) return undefined
+
+  const amounts = [...line.matchAll(/\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?/g)]
+    .map((match) => Number(match[0].replace(/,/g, '')))
+    .filter((amount) => Number.isFinite(amount) && amount > 0)
+  const unit = SALARY_UNITS.find(([pattern]) => pattern.test(line))?.[1]
+  const currency = (ISO_CURRENCY.exec(line)?.[1] ?? tenantCurrency)?.trim().toUpperCase()
+  if (amounts.length === 0 || amounts.length > 2 || !unit || !currency) return undefined
+
+  const [low, high] = [Math.min(...amounts), Math.max(...amounts)]
+
+  return {
+    '@type': 'MonetaryAmount',
+    currency,
+    value: {
+      '@type': 'QuantitativeValue',
+      unitText: unit,
+      ...(low === high ? { value: low } : { maxValue: high, minValue: low }),
+    },
+  }
+}
+
 export const jobPostingStructuredData = (posting: {
+  baseSalary?: JobPostingStructuredData['baseSalary']
   countryCode?: null | string
   datePosted?: null | string
   description?: null | string
@@ -82,6 +156,7 @@ export const jobPostingStructuredData = (posting: {
     title: posting.title,
   }
 
+  if (posting.baseSalary) data.baseSalary = posting.baseSalary
   if (posting.datePosted) data.datePosted = posting.datePosted
   if (posting.validThrough) data.validThrough = posting.validThrough
   if (posting.description) data.description = posting.description

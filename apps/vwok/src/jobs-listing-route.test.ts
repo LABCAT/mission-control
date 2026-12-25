@@ -1,4 +1,5 @@
 import { experimental_AstroContainer as AstroContainer } from 'astro/container'
+import { contentVersionKey, createMemoryContentVersionStore } from '@mission-control/content-cache'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 
 import JobsListingView from './components/JobsListingView.astro'
@@ -138,6 +139,21 @@ describe('vwok jobs listing routes', () => {
     expect(whereOf(main.find)).toContain('{"jobType":{"not_in":[22]}}')
   })
 
+  it('lists voluntary jobs with the rest when the site turns the separate listing off @S-016', async () => {
+    const off = fakeCms()
+    const tenantSettings = vi.fn(async () => ({ jobListing: { typesListedSeparately: false }, name: 'Vanuatu Wok', slug: 'vwok' }))
+    await jobsListingRoute({ cms: { find: off.find, findAll: off.findAll, tenantSettings } as never, now: NOW, search: '', segments: [] })
+    expect(whereOf(off.find)).not.toContain('not_in')
+
+    // A site whose settings are on, or cannot be read, keeps the old site's rule.
+    const on = fakeCms()
+    await jobsListingRoute({ cms: { find: on.find, findAll: on.findAll, tenantSettings: async () => ({ name: 'Vanuatu Wok', slug: 'vwok' }) } as never, now: NOW, search: '', segments: [] })
+    expect(whereOf(on.find)).toContain('{"jobType":{"not_in":[22]}}')
+    const down = fakeCms()
+    await jobsListingRoute({ cms: { find: down.find, findAll: down.findAll, tenantSettings: async () => Promise.reject(new Error('down')) } as never, now: NOW, search: '', segments: [] })
+    expect(whereOf(down.find)).toContain('{"jobType":{"not_in":[22]}}')
+  })
+
   it('never asks the CMS for an expired job @S-021', async () => {
     const { cms, find } = fakeCms()
     await jobsListingRoute({ cms, now: NOW, search: '', segments: [] })
@@ -211,6 +227,72 @@ describe('vwok jobs listing page', () => {
     const html = await render([], 'q=zzz')
 
     expect(html).toContain('No jobs match these filters.')
+    expect(html).toMatch(/<meta name="robots" content="noindex/)
+  })
+})
+
+const KEY = '0x4AAAAAAAAAAAAAAAAAAAAA'
+
+/** The page as the listing route draws it, with the alert form on. */
+const renderWithAlerts = async (search: string, segments: string[] = [], turnstileSiteKey: null | string = KEY) => {
+  const { cms } = fakeCms()
+  const route = await jobsListingRoute({ cms, now: NOW, search, segments })
+  if (route.kind !== 'listing') throw new Error('expected a listing')
+
+  return container.renderToString(JobsListingView, { props: { alerts: { turnstileSiteKey: turnstileSiteKey ?? undefined }, route } })
+}
+
+describe('"Get these jobs by email" on the listing pages @S-373 @S-085', () => {
+  it('draws the alert form on /jobs, posting to the alerts route as a plain form @S-373', async () => {
+    const html = await renderWithAlerts('')
+
+    expect(html).toContain('Get these jobs by email')
+    expect(html).toMatch(/<form[^>]+action="\/alerts\/subscribe"[^>]+method="post"/)
+    expect(html).toMatch(/<input[^>]*name="email"/)
+    expect(html).toContain('By subscribing you agree')
+    expect(html).toContain('name="alert_website"')
+  })
+
+  it('carries the filters the visitor is looking at, so the alert is exactly that search @S-085', async () => {
+    const html = await renderWithAlerts('?q=cook&type=full-time', ['hospitality'])
+
+    expect(html).toMatch(/<input type="hidden" name="q" value="cook"/)
+    expect(html).toMatch(/<input type="hidden" name="type" value="full-time"/)
+    expect(html).toMatch(/<input type="hidden" name="category" value="hospitality"/)
+  })
+
+  it('draws it on a section page too @S-373', async () => {
+    const html = await renderWithAlerts('', ['hospitality'])
+
+    expect(html).toContain('Get these jobs by email')
+    expect(html).toMatch(/<input type="hidden" name="category" value="hospitality"/)
+  })
+
+  it('protects it with Turnstile, whose script is inline: adds no bundled script and no island @S-372 @S-373', async () => {
+    const html = await renderWithAlerts('')
+
+    expect(html).toContain(`&quot;sitekey&quot;:&quot;${KEY}&quot;`)
+    expect(html).toContain('name="cf-turnstile-response"')
+    expect(html).toContain('challenges.cloudflare.com/turnstile/v0/api.js?render=explicit')
+    // The listing is rendered through the container, which has no bundle: a hoisted script would
+    // point at a source path that does not exist in production.
+    // Nothing on the page is bundled: "Recently viewed" (S-007) and Turnstile are both inline.
+    expect(html.match(/<script[^>]+(?:src=|type="module")[^>]*>/g) ?? []).toHaveLength(0)
+    expect(html).not.toContain('astro-island')
+    expect(html).not.toContain('Turnstile.astro')
+  })
+
+  it('leaves the widget out without a site key, and still posts the form @S-373', async () => {
+    const html = await renderWithAlerts('', [], null)
+
+    expect(html).toContain('Get these jobs by email')
+    expect(html).not.toContain('cf-turnstile-response')
+    expect(html).not.toContain('challenges.cloudflare.com')
+  })
+
+  it('stays out of the index when filtered, like the page it is on @S-373', async () => {
+    const html = await renderWithAlerts('?q=cook')
+
     expect(html).toMatch(/<meta name="robots" content="noindex/)
   })
 })
@@ -298,6 +380,24 @@ describe('vwok jobs listing edge cache @S-012', () => {
     expect(find.mock.calls.length + findAll.mock.calls.length).toBe(reads)
     // Purgeable by the site's tags (PJ-41).
     expect(first.headers.get('cache-tag')).toContain('site:vwok')
+  })
+
+  it('renders again after the CMS bumps the content version, so a write reaches the listing', async () => {
+    const { cms, find, findAll } = fakeCms()
+    const cache = memoryCache()
+    const store = createMemoryContentVersionStore({ vwok: 'v1' })
+    const run = () =>
+      serveJobsListing({ cache, cms, now: NOW, render: draw, search: '', segments: ['trades'], store })
+    const reads = () => find.mock.calls.length + findAll.mock.calls.length
+
+    await run()
+    const afterFirst = reads()
+    await run()
+    expect(reads()).toBe(afterFirst)
+
+    await store.put(contentVersionKey('vwok'), 'v2')
+    await run()
+    expect(reads()).toBeGreaterThan(afterFirst)
   })
 
   it('answers 404 for no section and never stores it', async () => {

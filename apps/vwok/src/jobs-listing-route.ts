@@ -1,10 +1,12 @@
-import type { CacheLike, CmsClient } from '@mission-control/launchpad/cms'
+import type { ContentVersionStore } from '@mission-control/content-cache'
+import { tenantFromSettings, type CacheLike, type CmsClient } from '@mission-control/launchpad/cms'
 import {
   loadJobListing,
   resolveFilterPath,
   serveJobListing,
   type JobListingView,
   type ListingFacets,
+  type SearchRateLimit,
 } from '@mission-control/launchpad/jobs/listing'
 
 import { siteTenant } from './brand'
@@ -50,6 +52,15 @@ const routeOf = (view: JobListingView, segments: readonly string[]): ListingRout
   return { kind: 'listing', path: section?.basePath ?? '/jobs', view, ...sectionCopy(section?.locked ?? {}, view.facets) }
 }
 
+type ListingCms = Pick<CmsClient, 'find' | 'findAll'> & Partial<Pick<CmsClient, 'tenantSettings'>>
+
+/**
+ * The site's own settings over its branding (S-016: volunteer jobs listed apart is one of them).
+ * A CMS that cannot answer leaves the defaults, so the listing still renders.
+ */
+const listingTenant = async (cms: ListingCms) =>
+  tenantFromSettings(await cms.tenantSettings?.().catch(() => null), siteTenant)
+
 /**
  * Resolve a listing request. `segments` are the decoded path segments after `/jobs`: none for the
  * archive itself, otherwise a taxonomy slug or a location and a category. A slug no taxonomy
@@ -61,7 +72,7 @@ export const jobsListingRoute = async ({
   search,
   segments,
 }: {
-  cms: Pick<CmsClient, 'find' | 'findAll'> | null
+  cms: ListingCms | null
   now?: Date
   search: null | string | URLSearchParams
   segments: readonly string[]
@@ -73,6 +84,7 @@ export const jobsListingRoute = async ({
     now,
     search,
     ...(segments.length > 0 ? { segments } : {}),
+    resolveTenant: () => listingTenant(cms),
     tenant: siteTenant,
   })
 
@@ -91,14 +103,20 @@ export const serveJobsListing = async ({
   now,
   render,
   search,
+  searchRateLimit,
   segments,
+  store,
 }: {
   cache?: CacheLike
-  cms: Pick<CmsClient, 'find' | 'findAll'> | null
+  cms: ListingCms | null
   now?: Date
   render: (route: ListingRoute) => Promise<Response>
   search: string
+  /** Limits a keyword search that misses the cache; see `serveJobListing`. */
+  searchRateLimit?: SearchRateLimit | undefined
   segments: readonly string[]
+  /** The tenant's content version store: a CMS write changes the cache key, so the listing refreshes. */
+  store?: ContentVersionStore | undefined
 }): Promise<Response> => {
   if (!cms) return new Response(null, { status: 404 })
 
@@ -108,8 +126,11 @@ export const serveJobsListing = async ({
     now,
     render: (view) => render(routeOf(view, segments)),
     search,
+    ...(searchRateLimit ? { searchRateLimit } : {}),
     ...(segments.length > 0 ? { segments } : {}),
     site: siteTenant.slug ?? 'site',
+    ...(store ? { store } : {}),
+    resolveTenant: () => listingTenant(cms),
     tenant: siteTenant,
   })
 }

@@ -10,16 +10,19 @@ import {
   UnderlineFeature,
   UnorderedListFeature,
 } from '@payloadcms/richtext-lexical'
-import type { Block, CollectionConfig, Field } from 'payload'
+import type { Block, CollectionConfig, Endpoint, Field, PayloadRequest } from 'payload'
 
-import { authenticatedAccess, isSeekerOnly } from '../access'
+import { authenticatedAccess, isSeekerOnly, type MissionControlUser } from '../access'
 import { pageWriteAccess } from '../collections/pages'
+import { tenantIDOf } from '../catalog'
 import { mergeCollectionAccess, type CollectionAccess } from '../slugs'
 import { subjectTokens, type EmailEventRegistry } from './events'
 import { chipsOf } from './lexical'
 
 export const EMAIL_TEMPLATES_SLUG = 'email-templates'
 export const SUBJECT_FIELD_COMPONENT_PATH = '@mission-control/payload-jobs/client#EmailSubjectField'
+/** "Send a test" on the template screen (PJ-142, S-107). */
+export const SEND_TEST_BUTTON_COMPONENT_PATH = '@mission-control/payload-jobs/client#SendTestEmailButton'
 
 export type EmailTemplatesOptions = {
   access?: CollectionAccess
@@ -125,9 +128,13 @@ const fieldsFor = (events: EmailEventRegistry, tenantScoped: boolean): Field[] =
     type: 'checkbox',
     defaultValue: true,
     admin: {
-      description: 'Untick to stop sending this email on this site. Skipped sends are logged.',
+      description: 'Untick to stop sending this email on this site. Skipped sends are logged. Verify and password reset cannot be switched off.',
       position: 'sidebar',
     },
+    validate: (value: unknown, { siblingData }: { siblingData?: Record<string, unknown> }) =>
+      value === false && events.get(String(siblingData?.event ?? ''))?.mustSend
+        ? 'This email cannot be switched off: people could not verify their address or reset their password.'
+        : true,
   },
   {
     name: 'subject',
@@ -155,6 +162,50 @@ const fieldsFor = (events: EmailEventRegistry, tenantScoped: boolean): Field[] =
   },
 ]
 
+const json = (body: unknown, status: number): Response =>
+  Response.json(body, { headers: { 'Cache-Control': 'private, no-store' }, status })
+
+/**
+ * `POST /api/email-templates/:id/test`: send the saved template to the signed-in user's own address
+ * (S-107). Every chip shows its label in brackets, the subject starts with "[Test]", the site's
+ * on/off switch is ignored, and it goes through the same path as every email: the site's sender
+ * and transport, its layout, the email log and the non-production redirect. Whoever may edit the
+ * template may test it; the address is never taken from the request, so it cannot mail a stranger.
+ */
+export const sendTestEmailEndpoint = ({
+  slug = EMAIL_TEMPLATES_SLUG,
+  tenantScoped = true,
+}: { slug?: string; tenantScoped?: boolean } = {}): Endpoint => ({
+  handler: async (req: PayloadRequest) => {
+    const user = req.user as MissionControlUser | null | undefined
+    const id = req.routeParams?.id
+    if (!user || (typeof id !== 'string' && typeof id !== 'number')) return json({ error: { code: 'not_found', message: 'Template not found' } }, 404)
+    if (!(await pageWriteAccess(tenantScoped)({ req } as never))) return json({ error: { code: 'forbidden', message: 'You cannot edit this template' } }, 403)
+
+    // Read with the user's own access, so the multi-tenant plugin hides another site's template.
+    const template = (await req.payload
+      .findByID({ collection: slug as never, depth: 0, id, overrideAccess: false, req, user: user as never })
+      .catch(() => null)) as null | { event?: string; tenant?: unknown }
+    if (!template?.event) return json({ error: { code: 'not_found', message: 'Template not found' } }, 404)
+
+    const to = (user as { email?: string }).email
+    if (!to) return json({ error: { code: 'no_address', message: 'Your account has no email address' } }, 400)
+
+    const { sendTemplate } = await import('./send')
+    const tenant = tenantIDOf(template.tenant)
+    const result = await sendTemplate(
+      req.payload,
+      template.event,
+      {},
+      { ...(tenant === null ? {} : { tenant }), sample: true, to },
+    )
+
+    return json({ ok: result.status === 'sent', redirected: result.redirected, status: result.status, ...(result.error ? { error: result.error } : {}) }, result.status === 'failed' ? 502 : 200)
+  },
+  method: 'post',
+  path: '/:id/test',
+})
+
 /**
  * Per-tenant email templates (PJ-50, decision 19 Nov). Subject = plain text with an "Insert
  * variable" picker; body = Lexical with variable chips. One template per event and site; the
@@ -176,7 +227,9 @@ export const emailTemplatesCollection = ({
     },
     access,
   ),
+  endpoints: [sendTestEmailEndpoint({ slug, tenantScoped })],
   admin: {
+    components: { edit: { beforeDocumentControls: [{ path: SEND_TEST_BUTTON_COMPONENT_PATH }] } },
     defaultColumns: ['event', 'enabled', 'subject'],
     description: 'The text of each email this site sends.',
     group: 'Settings',

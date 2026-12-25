@@ -5,14 +5,16 @@ import Container from '@labcat2020/rocketship/components/Container'
 import Banner from '@mission-control/rocketship-payload/astro/banner'
 
 import SiteFooter from './SiteFooter.astro'
+import SiteNav from './SiteNav.astro'
 import ViewAsBanner from './ViewAsBanner.astro'
-import type { HeaderBannerLoader } from '../cms/header-banner'
+import type { HeaderBannerLoader, SiteSettingsLoader } from '../cms/header-banner'
+import type { LegalLinkKind } from '../legal/links'
 import { SIGNED_IN_SCRIPT } from '../sign-in'
-import type { MenuLink } from '../pages/menus'
+import { menuFor, type MenuLink, type MenuView } from '../pages/menus'
 import { brandingStyleAttribute } from '../tenant/branding'
 import { resolveLocale } from '../tenant/locale'
 import { logoDisplaySize } from '../tenant/logo'
-import { seoMeta } from '../tenant/seo'
+import { seoMeta, withSiteName } from '../tenant/seo'
 import type { SiteTenant } from '../tenant/types'
 
 type Props = {
@@ -34,6 +36,12 @@ type Props = {
    * used so the legal links are not repeated; the menu itself is rendered once, by the slot.
    */
   footerMenu?: MenuLink[]
+  /**
+   * Whether the page draws its own menus into the `nav` and `footer-nav` slots. Defaults to
+   * whether those slots were given; a wrapper that forwards its slots (so they always look given)
+   * says it outright.
+   */
+  ownMenus?: boolean
   /** Labels for the footer's legal links, in the tenant's language (PJ-89). */
   legalLabels?: { privacy?: string; terms?: string }
 }
@@ -47,26 +55,53 @@ const {
   noindex,
   image,
   jsonLd,
-  footerMenu,
+  footerMenu: footerMenuProp,
   legalLabels,
+  ownMenus,
 } = Astro.props as Props
 
-const meta = seoMeta({ description, noindex, path, siteUrl, title })
 const branding = brandingStyleAttribute(tenant.branding)
 const locale = resolveLocale(tenant)
-const logoSize = logoDisplaySize(tenant.branding?.logo ?? {})
 
-// The site-wide header banner (S-003). A site app puts a loader on `locals`; a theme page with no
-// app around it (the demo) has none, and then there is no banner. A failed read is no banner.
-const loadBanner = (Astro.locals as { headerBanner?: HeaderBannerLoader }).headerBanner
-const headerBanner = loadBanner ? await loadBanner().catch(() => null) : null
+// The site settings (S-003, PJ-141): the header banner, the footer text, the tagline and the page
+// language a site manager sets in the admin. A site app puts a loader on `locals`; a theme page
+// with no app around it (the demo) has none, and then the page draws without them. A failed read
+// is the same as none.
+const locals = Astro.locals as { headerBanner?: HeaderBannerLoader; siteSettings?: SiteSettingsLoader }
+const settings = locals.siteSettings ? await locals.siteSettings().catch(() => null) : null
+const loadBanner = locals.headerBanner
+const headerBanner = settings ? settings.banner : loadBanner ? await loadBanner().catch(() => null) : null
+const pageLang = settings?.lang ?? locale
+// A logo and site name set in site settings win over the site's built-in branding.
+const siteName = settings?.siteName ?? tenant.name
+// The page title ends in the site name, which is the one from site settings when there is one (PJ-145).
+const meta = seoMeta({ description, noindex, path, siteUrl, title: withSiteName(title, tenant.name, settings?.siteName) })
+const logo = settings?.logo ?? tenant.branding?.logo ?? null
+const logoSize = logoDisplaySize(logo ?? {})
+
+// The site's menus (PJ-141). A page that draws its own hands them in through the `nav` and
+// `footer-nav` slots (the CMS pages, the alert pages, the 404). Every other page (a listing, a job,
+// sign-in, the account) gets them here from the app's loader, so no page is left with the logo as
+// its only way around the site. No loader (the demo) or a failed read is no menus.
+const ownNav = ownMenus ?? Astro.slots.has('nav')
+const ownFooterNav = ownMenus ?? Astro.slots.has('footer-nav')
+const loadMenus = (Astro.locals as { siteMenus?: () => Promise<MenuView[]> }).siteMenus
+const menus = (!ownNav || !ownFooterNav) && loadMenus ? await loadMenus().catch((): MenuView[] => []) : []
+const topLinks = menuFor(menus, 'top')
+const primaryLinks = menuFor(menus, 'primary')
+const footerLinks = menuFor(menus, 'footer')
+// Which of the privacy and terms pages are published, so the footer does not link a 404 (PJ-145).
+// No loader (the demo) shows both, as before; a failed read hides them rather than guess.
+const loadLegal = (Astro.locals as { siteLegal?: () => Promise<LegalLinkKind[]> }).siteLegal
+const liveLegal = loadLegal ? await loadLegal().catch((): LegalLinkKind[] => []) : undefined
+const footerMenu = footerMenuProp ?? (ownFooterNav ? undefined : footerLinks)
 
 // JSON-LD must not be able to close its own <script> element.
 const jsonLdText = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : undefined
 ---
 
 <!doctype html>
-<html lang={locale} style={branding}>
+<html lang={pageLang} style={branding}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -81,7 +116,7 @@ const jsonLdText = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : un
       )
     }
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content={tenant.name} />
+    <meta property="og:site_name" content={siteName} />
     <meta property="og:title" content={meta.title} />
     <meta property="og:url" content={meta.canonical} />
     {meta.description && <meta property="og:description" content={meta.description} />}
@@ -107,18 +142,22 @@ const jsonLdText = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : un
           <Container size="wide">
             <div class="lp-header__bar">
               <a class="lp-brand" href="/">
-                {tenant.branding?.logo?.url ? (
-                  <img
-                    alt={tenant.branding.logo.alt ?? tenant.name}
-                    height={logoSize.height}
-                    src={tenant.branding.logo.url}
-                    width={logoSize.width}
-                  />
+                {logo?.url ? (
+                  <img alt={logo.alt ?? siteName} height={logoSize.height} src={logo.url} width={logoSize.width} />
                 ) : (
-                  tenant.name
+                  siteName
                 )}
               </a>
-              <slot name="nav" />
+              {
+                ownNav ? (
+                  <slot name="nav" />
+                ) : (
+                  <div class="lp-header__nav">
+                    <SiteNav currentPath={path} label="Top bar" links={topLinks} />
+                    <SiteNav currentPath={path} label="Main" links={primaryLinks} />
+                  </div>
+                )
+              }
             </div>
           </Container>
         )
@@ -141,8 +180,21 @@ const jsonLdText = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : un
         Astro.slots.has('footer') ? (
           <slot name="footer" />
         ) : (
-          <SiteFooter items={footerMenu?.map((link) => ({ label: link.label, url: link.href }))} labels={legalLabels} name={tenant.name}>
-            <slot name="footer-nav" />
+          <SiteFooter
+            items={footerMenu?.map((link) => ({ label: link.label, url: link.href }))}
+            labels={legalLabels}
+            live={liveLegal}
+            name={tenant.name}
+            tagline={settings?.tagline ?? undefined}
+            text={settings?.footerText ?? undefined}
+          >
+            {
+              ownFooterNav ? (
+                <slot name="footer-nav" />
+              ) : (
+                <SiteNav class="lp-footer__nav" currentPath={path} label="Footer" links={footerLinks} />
+              )
+            }
           </SiteFooter>
         )
       }
@@ -153,6 +205,13 @@ const jsonLdText = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : un
 </html>
 
 <style>
+  .lp-header__nav {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--rs-space-5);
+  }
+
   /* Layout chrome only. Colours come from Rocketship tokens, never from the tenant directly. */
   .lp-skip {
     background: var(--rs-color-surface);

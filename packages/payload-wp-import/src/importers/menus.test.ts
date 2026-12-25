@@ -99,7 +99,7 @@ describe('menu item mapping @S-262', () => {
     // Password Reset and Submit Job are pages the new site serves from /account.
     expect(mapped.items).toEqual([
       { label: 'Powered by Youth Challenge Vanuatu', linkType: 'custom', url: 'https://www.ycv.vu' },
-      { label: 'Password Reset', linkType: 'custom', url: '/account/reset-password' },
+      { label: 'Password Reset', linkType: 'custom', url: '/account/sign-in' },
       { label: 'Submit Job', linkType: 'custom', url: '/account/jobs/new' },
     ])
     expect(mapped.dropped).toEqual([])
@@ -163,7 +163,7 @@ describe('menu item mapping @S-262', () => {
   })
 })
 
-describe('menus import run @S-262', () => {
+describe('menus import run @S-262 @S-133', () => {
   it('creates the three menus, one per location, and links the imported pages', async () => {
     const { store, summary } = await run()
 
