@@ -1,0 +1,22 @@
+{
+  "name": "@mission-control/payload-rss",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Generic RSS 2.0 feeds for Payload collections: the host supplies the query, the item mapping, the channel and the path. No knowledge of jobs or tenants (PJ-122).",
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "sideEffects": false,
+  "peerDependencies": {
+    "payload": "4.0.0-beta.7"
+  },
+  "devDependencies": {
+    "payload": "4.0.0-beta.7",
+    "typescript": "6.0.3"
+  }
+}
