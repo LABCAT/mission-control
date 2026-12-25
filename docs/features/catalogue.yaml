@@ -4954,6 +4954,7 @@ stories:
       - packages/payload-backups/src/s3.test.ts
       - packages/payload-backups/src/retention.test.ts
       - packages/payload-backups/src/backup.integration.test.ts
+      - packages/payload-backups/src/files-paging.integration.test.ts
       - packages/payload-backups/src/plugin.integration.test.ts
 
   - id: S-403

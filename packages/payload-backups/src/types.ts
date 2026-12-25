@@ -3,7 +3,7 @@ import type { Payload } from 'payload'
 import type { ResolvedBackupConfig } from './config'
 import type { RetentionPolicy } from './retention'
 
-/** The part of an R2 bucket the backups use. The `R2Bucket` binding fits. */
+/** The part of an R2 bucket the backups use. The `R2Bucket` binding fits (`startAfter` is in `R2ListOptions`). */
 export type R2Like = {
   get(
     key: string,
