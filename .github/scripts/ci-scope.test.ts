@@ -21,6 +21,21 @@ describe('ci-scope (PJ-146)', () => {
     expect(scope(['docs/a.md', file]).docs_only).toBe(false)
   })
 
+  it.each([
+    ['apps/vwok/src/pages/about.md'],
+    ['apps/vwok/src/pages/about.mdx'],
+    ['apps/vwok/src/content/posts/a.md'],
+    ['packages/launchpad/demo/src/pages/about.md'],
+    ['apps/vwok/public/notes.md'],
+  ])('does not treat Markdown in %s as docs', (file) => {
+    expect(scope([file]).docs_only).toBe(false)
+  })
+
+  it('runs Lighthouse for a Markdown page in the site', () => {
+    expect(scope(['apps/vwok/src/pages/about.md'])).toEqual({ docs_only: false, site: true })
+    expect(scope(['packages/launchpad/demo/src/pages/about.md'])).toEqual({ docs_only: false, site: true })
+  })
+
   it('runs everything when the file list is empty', () => {
     expect(scope([])).toEqual({ docs_only: false, site: true })
     expect(scope(['', '  '])).toEqual({ docs_only: false, site: true })

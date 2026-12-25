@@ -8,8 +8,12 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
-// Nothing reads a Markdown file as input (docs/features/catalogue.yaml is YAML, so it is not docs-only).
+// Nothing reads a Markdown file as input (docs/features/catalogue.yaml is YAML, so it is not docs-only),
+// except where a framework does: Astro serves `.md`/`.mdx` under src/pages and src/content as routes.
+// So Markdown only counts as docs outside any src/, pages/, content/, public/ or demo/ directory.
 const MARKDOWN = /\.mdx?$/i
+const FRAMEWORK_DIR = /(^|\/)(src|pages|content|public|demo)\//
+const isDocs = (f) => MARKDOWN.test(f) && !FRAMEWORK_DIR.test(f)
 
 // Paths the vwok build and its Lighthouse run provably do not use. Anything not matched, such as
 // the lockfile, root config, .node-version, patches/, mc-checks.yml, apps/vwok or the three
@@ -29,8 +33,8 @@ const NOT_SITE = [
 export function scope(files) {
   const list = files.map((f) => f.trim()).filter(Boolean)
   if (list.length === 0) return { docs_only: false, site: true }
-  const docsOnly = list.every((f) => MARKDOWN.test(f))
-  const site = !list.every((f) => MARKDOWN.test(f) || NOT_SITE.some((re) => re.test(f)))
+  const docsOnly = list.every(isDocs)
+  const site = !list.every((f) => isDocs(f) || NOT_SITE.some((re) => re.test(f)))
   return { docs_only: docsOnly, site }
 }
 
