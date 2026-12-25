@@ -76,6 +76,13 @@ describe('loadSiteSettings @S-400', () => {
     })
   })
 
+  it('keeps the logo’s variants for the header picture @S-407', async () => {
+    const variants = { 'w320-webp': { url: '/media/logo-320x80.webp', width: 320 } }
+    const logo = { alt: 'WOK', height: 100, url: '/media/logo.png', variants, width: 400 }
+
+    expect((await loadSiteSettings({ cms: cmsOf([{ logo }]).cms, site: 'logo-variants' })).logo).toMatchObject({ variants })
+  })
+
   it('returns the site name and a populated logo, and ignores a logo that is only an id (PJ-141)', async () => {
     const logo = { alt: 'WOK', height: 100, id: 3, url: '/media/logo.png', width: 400 }
 

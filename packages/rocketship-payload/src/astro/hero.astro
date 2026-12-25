@@ -5,6 +5,7 @@ import Stack from '@labcat2020/rocketship/components/Stack'
 import Typography from '@labcat2020/rocketship/components/Typography'
 
 import './blocks.css'
+import Picture from './picture.astro'
 import { safeHref } from '../href'
 import { mediaFrom } from '../media'
 import type { HeroBlock } from '../types'
@@ -45,13 +46,14 @@ const links = (block.links ?? []).map((link) => ({ ...link, href: safeHref(link.
       </Stack>
       {
         image?.url && (
-          <img
+          <Picture
             alt={image.alt ?? ''}
             class="rp-hero__image"
             fetchpriority="high"
             height={image.height ?? undefined}
+            image={image}
             loading="eager"
-            src={image.url}
+            sizes="(min-width: 64rem) 50vw, 100vw"
             width={image.width ?? undefined}
           />
         )

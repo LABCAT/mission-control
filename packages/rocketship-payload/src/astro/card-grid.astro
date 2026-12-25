@@ -6,6 +6,7 @@ import Stack from '@labcat2020/rocketship/components/Stack'
 import Typography from '@labcat2020/rocketship/components/Typography'
 
 import './blocks.css'
+import Picture from './picture.astro'
 import { hasLink, safeHref } from '../href'
 import { mediaFrom } from '../media'
 import type { CardGridBlock } from '../types'
@@ -41,13 +42,14 @@ const columns = Number(block.columns ?? 3) as 2 | 3 | 4
             return (
               <Card as="article">
                 {image?.url && (
-                  <img
+                  <Picture
                     alt={image.alt ?? ''}
                     class="rs-card__media"
                     height={image.height ?? undefined}
+                    image={image}
                     loading="lazy"
+                    sizes="(min-width: 64rem) 25vw, (min-width: 48rem) 50vw, 100vw"
                     slot="media"
-                    src={image.url}
                     width={image.width ?? undefined}
                   />
                 )}

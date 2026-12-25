@@ -5,6 +5,7 @@ interface __BaseEnv_Env {
 	MEDIA: R2Bucket;
 	HYPERDRIVE: Hyperdrive;
 	EMAIL: SendEmail;
+	IMAGES: ImagesBinding;
 	DATABASE_URL: string;
 	PAYLOAD_SECRET: string;
 }
