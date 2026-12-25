@@ -46,6 +46,15 @@ export const listingResponse = async ({
         request,
       }),
     search: new URL(request.url).search,
+    // A search nobody has made yet costs a CMS read, so it is limited per visitor (S-241).
+    ...(env.SEARCH_RATE_LIMIT
+      ? {
+          searchRateLimit: {
+            key: request.headers.get('cf-connecting-ip') ?? 'unknown',
+            limiter: env.SEARCH_RATE_LIMIT,
+          },
+        }
+      : {}),
     segments,
     // The same KV the CMS bumps on a content write, so a write changes the listing's cache key.
     store: contentVersionStore(env),
