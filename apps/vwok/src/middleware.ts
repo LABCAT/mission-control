@@ -51,4 +51,9 @@ const handle = async (
   return cached ? await cached : next()
 }
 
-export const onRequest = defineMiddleware(async (context, next) => withSecurityHeaders(await handle(context, next)))
+export const onRequest = defineMiddleware(async (context, next) => {
+  const response = await handle(context, next)
+  const env = await siteEnv()
+
+  return withSecurityHeaders(response, env.CMS_URL)
+})
